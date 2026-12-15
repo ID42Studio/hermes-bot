@@ -25,6 +25,8 @@ export const en = {
   "onboarding.password": "Password",
   "onboarding.submit": "Sign in",
   "onboarding.demo": "Use the demo server",
+  "onboarding.insecure":
+    "This address is not https. Your password and messages will travel unencrypted, so anyone on the network can read them. Use https unless the gateway runs on this device or on a network you trust.",
   "onboarding.browserNote":
     "In this browser preview, sign-in only works against the local demo gateway. The installed app asks for your gateway address. The sample URL is only a hint.",
   "onboarding.language": "Language",
@@ -261,6 +263,7 @@ export const en = {
   "attach.failed": "The attachment could not be uploaded.",
   "attach.drop": "Drop files to attach",
   "attach.progress": "Uploading",
+  "attach.untitled": "Attachment",
   "bot.tabProfile": "Profile",
   "bot.tabTools": "Tools",
   "bot.tabSoul": "Model and persona",

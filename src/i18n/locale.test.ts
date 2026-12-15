@@ -19,4 +19,14 @@ describe("locale detection", () => {
     expect(translate("en", "tray.open")).toBe("Open Hermes Bot");
     expect(translate("en", "tray.settings")).toBe("Settings…");
   });
+
+  it("names an untitled attachment in the active language", () => {
+    expect(translate("en", "attach.untitled")).toBe("Attachment");
+    expect(translate("pt-BR", "attach.untitled")).toBe("Anexo");
+  });
+
+  it("explains the unencrypted gateway warning in both languages", () => {
+    expect(translate("en", "onboarding.insecure")).toContain("https");
+    expect(translate("pt-BR", "onboarding.insecure")).toContain("sem criptografia");
+  });
 });

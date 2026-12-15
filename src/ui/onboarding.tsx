@@ -3,6 +3,7 @@ import { EXAMPLE_SERVER_URL } from "../config";
 import type { MessageKey } from "../i18n";
 import { LockedFields, PendingButton, PendingNote, useSlowFlag } from "./pending-action";
 import { bannerText, Wing } from "./app-shared";
+import { InsecureServerNote } from "./insecure-server-note";
 
 export function Onboarding(props: {
   t: (key: MessageKey) => string;
@@ -50,6 +51,7 @@ export function Onboarding(props: {
               data-testid="onboarding-server"
             />
           </label>
+          <InsecureServerNote t={props.t} serverUrl={props.serverUrl} />
           <label>
             {props.t("onboarding.username")}
             <input
