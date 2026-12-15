@@ -1,7 +1,10 @@
 name: ci
 
 on:
+  # Other branches are built through their pull request, so a branch with a PR is not built twice.
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
     inputs:
