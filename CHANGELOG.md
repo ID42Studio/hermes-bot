@@ -4,6 +4,18 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
+### Changed
+
+- On the phone the bots list is full screen, with larger avatars. A cold start opens the bots list instead of the default conversation. If the app was still open, returning keeps the screen the user was on. A wide desktop window stays unchanged.
+- Vitest is 5.1.2, Vite is 8.4.2, and the base64 crate is 0.23.1. The other npm and Cargo updates in this version are minor and patch.
+- Dependabot version updates are on again, with minor and patch updates grouped by ecosystem. Issue templates and the contributor notes match the public repository. A branch push is built only on main and on version tags, so a branch that already has a pull request is not built twice.
+
+### Fixed
+
+- An HTML preview inlines a script whose closing tag has a space. A message excerpt and an inline preview summary leave out script and style blocks whose closing tag has a space or attributes. Text placed in an inline preview script can no longer close that script. The unused command that opened a file in the system browser is gone.
+
 ## [0.7.0] - 2026-12-15
 
 ### Changed
@@ -345,5 +357,6 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.1
 [0.7.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.0
