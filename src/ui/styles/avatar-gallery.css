@@ -23,7 +23,7 @@
 }
 .avatar-shape-group h3 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 650;
 }
 .avatar-shapes {
@@ -41,7 +41,7 @@
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--bg-2);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   text-align: center;
 }
 .avatar-chat-shot {
@@ -84,7 +84,7 @@
 }
 .indicator-gallery h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 .indicator-gallery section {
@@ -93,29 +93,29 @@
 }
 .indicator-gallery small {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 :root[data-theme="dark"] .bot-avatar .tile {
   fill-opacity: 0.2;
 }
 :root[data-theme="dark"] .bot-avatar.deep .tile {
-  fill: #d8dae0;
+  fill: var(--avatar-deep-light);
   fill-opacity: 1;
 }
 /* Sidebar rows have no tile, so a near-black shape is drawn light instead. */
 :root[data-theme="dark"] .bots .bot-avatar.deep .ink {
-  fill: #d8dae0;
+  fill: var(--avatar-deep-light);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .bot-avatar .tile {
     fill-opacity: 0.2;
   }
   :root:not([data-theme="light"]) .bot-avatar.deep .tile {
-    fill: #d8dae0;
+    fill: var(--avatar-deep-light);
     fill-opacity: 1;
   }
   :root:not([data-theme="light"]) .bots .bot-avatar.deep .ink {
-    fill: #d8dae0;
+    fill: var(--avatar-deep-light);
   }
 }
 .indicator-shapes {
@@ -135,5 +135,5 @@
 }
 .indicator-shapes span {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }

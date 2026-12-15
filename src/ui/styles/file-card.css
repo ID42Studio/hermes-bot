@@ -15,7 +15,7 @@
 }
 .file-card:hover {
   border-color: var(--border-strong, var(--border));
-  box-shadow: 0 1px 3px var(--shadow-1, rgba(0, 0, 0, 0.06));
+  box-shadow: 0 1px 3px var(--shadow-1);
 }
 .file-card .file-face {
   display: flex;
@@ -61,21 +61,21 @@
   border-radius: var(--r-pill);
   background: var(--text-2);
   color: var(--bg);
-  font-size: 9px;
+  font-size: var(--fs-4xs);
   font-weight: 700;
   line-height: 14px;
   letter-spacing: 0.02em;
 }
 .file-card[data-kind="image"] .file-mark {
-  background: color-mix(in srgb, #2f9e5e 14%, transparent);
-  color: #2f9e5e;
+  background: color-mix(in srgb, var(--file-image) 14%, transparent);
+  color: var(--file-image);
 }
 .file-card[data-kind="pdf"] .file-mark {
-  background: color-mix(in srgb, #d64545 14%, transparent);
-  color: #d64545;
+  background: color-mix(in srgb, var(--file-pdf) 14%, transparent);
+  color: var(--file-pdf);
 }
 .file-card[data-kind="text"] .file-mark {
-  background: color-mix(in srgb, #2a3cc7 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
 }
 .file-card strong {

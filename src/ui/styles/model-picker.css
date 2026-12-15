@@ -27,7 +27,7 @@
 }
 .model-chip-caret {
   color: var(--text-faint);
-  font-size: 10px;
+  font-size: var(--fs-3xs);
   line-height: 1;
 }
 .send-modes {

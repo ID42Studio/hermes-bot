@@ -41,12 +41,39 @@
   --frame-gutter: 14px;
   --frame-shadow: 0 8px 18px rgba(28, 30, 38, 0.14), 0 1px 4px rgba(28, 30, 38, 0.08);
   --overlay: rgba(20, 22, 30, 0.35);
+  --shadow-4: rgba(28, 30, 38, 0.16);
+  /* Bot state lines in the sidebar and under the chat. */
+  --state-working: #5648aa;
+  --state-waiting: #815510;
+  --state-error: #a33140;
+  --state-offline: #686b73;
+  --notice-warm-bg: #f7eddc;
+  --notice-warm-text: #6b4b1c;
+  /* A document page is paper: it stays white in both themes. */
+  --paper: #fff;
+  --file-image: #2f9e5e;
+  --file-pdf: #d64545;
+  --window-close: #d64545;
+  --on-window-close: #fff;
+  /* Avatar art. These do not flip: the shape keeps its own colors. */
+  --avatar-depth-ink: #171823;
+  --avatar-error-ink: #777;
+  --avatar-halo: #cd9a54;
+  --avatar-halo-error: #d3828e;
+  --avatar-deep-light: #d8dae0;
+  --swatch-auto: conic-gradient(#2a3cc7, #e06a1f, #0f9d78, #b14b8a, #c9971a, #2a3cc7);
+  --fs-4xs: 9px;
+  --fs-3xs: 10px;
   --fs-2xs: 11px;
   --fs-xs: 12px;
   --fs-sm: 13px;
   --fs-md: 14px;
   --fs-lg: 15px;
+  --fs-base: 16px;
+  --fs-phone-title: 17px;
+  --fs-h2: 18px;
   --fs-xl: 20px;
+  --fs-phone-mark: 22px;
   --fs-2xl: 28px;
   --r-xs: 4px;
   --r-sm: 8px;
@@ -65,7 +92,7 @@
   color: var(--text);
   background: var(--bg);
   font-family: Inter, "Segoe UI", Roboto, "Noto Sans", Ubuntu, sans-serif;
-  font-size: 16px;
+  font-size: var(--fs-base);
   line-height: 1.45;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
@@ -110,6 +137,12 @@
   --shadow-3: rgba(0, 0, 0, 0.45);
   --frame-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.32);
   --overlay: rgba(0, 0, 0, 0.55);
+  --shadow-4: rgba(0, 0, 0, 0.5);
+  --state-working: #c4b8f5;
+  --state-waiting: #e6c27a;
+  --state-error: #f0a8b0;
+  --notice-warm-bg: #3a2e1c;
+  --notice-warm-text: #f0d7a8;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -152,6 +185,12 @@
     --shadow-3: rgba(0, 0, 0, 0.45);
     --frame-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.32);
     --overlay: rgba(0, 0, 0, 0.55);
+    --shadow-4: rgba(0, 0, 0, 0.5);
+    --state-working: #c4b8f5;
+    --state-waiting: #e6c27a;
+    --state-error: #f0a8b0;
+    --notice-warm-bg: #3a2e1c;
+    --notice-warm-text: #f0d7a8;
     color-scheme: dark;
   }
 }

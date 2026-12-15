@@ -105,8 +105,8 @@
   -webkit-backface-visibility: hidden;
 }
 .avatar-depth path {
-  fill: color-mix(in srgb, currentColor 70%, #171823);
-  stroke: color-mix(in srgb, currentColor 70%, #171823);
+  fill: color-mix(in srgb, currentColor 70%, var(--avatar-depth-ink));
+  stroke: color-mix(in srgb, currentColor 70%, var(--avatar-depth-ink));
   stroke-width: 1.45;
   stroke-linejoin: round;
 }
@@ -136,8 +136,8 @@
   stroke-linejoin: round;
 }
 .bot-avatar[data-state="error"] .outline {
-  fill: color-mix(in srgb, currentColor 45%, #777);
-  stroke: color-mix(in srgb, currentColor 45%, #777);
+  fill: color-mix(in srgb, currentColor 45%, var(--avatar-error-ink));
+  stroke: color-mix(in srgb, currentColor 45%, var(--avatar-error-ink));
 }
 .signal {
   fill: color-mix(in srgb, white 92%, currentColor);
@@ -151,10 +151,10 @@
   width: 84%;
   height: 84%;
   pointer-events: none;
-  color: #cd9a54;
+  color: var(--avatar-halo);
 }
 .bot-avatar[data-state="error"] .avatar-halo {
-  color: #d3828e;
+  color: var(--avatar-halo-error);
 }
 .avatar-pulse {
   transform-origin: 16px 16px;
@@ -350,19 +350,19 @@ html[data-avatars-paused] .bot-avatar * {
 [data-gateway="offline"] .bots small,
 [data-gateway="offline"] .live-status .state-line,
 [data-gateway="offline"] .live-phrase > span {
-  color: #686b73 !important;
+  color: var(--state-offline) !important;
   font-weight: 500;
   animation: none !important;
   background: none !important;
-  -webkit-text-fill-color: #686b73;
+  -webkit-text-fill-color: var(--state-offline);
 }
 .gateway-warning {
   grid-column: 1 / -1;
   margin: 0;
   padding: 10px 14px;
-  background: #f7eddc;
-  color: #6b4b1c;
-  font-size: 13px;
+  background: var(--notice-warm-bg);
+  color: var(--notice-warm-text);
+  font-size: var(--fs-sm);
 }
 .shell:has(> .gateway-warning) {
   grid-template-rows: auto minmax(0, 1fr);
@@ -375,34 +375,13 @@ html[data-avatars-paused] .bot-avatar * {
   grid-row: 2;
   min-height: 0;
 }
-:root[data-theme="dark"] .bot-main[data-state="working"] small,
+/* The working color flips with the theme through --state-working. In the light
+   theme the live line keeps its plain text color, so only dark sets it. */
 :root[data-theme="dark"] .live-status[data-state="working"] .state-line {
-  color: #c4b8f5;
-}
-:root[data-theme="dark"] .bot-main[data-state="waiting"] small,
-:root[data-theme="dark"] .live-status[data-state="waiting"] .state-line {
-  color: #e6c27a;
-}
-:root[data-theme="dark"] .bot-main[data-state="error"] small,
-:root[data-theme="dark"] .live-status[data-state="error"] .state-line {
-  color: #f0a8b0;
-}
-:root[data-theme="dark"] .gateway-warning {
-  background: #3a2e1c;
-  color: #f0d7a8;
+  color: var(--state-working);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .bot-main[data-state="working"] small {
-    color: #c4b8f5;
-  }
-  :root:not([data-theme="light"]) .bot-main[data-state="waiting"] small {
-    color: #e6c27a;
-  }
-  :root:not([data-theme="light"]) .bot-main[data-state="error"] small {
-    color: #f0a8b0;
-  }
-  :root:not([data-theme="light"]) .gateway-warning {
-    background: #3a2e1c;
-    color: #f0d7a8;
+  :root:not([data-theme="light"]) .live-status[data-state="working"] .state-line {
+    color: var(--state-working);
   }
 }

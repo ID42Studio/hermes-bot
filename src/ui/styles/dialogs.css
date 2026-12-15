@@ -51,7 +51,7 @@ button.quiet.danger-text {
     display: none;
   }
   .topbar .titles strong {
-    font-size: 16px;
+    font-size: var(--fs-base);
   }
   .topbar .model-picker {
     flex: 0 1 auto;

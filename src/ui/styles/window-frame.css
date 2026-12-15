@@ -38,8 +38,8 @@
   color: var(--text);
 }
 .window-controls button.close:hover {
-  background: #d64545;
-  color: #fff;
+  background: var(--window-close);
+  color: var(--on-window-close);
 }
 .frame-rounded .topbar {
   padding-right: 128px;

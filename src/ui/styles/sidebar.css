@@ -53,14 +53,14 @@
   overflow-wrap: normal;
 }
 .bot-main[data-state="working"] small {
-  color: #5648aa;
+  color: var(--state-working);
 }
 .bot-main[data-state="waiting"] small {
-  color: #815510;
+  color: var(--state-waiting);
   font-weight: 700;
 }
 .bot-main[data-state="error"] small {
-  color: #a33140;
+  color: var(--state-error);
   font-weight: 650;
 }
 .bots strong {
@@ -178,7 +178,7 @@
   -webkit-appearance: none;
 }
 .swatch.auto {
-  background: conic-gradient(#2a3cc7, #e06a1f, #0f9d78, #b14b8a, #c9971a, #2a3cc7);
+  background: var(--swatch-auto);
 }
 .swatch.selected {
   outline: none;

@@ -96,7 +96,7 @@
   border-radius: 8px;
   min-height: 32px;
   padding: 6px 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 .segmented button[aria-selected="true"] {
@@ -147,7 +147,7 @@
   width: auto;
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 .info-card > h3 {
@@ -164,7 +164,7 @@
   background: transparent;
   color: var(--text-2);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   min-height: 32px;
 }
 .text-more:hover {
@@ -188,7 +188,7 @@
 }
 .history-open-row small {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -226,7 +226,7 @@
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .library-filters .chip.selected {
   background: var(--inverse);

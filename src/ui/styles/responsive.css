@@ -46,7 +46,7 @@
     min-height: 44px;
   }
   .model-layer.sheet .model-search input {
-    font-size: 16px;
+    font-size: var(--fs-base);
   }
   .model-layer.sheet .model-switch {
     width: 52px;
@@ -249,7 +249,7 @@
   .sidebar .room-mark {
     width: 56px;
     height: 56px;
-    font-size: 22px;
+    font-size: var(--fs-phone-mark);
   }
   .sidebar .bots .bot-main,
   .sidebar .bots > li > button {
@@ -260,7 +260,7 @@
   }
   .sidebar .bots .bot-main strong,
   .sidebar .bots > li > button strong {
-    font-size: 17px;
+    font-size: var(--fs-phone-title);
   }
   .modal.sheet {
     align-items: end;
@@ -355,7 +355,7 @@ html.phone-app .sidebar .bots button > span.avatar-stage {
 html.phone-app .sidebar .room-mark {
   width: 56px;
   height: 56px;
-  font-size: 22px;
+  font-size: var(--fs-phone-mark);
 }
 html.phone-app .sidebar .bots .bot-main,
 html.phone-app .sidebar .bots > li > button {
@@ -366,5 +366,5 @@ html.phone-app .sidebar .bots > li > button {
 }
 html.phone-app .sidebar .bots .bot-main strong,
 html.phone-app .sidebar .bots > li > button strong {
-  font-size: 17px;
+  font-size: var(--fs-phone-title);
 }

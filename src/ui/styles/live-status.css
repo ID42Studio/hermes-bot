@@ -91,7 +91,7 @@
   min-width: 0;
   max-width: 100%;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: var(--chat-avatar);
   /* The words clip themselves. Clipping this row flattens the 3D look into a square. */
   overflow: visible;
@@ -106,11 +106,11 @@
   color: var(--text-2);
 }
 .live-status[data-state="waiting"] .state-line {
-  color: #815510;
+  color: var(--state-waiting);
   font-weight: 700;
 }
 .live-status[data-state="error"] .state-line {
-  color: #a33140;
+  color: var(--state-error);
   font-weight: 650;
 }
 .live-status .avatar-stage,
@@ -193,13 +193,13 @@
 }
 .live-status .elapsed {
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-style: normal;
 }
 .live-status .live-more {
   padding-left: calc(var(--chat-avatar) + var(--chat-avatar-gap));
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .live-status .live-retry {
   align-self: flex-start;
@@ -208,7 +208,7 @@
   background: none;
   padding: 0;
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
