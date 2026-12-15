@@ -10,8 +10,8 @@ import {
   rpcResult,
   slashCommands,
   slashQuery,
-  updateQueueText,
 } from "./native";
+import { updateQueueText } from "./queue";
 
 describe("hermes native prompts", () => {
   it("accepts approval, clarify, sudo and secret, and always offers the four choices", () => {

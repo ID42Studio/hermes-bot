@@ -263,11 +263,3 @@ export function modelOptions(payload: unknown): {
     models,
   };
 }
-
-export function updateQueueText(
-  queue: { id: string; text: string }[],
-  id: string,
-  text: string,
-): { id: string; text: string }[] {
-  return queue.map((item) => (item.id === id ? { ...item, text } : item));
-}

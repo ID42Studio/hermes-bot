@@ -53,7 +53,6 @@ import {
   rpcResult,
   secretText,
   slashCommands,
-  updateQueueText,
   type ModelOption,
   type SendMode,
   type SlashCommand,
@@ -73,13 +72,7 @@ import {
   type PreviewEntry,
   type RoomPreview,
 } from "../chat/preview";
-import {
-  applyEvent,
-  applyInflight,
-  timelineFromTranscript,
-  type TimelineItem,
-  type TranscriptRow,
-} from "../chat/reduce";
+import { applyEvent, type TimelineItem } from "../chat/reduce";
 import {
   INDICATOR_GRACE_MS,
   afterRequest,
@@ -95,7 +88,6 @@ import {
   emptyWork,
   errorActivity,
   expireStopped,
-  idleActivity,
   stoppedActivity,
   thinkingActivity,
 } from "../chat/status";
@@ -164,14 +156,36 @@ import { phoneApp } from "./phone-nav";
 import { readSidePanelOpen } from "./side-panel-state";
 import { ProtocolError } from "../protocol/auth";
 import { HermesClient } from "../protocol/client";
+import { explainFailure, FeatureError, type Failure } from "../protocol/failure";
 import {
-  explainFailure,
-  FeatureError,
-  isAuthFailure,
-  isTransportFailure,
-  parseFailure,
-  type Failure,
-} from "../protocol/failure";
+  classifyDialFailure,
+  dialStatus,
+  phaseAfterDialFailure,
+  reconnectLoop,
+  shouldRedial,
+  type AppPhase,
+  type LinkStatus,
+} from "../chat/connection";
+import {
+  dequeuePrompt,
+  enqueuePrompt,
+  removeQueuedPrompt,
+  shouldReleaseQueue,
+  updateQueueText,
+  type QueuedPrompt,
+} from "../chat/queue";
+import {
+  botChatRow,
+  createdSessionId,
+  indicatorAfterSnapshot,
+  interruptGeneration,
+  rosterWithout,
+  snapshotGeneration,
+  snapshotItems,
+  snapshotRunning,
+  storedView,
+  type SessionSnapshot,
+} from "../chat/session";
 import {
   clarifyLockParams,
   expirePrompt,
@@ -210,7 +224,7 @@ export interface SessionRow {
   running?: boolean;
 }
 
-export type LinkStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
+export type { LinkStatus };
 export type Surface = "bot" | "room";
 
 export type { Failure };
@@ -220,20 +234,6 @@ export interface NewBotInput {
   description: string;
   soul: string;
   color: string;
-}
-
-interface Snapshot {
-  session_id?: string;
-  messages?: TranscriptRow[];
-  inflight?: { user?: string; assistant?: string; streaming?: boolean } | null;
-  running?: boolean;
-  execution_generation?: number;
-  todo_state?: unknown;
-}
-
-function connectFailure(error: unknown): Failure {
-  if (error instanceof ProtocolError) return { code: error.code, detail: error.message };
-  return parseFailure(error);
 }
 
 const DEBUG_KEY = "hermes-bot.debug";
@@ -281,7 +281,7 @@ export function useChat() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
-  const [phase, setPhase] = useState<"boot" | "onboarding" | "chat">("boot");
+  const [phase, setPhase] = useState<AppPhase>("boot");
   const [status, setStatus] = useState<LinkStatus>("idle");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [actionError, setActionError] = useState("");
@@ -304,7 +304,7 @@ export function useChat() {
   const [prompts, setPrompts] = useState<ShownPrompt[]>([]);
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const settledRef = useRef<Map<string, ShownPrompt[]>>(new Map());
-  const [queue, setQueue] = useState<{ id: string; text: string }[]>([]);
+  const [queue, setQueue] = useState<QueuedPrompt[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelId, setModelId] = useState("");
   const [reasoning, setReasoning] = useState("medium");
@@ -399,8 +399,8 @@ export function useChat() {
       const release = releaseQueueRef.current;
       releaseQueueRef.current = false;
       if (!release || queueRef.current.length === 0) return;
-      const next = queueRef.current[0];
-      queueRef.current = queueRef.current.slice(1);
+      const { next, rest } = dequeuePrompt(queueRef.current);
+      queueRef.current = rest;
       setQueue(queueRef.current);
       void sendRef.current(next?.text ?? "", [], "send");
     }, wait);
@@ -415,14 +415,11 @@ export function useChat() {
       const id = sessionRef.current;
       if (!client || !id || surfaceRef.current !== "bot") return;
       void client
-        .request<Snapshot>("session.resume", { profile: profileRef.current, session_id: id })
+        .request<SessionSnapshot>("session.resume", { profile: profileRef.current, session_id: id })
         .then((snapshot) => {
-          const running = snapshot.running === true || snapshot.inflight?.streaming === true;
+          const running = snapshotRunning(snapshot);
           if (sessionRef.current !== id) return;
-          const generation =
-            typeof snapshot.execution_generation === "number"
-              ? snapshot.execution_generation
-              : null;
+          const generation = snapshotGeneration(snapshot);
           if (generation) turnRef.current = { ...turnRef.current, generation };
           if (running) return;
           setIndicator((state) => reduceIndicator(state, { type: "idle", now: Date.now() }));
@@ -437,17 +434,15 @@ export function useChat() {
     setLocaleState(next);
   }, []);
 
-  const applySnapshot = useCallback((snapshot: Snapshot) => {
-    const rows = Array.isArray(snapshot.messages) ? snapshot.messages : [];
-    const nextItems = applyInflight(timelineFromTranscript(rows), snapshot.inflight);
+  const applySnapshot = useCallback((snapshot: SessionSnapshot) => {
+    const nextItems = snapshotItems(snapshot);
     setItems(nextItems);
     const owner = profileRef.current;
     const sessionKey = snapshot.session_id || sessionRef.current;
     if (sessionKey) historyCache.current.set(sessionKey, nextItems);
     if (owner) historyCache.current.set(`bot:${owner}`, nextItems);
-    const running = snapshot.running === true || snapshot.inflight?.streaming === true;
-    const generation =
-      typeof snapshot.execution_generation === "number" ? snapshot.execution_generation : null;
+    const running = snapshotRunning(snapshot);
+    const generation = snapshotGeneration(snapshot);
     turnRef.current = onSnapshot(
       turnRef.current,
       snapshot.session_id || sessionRef.current || "",
@@ -464,26 +459,7 @@ export function useChat() {
         generation,
       ),
     );
-    setIndicator((state) => {
-      const now = Date.now();
-      if (turnRef.current.streaming) {
-        if (state.working && state.activity.slots.length > 0) return state;
-        return reduceIndicator(state, {
-          type: "working",
-          activity: thinkingActivity(now, state.activity.work),
-          now,
-        });
-      }
-      if (state.working || state.idleSince != null) {
-        return reduceIndicator(state, { type: "idle", now });
-      }
-      return reduceIndicator(state, {
-        type: "terminal",
-        end: "done",
-        activity: { ...idleActivity(), work: state.activity.work },
-        now,
-      });
-    });
+    setIndicator((state) => indicatorAfterSnapshot(state, turnRef.current.streaming, Date.now()));
     const id = snapshot.session_id || sessionRef.current;
     if (id) fencesRef.current.set(id, notePolicySnapshot(fencesRef.current.get(id), snapshot));
     if (id && snapshot.todo_state) {
@@ -903,9 +879,9 @@ export function useChat() {
         setItems([]);
         setHistoryPending(true);
       }
-      let opened: { sessionId: string; snapshot: Snapshot };
+      let opened: { sessionId: string; snapshot: SessionSnapshot };
       try {
-        opened = await openBotChat<Snapshot>(client, name);
+        opened = await openBotChat<SessionSnapshot>(client, name);
       } catch (error) {
         if (switchGen.current === generation) {
           setHistoryPending(false);
@@ -1071,7 +1047,7 @@ export function useChat() {
             const active = clientRef.current;
             if (!active) return;
             void active
-              .request<Snapshot>("session.resume", {
+              .request<SessionSnapshot>("session.resume", {
                 profile: profileRef.current,
                 session_id: sessionRef.current,
               })
@@ -1088,9 +1064,9 @@ export function useChat() {
             if (kind === "idle") releaseQueueRef.current = keepStreaming;
             else if (kind !== "ignore") releaseQueueRef.current = false;
             turnRef.current = view;
-            if (wasStreaming && !view.streaming && queueRef.current.length > 0) {
-              const next = queueRef.current[0];
-              queueRef.current = queueRef.current.slice(1);
+            if (shouldReleaseQueue(wasStreaming, view.streaming, queueRef.current.length)) {
+              const { next, rest } = dequeuePrompt(queueRef.current);
+              queueRef.current = rest;
               setQueue(queueRef.current);
               void sendRef.current(next?.text ?? "", [], "send");
             }
@@ -1174,7 +1150,7 @@ export function useChat() {
         setServerUrl(credentials.serverUrl);
         setUsername(credentials.username);
       }
-      setStatus((current) => (current === "open" ? "reconnecting" : "connecting"));
+      setStatus(dialStatus);
       setFailure(null);
       try {
         if (isTauri() && credentials) {
@@ -1190,22 +1166,18 @@ export function useChat() {
         return null;
       } catch (error) {
         logRequestFailure("connect", error);
-        if (!isTransportFailure(error)) {
-          noteAction(error instanceof FeatureError ? error.method : "connect", error);
+        const outcome = classifyDialFailure(error, "connect");
+        if (outcome.kind === "feature") {
+          noteAction(outcome.method, error);
           setStatus("open");
           setPhase("chat");
           setFailure(null);
-          return {
-            code: "rpc",
-            detail: error instanceof Error ? error.message : explainFailure("connect", error),
-          };
+          return outcome.failure;
         }
-        const parsed = connectFailure(error);
-        setFailure(parsed);
+        setFailure(outcome.failure);
         setStatus("closed");
-        if (isAuthFailure(parsed)) setPhase("onboarding");
-        else setPhase((current) => (current === "chat" ? current : "onboarding"));
-        return parsed;
+        setPhase((current) => phaseAfterDialFailure(current, outcome.auth));
+        return outcome.failure;
       } finally {
         connectingRef.current = false;
       }
@@ -1216,38 +1188,31 @@ export function useChat() {
   const reconnect = useCallback(async () => {
     if (stoppedRef.current || connectingRef.current) return;
     connectingRef.current = true;
-    let attempt = 0;
     try {
-      while (!stoppedRef.current) {
-        try {
-          const socket = await openSocket();
-          await attachClient(socket);
-          return;
-        } catch (error) {
-          logRequestFailure("reconnect", error);
-          if (!isTransportFailure(error)) {
-            noteAction(error instanceof FeatureError ? error.method : "reconnect", error);
-            setStatus("open");
-            setPhase("chat");
-            setFailure(null);
-            return;
-          }
-          const parsed = connectFailure(error);
-          setFailure(parsed);
-          if (isAuthFailure(parsed)) {
-            setPhase("onboarding");
-            setStatus("closed");
-            return;
-          }
+      const end = await reconnectLoop({
+        dial: async () => attachClient(await openSocket()),
+        stopped: () => stoppedRef.current,
+        // A phone drops the link in a lift, a tunnel, a train. Wait with
+        // backoff and jitter instead of dialing without pause, and stay off the
+        // radio entirely while it reports no network: `online` will wake the
+        // visibility handler and dial for real.
+        wait: (attempt) =>
+          sleepUnlessStopped(planRetry(attempt, radioOnline()).delayMs, () => stoppedRef.current),
+        onError: (error) => logRequestFailure("reconnect", error),
+        onRetry: (failure) => {
+          setFailure(failure);
           setStatus("reconnecting");
-          // A phone drops the link in a lift, a tunnel, a train. Wait with
-          // backoff and jitter instead of dialing without pause, and stay off the
-          // radio entirely while it reports no network: `online` will wake the
-          // visibility handler and dial for real.
-          const plan = planRetry(attempt, radioOnline());
-          attempt += 1;
-          if (!(await sleepUnlessStopped(plan.delayMs, () => stoppedRef.current))) return;
-        }
+        },
+      });
+      if (end.kind === "feature") {
+        noteAction(end.method, end.error);
+        setStatus("open");
+        setPhase("chat");
+        setFailure(null);
+      } else if (end.kind === "auth") {
+        setFailure(end.failure);
+        setPhase("onboarding");
+        setStatus("closed");
       }
     } finally {
       connectingRef.current = false;
@@ -1297,14 +1262,13 @@ export function useChat() {
         void refreshBotPreviews(client, profilesRef.current);
         void refreshRoomPreviews(client, roomsRef.current);
       }
-      if (status !== "open") void reconnect();
+      if (shouldRedial({ phase, stopped: stoppedRef.current, status })) void reconnect();
     };
     // The retry loop stops dialing while `navigator.onLine` is false, so the radio
     // coming back is the signal to try again instead of waiting out the offline
     // interval. This fires within a second of the network returning.
     const onOnline = () => {
-      if (phase !== "chat" || stoppedRef.current) return;
-      if (status !== "open") void reconnect();
+      if (shouldRedial({ phase, stopped: stoppedRef.current, status })) void reconnect();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
@@ -1657,7 +1621,7 @@ export function useChat() {
       const routed = mode === "send" ? classifySlash(trimmed) : { mode, text: trimmed };
       if (routed.mode === "queue") {
         if (!routed.text) return false;
-        queueRef.current = [...queueRef.current, { id: crypto.randomUUID(), text: routed.text }];
+        queueRef.current = enqueuePrompt(queueRef.current, routed.text, crypto.randomUUID());
         setQueue(queueRef.current);
         return true;
       }
@@ -1832,26 +1796,19 @@ export function useChat() {
       }),
     );
     setBoard((current) => {
-      if (!current.roster[sessionId]) return current;
-      const roster = { ...current.roster };
-      delete roster[sessionId];
-      busyRef.current = Object.values(roster).some(
-        (row) => row.subagents > 0 || row.background > 0,
-      );
-      return { ...current, roster };
+      const next = rosterWithout(current, sessionId);
+      if (next.busy != null) busyRef.current = next.busy;
+      return next.board;
     });
   }, []);
 
   const readGeneration = useCallback(
     async (client: HermesClient, sessionId: string): Promise<number | null> => {
-      const snapshot = await client.request<Snapshot>("session.resume", {
+      const snapshot = await client.request<SessionSnapshot>("session.resume", {
         profile: profileRef.current,
         session_id: sessionId,
       });
-      const generation =
-        typeof snapshot.execution_generation === "number" && snapshot.execution_generation > 0
-          ? snapshot.execution_generation
-          : null;
+      const generation = interruptGeneration(snapshot);
       if (generation) turnRef.current = { ...turnRef.current, generation };
       return generation;
     },
@@ -2100,7 +2057,7 @@ export function useChat() {
   }, []);
 
   const removeQueue = useCallback((id: string) => {
-    queueRef.current = queueRef.current.filter((item) => item.id !== id);
+    queueRef.current = removeQueuedPrompt(queueRef.current, id);
     setQueue(queueRef.current);
   }, []);
 
@@ -2289,7 +2246,7 @@ export function useChat() {
       setHistoryPending(true);
       viewingStoredRef.current = !row.botChat;
       try {
-        const snapshot = await client.request<Snapshot>("session.resume", {
+        const snapshot = await client.request<SessionSnapshot>("session.resume", {
           profile: name,
           session_id: row.id,
         });
@@ -2298,8 +2255,9 @@ export function useChat() {
         setSessionId(row.id);
         if (row.botChat) botChatIds.current[name] = row.id;
         applySnapshot(snapshot);
-        setViewingStored(!row.botChat);
-        setStoredTitle(row.botChat ? "" : row.title);
+        const view = storedView(row);
+        setViewingStored(view.viewingStored);
+        setStoredTitle(view.title);
         setHistoryPending(false);
         setChatLookupFailed(false);
         setActionError("");
@@ -2318,7 +2276,7 @@ export function useChat() {
       if (!client) throw new Error("offline");
       const name = profileRef.current;
       const label = title.trim();
-      const created = await client.request<Snapshot & { stored_session_id?: string }>(
+      const created = await client.request<SessionSnapshot & { stored_session_id?: string }>(
         "session.create",
         {
           profile: name,
@@ -2327,7 +2285,7 @@ export function useChat() {
         },
       );
       if (profileRef.current !== name || surfaceRef.current !== "bot") return;
-      const id = created.session_id || created.stored_session_id || "";
+      const id = createdSessionId(created);
       if (!id) throw new FeatureError("session.create", new Error("no session id"));
       sessionRef.current = id;
       setSessionId(id);
@@ -2347,14 +2305,7 @@ export function useChat() {
     const name = profileRef.current;
     const id = botChatIds.current[name];
     if (client && id) {
-      await openStoredSession({
-        id,
-        title: "Bot Chat",
-        preview: "",
-        pinned: false,
-        archived: false,
-        botChat: true,
-      });
+      await openStoredSession(botChatRow(id));
       return;
     }
     if (!client) return;
