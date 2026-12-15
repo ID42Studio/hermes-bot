@@ -8,16 +8,24 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Changed
 
-- First release from the public repository, published with a fresh Git history. Earlier versions were built from a private repository and are not part of this history.
+- First release from the public repository, published with a fresh Git history. Earlier versions were built from a private repository and are not part of this history, so their entries below have no release link.
 - Release APKs are signed with a release keystore from GitHub Actions secrets. Pull requests and other non-tag builds keep the auto-generated Android debug key. Devices that already have a build signed with the previous key need a one-time uninstall and reinstall, because Android refuses an update when the signing certificate changes.
+- On the desktop the side panel no longer has its own close button next to the window's close button. It closes from the panel button in the header or with Esc. Phones keep the close button.
+- The side panel's gear is now a pencil labeled Edit bot, so it no longer looks like app Settings.
+- The side panel opens with a compact bot row instead of the large avatar, so Activity starts higher.
+- The header subtitle follows the open conversation.
+- A scheduled task card shows only its switch and Run. Edit, history, and open on the web are in a ⋯ menu.
+- Duplicate bot moved out of the Danger zone.
+- The Library explains what it lists before the files, and has one Search files field.
+- Section titles in Activity are stronger than the items under them, and the running indicator is larger.
 
-## [0.6.11] - 2026-12-13
+## 0.6.11 - 2026-12-13
 
 ### Changed
 
-- The chat status avatar is 24px on desktop and mobile, with an 8px gap before the text, matching Grok Bot. The status line stays 24px tall so the text remains centered.
+- The chat status avatar is 24px on desktop and mobile, with an 8px gap before the text. The status line stays 24px tall so the text remains centered.
 
-## [0.6.10] - 2026-12-11
+## 0.6.10 - 2026-12-11
 
 ### Changed
 
@@ -27,21 +35,21 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - The chat avatar stays on the same 3D look as the sidebar while a reply streams. The look-around no longer restarts on each token, and WebKitGTK no longer paints a square tile behind the shape.
 
-## [0.6.9] - 2026-12-11
+## 0.6.9 - 2026-12-11
 
 ### Changed
 
 - The right side panel uses the info-pane layout. The gear opens bot settings. Activity lists subagents, scheduled tasks, and conversations for this bot only. Library searches those files and filters them.
 - Bot avatars are 16 solid shapes. Each shape id is its name. A hash of the bot name and color picks one when nothing is pinned, and a retired id maps onto the closest of the 16. Five states share one order: error, then waiting for you, then working, then working in the background, then available. While the bot is working or working in the background, the shape looks around in 3D and the gaze follows. A disconnected gateway greys the last state. Reduced motion drops that motion.
 
-## [0.6.8] - 2026-12-11
+## 0.6.8 - 2026-12-11
 
 ### Changed
 
 - Sidebar bot avatars are the colored shape only. The rounded tile is gone, and the shape is centered on the bot name and the last-message line. Room circles are unchanged. The working hop is the same motion, still in step with the chat avatar.
 - Server actions show a spinner and a pending label, and the form stays disabled while the request runs. After three seconds a status line appears under the form. A failure stays inline in the form. Creating a bot selects the new bot.
 
-## [0.6.7] - 2026-12-11
+## 0.6.7 - 2026-12-11
 
 ### Added
 
@@ -55,13 +63,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Opening the desktop app while it is already running shows that window instead of starting another process. Each extra process kept its own tray icon, so launching again from the menu after the window was closed into the tray left several icons. The icon is created once per process and removed on quit. Android is unchanged.
 
-## [0.6.6] - 2026-12-11
+## 0.6.6 - 2026-12-11
 
 ### Fixed
 
 - A bot with no conversation no longer shows the working spinner. The green dot and the avatar hop stayed on from startup when the bot had no last message, because a mounted Bot Chat was treated as a live turn. They now move only while one of that bot's sessions has a run in flight. The spinner and the avatar use the same rule.
 
-## [0.6.5] - 2026-12-11
+## 0.6.5 - 2026-12-11
 
 ### Changed
 
@@ -73,20 +81,20 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - Signing in on Android no longer closes the app. The keep-alive service was looked up with FindClass on the connection thread, which only sees the system class loader, and the ClassNotFoundException was still pending when that thread detached, so Android killed the process. The activity now starts and stops the service on the main thread.
 - The working line under a reply stays up for the whole run. It used to vanish for about a second between steps, when a tool finished or a reasoning block closed, and the pinned chat jumped up and down. It now hides only when the run finishes, fails, or is stopped. A gap that looks idle waits 1.5 seconds before hiding. The line keeps its height, and a status change crossfades in place.
 
-## [0.6.4] - 2026-12-11
+## 0.6.4 - 2026-12-11
 
 ### Changed
 
 - Every attachment opens in the same conversation pane as an HTML page. Markdown, PDF, images, code, and files the app cannot render share that panel: the bot list stays put, the page fills the conversation, and the latest reply plus the composer float at the bottom. On a phone the page still covers the window. Markdown has a preview and code switch, with prose at a readable width and wide tables scrolling sideways. PDFs are centered pages on a grey surround, with zoom and a thumbnail strip when there is more than one page. Images fit the pane and enlarge on click. Code is monospace with line numbers. An unknown file shows its name, size, and a download button.
 
-## [0.6.3] - 2026-12-11
+## 0.6.3 - 2026-12-11
 
 ### Changed
 
 - On the desktop, a document opened from a chat card replaces the conversation and leaves the bot list in place. The page fills that area edge to edge, with the title, a preview or code switch, zoom, download, and close in the bar. Prose stays at a readable width and wide tables use the full width. A short reply and the composer float over the bottom. On a phone the page still covers the window. Escape, or switching bot or conversation, closes it.
 - Demo chats, fixtures, and screenshots use a fictional notebook comparison and the bots Hermes and Pesquisa.
 
-## [0.6.2] - 2026-12-10
+## 0.6.2 - 2026-12-10
 
 ### Added
 
@@ -137,7 +145,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - The plan in Tasks is compact like the Hermes app: one line per step with status icons and a progress bar, tap a step to read all of it, and a finished plan starts collapsed.
 - Renaming a bot no longer flashes "A bot with this name already exists" while the rename is saving.
 
-## [0.6.1] - 2026-12-10
+## 0.6.1 - 2026-12-10
 
 ### Changed
 
@@ -147,7 +155,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Tables in a message stay inside the bubble. A wide table scrolls sideways, with a fade on the edge that still has columns, and cells wrap at a readable width instead of being cut off. An HTML page in a message is a card with its title and a short excerpt; Open shows the full page, and the bubble no longer scrolls inside itself.
 
-## [0.6.0] - 2026-12-10
+## 0.6.0 - 2026-12-10
 
 ### Added
 
@@ -165,7 +173,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Gateway event routing moved out of `useChat` into `src/chat/store.ts`, where the ordering and the early returns are covered by tests. No visible change.
 
-## [0.5.1] - 2026-12-10
+## 0.5.1 - 2026-12-10
 
 ### Fixed
 
@@ -175,20 +183,20 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - On a phone the reply button is no longer pinned under every bot bubble. A long press or a left swipe quotes the message. On desktop the reply button stays beside the bubble and appears only on hover or focus, without moving the layout.
 - Consecutive messages from the same author keep a small gap, shorter than the gap between different authors.
 
-## [0.4.9] - 2026-12-10
+## 0.4.9 - 2026-12-10
 
 ### Fixed
 
 - A fresh install no longer opens with a gateway address filled in. The sign-in field shows `https://hermes.example.com` only as a placeholder. An address already saved on the device is left as it is. Android versionCode is 4009.
 
-## [0.4.8] - 2026-12-09
+## 0.4.8 - 2026-12-09
 
 ### Changed
 
 - The conversation column is narrower, with calmer spacing, 15px body text, and headings, lists, quotes, code, and tables that stay readable in light and dark mode.
 - The working line under the last message is the bot avatar at 20px plus a short phrase. Thinking breathes, tool use bounces, and a shimmer crosses the words. After 20s it adds the elapsed time. A stop line leaves after 3s. Android versionCode is 4008.
 
-## [0.4.7] - 2026-12-09
+## 0.4.7 - 2026-12-09
 
 ### Fixed
 
@@ -200,7 +208,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - The composer has no resize grip on touch, a rotation clears a leftover focus ring, and Edit bot and Chats do not focus a field when they open on a phone.
 - `subagent.list` and `process.list` returning `4001 not_found` no longer log a warning. The tasks panel hides those sections.
 
-## [0.4.6] - 2026-12-09
+## 0.4.6 - 2026-12-09
 
 ### Added
 
@@ -211,34 +219,34 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Reply sits on the assistant's message (and on other people in a room), beside the bubble, instead of on your own message.
 
-## [0.4.5] - 2026-12-08
+## 0.4.5 - 2026-12-08
 
 ### Fixed
 
 - Saving a bot model sends `{ provider, model }`. The provider comes from the selected model, or from the profile when the model is unchanged or typed by hand. Persona-only saves do not call the model route.
 - Gateway validation errors show as `field: message` instead of raw JSON.
 
-## [0.4.4] - 2026-12-08
+## 0.4.4 - 2026-12-08
 
 ### Changed
 
 - English is the default interface language. Brazilian Portuguese is chosen when the device language is Portuguese, and Settings can switch either way.
 - Repository docs, commit history, and demo copy are in English.
 
-## [0.4.3] - 2026-12-08
+## 0.4.3 - 2026-12-08
 
 ### Changed
 
 - Redesigned the Edit bot dialog: segmented tabs, grouped model list, persona field, and a danger zone.
 - Profile rename uses a single-segment `PATCH /api/profiles/{name}` body `{ "new_name" }`. An invalid name is blocked in the form. Color and description are saved even when the name does not change.
 
-## [0.4.2] - 2026-12-08
+## 0.4.2 - 2026-12-08
 
 ### Fixed
 
 - Composer popovers (slash commands, attachments, send modes, and the model menu) close when a modal, drawer, or preview opens, and they stay under those layers.
 
-## [0.4.1] - 2026-12-08
+## 0.4.1 - 2026-12-08
 
 ### Added
 
@@ -251,7 +259,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - Header model and reasoning use `session.mutate`. Fast mode stays on `config.set`.
 - The debug APK is signed with the same debug keystore as 0.4.0.
 
-## [0.4.0] - 2026-12-08
+## 0.4.0 - 2026-12-08
 
 ### Added
 
@@ -259,106 +267,83 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - Per-chat model selection.
 - Steer, queue, stop-and-send, and slash commands.
 
-## [0.3.4] - 2026-12-08
+## 0.3.4 - 2026-12-08
 
 ### Added
 
 - Sandboxed HTML preview with side-by-side source, in-page anchor scrolling, and external links opened in the system browser.
 
-## [0.3.3] - 2026-12-08
+## 0.3.3 - 2026-12-08
 
 ### Added
 
 - Quiet PDF preview, profile tasks for background work, and composer attachments (files, folders, images, URLs, and prompt snippets).
 
-## [0.3.2] - 2026-12-08
+## 0.3.2 - 2026-12-08
 
 ### Added
 
 - Lighter sidebar, message replies, last-message previews, profile rename, sticky follow, and authenticated file preview.
 
-## [0.3.1] - 2026-12-08
+## 0.3.1 - 2026-12-08
 
 ### Fixed
 
 - A room no longer shows the sent message twice when the gateway rewrites the user event id.
 
-## [0.3.0] - 2026-12-08
+## 0.3.0 - 2026-12-08
 
 ### Added
 
 - Tasks panel for running work, schedules, and the current plan, with a shortcut to the Webapp.
 
-## [0.2.6] - 2026-12-08
+## 0.2.6 - 2026-12-08
 
 ### Changed
 
 - White chat surface, neutral sidebar, and wide tables kept inside the bubble.
 
-## [0.2.5] - 2026-12-08
+## 0.2.5 - 2026-12-08
 
 ### Changed
 
 - Assistant replies render in bubbles. The sidebar shows the start of the last message.
 
-## [0.2.4] - 2026-12-08
+## 0.2.4 - 2026-12-08
 
 ### Changed
 
 - Tool and reasoning rows leave the transcript. A transient status line shows what is happening.
 
-## [0.2.3] - 2026-12-08
+## 0.2.3 - 2026-12-08
 
 ### Changed
 
 - Chat actions are icon buttons, and each tool call is shown once.
 
-## [0.2.2] - 2026-12-08
+## 0.2.2 - 2026-12-08
 
 ### Fixed
 
 - The arm64 APK stores native libraries and `resources.arsc` uncompressed and 16 KB aligned.
 
-## [0.2.1] - 2026-12-08
+## 0.2.1 - 2026-12-08
 
 ### Fixed
 
 - Bot Chat lookup no longer sends `title` together with `scope`. A JSON-RPC error stays on screen instead of bouncing back to login.
 
-## [0.2.0] - 2026-12-08
+## 0.2.0 - 2026-12-08
 
 ### Changed
 
 - New app id `dev.hermes.bot`, one continuous chat per bot, and rooms when the gateway supports them.
 
-## [0.1.0] - 2026-12-08
+## 0.1.0 - 2026-12-08
 
 ### Added
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.7.0...HEAD
 [0.7.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.0
-[0.5.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.5.1
-[0.4.9]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.9
-[0.4.8]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.8
-[0.4.7]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.7
-[0.4.6]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.6
-[0.4.5]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.5
-[0.4.4]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.4
-[0.4.3]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.3
-[0.4.2]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.2
-[0.4.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.1
-[0.4.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.0
-[0.3.4]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.4
-[0.3.3]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.3
-[0.3.2]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.2
-[0.3.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.1
-[0.3.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.0
-[0.2.6]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.6
-[0.2.5]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.5
-[0.2.4]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.4
-[0.2.3]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.3
-[0.2.2]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.2
-[0.2.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.1
-[0.2.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.0
-[0.1.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.1.0

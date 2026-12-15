@@ -19,7 +19,7 @@ A `commit-msg` hook runs commitlint. Install it with `npm install` (the `prepare
 
 ## Branches
 
-Name feature branches `cursor/<short-topic>` or `<your-name>/<short-topic>`. Open the pull request against `main`.
+Name feature branches `<your-name>/<short-topic>`. Open the pull request against `main`.
 
 ## Checks
 
