@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoadedFile } from "../files/load";
 import {
+  assistantExcerpt,
   conversationScope,
   fileTypeLabel,
   latestAssistantExcerpt,
@@ -82,5 +83,13 @@ describe("document panel", () => {
     expect(excerpt).not.toContain("::preview");
     expect(excerpt).not.toContain("MEDIA:");
     expect(excerpt).not.toContain("**");
+  });
+});
+
+describe("assistant excerpt markup", () => {
+  it("drops script and style blocks whose end tag has spaces or attributes", () => {
+    const text =
+      'Antes <script>alert("x")</script >meio<style>p{}</style\n> depois <script>x()</script foo="bar">fim';
+    expect(assistantExcerpt(text)).toBe("Antes meio depois fim");
   });
 });

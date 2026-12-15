@@ -16,7 +16,6 @@ fn main() {
             "pick_files",
             "pick_folder",
             "save_download",
-            "open_in_browser",
             "preview_put",
             "debug_status",
             "debug_set",

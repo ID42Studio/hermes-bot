@@ -174,3 +174,15 @@ describe("source highlight", () => {
     expect(markdown).toContain("&lt;img onerror=alert(1)&gt;");
   });
 });
+
+describe("html preview script inlining", () => {
+  it("inlines a script whose end tag has a space", () => {
+    const assets = new Map([[`${dir}/app.js`, asset("window.ok = 1;", "text/javascript")]]);
+    const html =
+      '<html><head></head><body><script src="app.js"></script ><p>depois</p></body></html>';
+    const built = buildSrcdoc(html, file, assets);
+    expect(built.srcdoc).toContain("<script>window.ok = 1;</script>");
+    expect(built.srcdoc).toContain("<p>depois</p>");
+    expect(built.missing).toEqual([]);
+  });
+});

@@ -3,6 +3,7 @@ import {
   DOCUMENT_BASE_CSS,
   INLINE_PREVIEW_CSS,
   previewSummary,
+  scriptJson,
   withMeasure,
 } from "./inline-preview";
 
@@ -65,5 +66,27 @@ describe("inline preview layout", () => {
     expect(DOCUMENT_BASE_CSS).not.toContain("background");
     expect(DOCUMENT_BASE_CSS).not.toContain("!important");
     expect(html).toContain("font-weight:600");
+  });
+});
+
+describe("inline preview script data", () => {
+  it("keeps the summary clear of scripts whose end tag has spaces", () => {
+    const html =
+      "<title>Nota</title><body><p>Texto</p><script>secret()</script ><noscript>n</noscript >fim</body>";
+    const summary = previewSummary(html, "a.html");
+    expect(summary.excerpt).toBe("Texto fim");
+  });
+
+  it("escapes values that would close the inline script", () => {
+    const value = "</script><script>alert(1)</script><!-- & \u2028";
+    const json = scriptJson(value);
+    expect(json).not.toMatch(/[<>&\u2028]/);
+    expect(JSON.parse(json)).toBe(value);
+  });
+
+  it("puts an escaped token in the measure script", () => {
+    const out = withMeasure("<p>x</p>", "</script><b>");
+    expect(out).not.toContain("</script><b>");
+    expect(out.match(/<\/script>/g)?.length).toBe(1);
   });
 });
