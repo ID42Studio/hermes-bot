@@ -1,0 +1,528 @@
+import { Fragment, useState, type PointerEvent } from "react";
+import {
+  AVATAR_LABEL_KEY,
+  AVATAR_ROW_KEY,
+  avatarRowText,
+  type AvatarVisual,
+} from "../bots/avatar-state";
+import type { ColorBook } from "../bots/colors";
+import { BotAvatar } from "./bot-avatar";
+import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
+import { GROUP_MAX_LENGTH, botGroup, groupRoster } from "../bots/groups";
+import type { MessageKey } from "../i18n";
+import { GearIcon, LogoutIcon, PlusIcon } from "./icons";
+import { Modal, ModalHead } from "./modal";
+import {
+  FormError,
+  LockedFields,
+  PendingButton,
+  PendingNote,
+  actionErrorText,
+  usePendingAction,
+} from "./pending-action";
+import { Menu } from "./menu";
+import { PendingBox, type Attention } from "./attention-ui";
+import type { ProfileRow } from "./useChat";
+import { colorFor, labelFor, roomSubtitle, Wing, hostOf } from "./app-shared";
+import { ConfirmDialog } from "./dialogs";
+
+function botStateText(
+  props: {
+    t: (key: MessageKey) => string;
+    visuals: Record<string, AvatarVisual>;
+    connected: boolean;
+    locale: string;
+  },
+  profile: ProfileRow,
+): string {
+  const visual = props.visuals[profile.name] ?? "idle";
+  const description = profile.description || profile.model || profile.name;
+  const live = visual === "idle" ? description : props.t(AVATAR_ROW_KEY[visual]);
+  const label = props.t(AVATAR_LABEL_KEY[visual]).toLocaleLowerCase(props.locale);
+  return avatarRowText({
+    connected: props.connected,
+    visual,
+    description,
+    live,
+    lastState: props.t("avatar.lastState").replace("{state}", label),
+  });
+}
+
+function followRow(
+  event: PointerEvent<HTMLButtonElement>,
+  props: { connected: boolean; visuals: Record<string, AvatarVisual> },
+  name: string,
+): void {
+  const row = event.currentTarget;
+  const visual = props.visuals[name] ?? "idle";
+  if (!props.connected || prefersReducedMotion() || !canFollowPointer(visual)) {
+    delete row.dataset.pointer;
+    return;
+  }
+  const icon = row.querySelector(".bot-avatar");
+  if (!(icon instanceof HTMLElement)) return;
+  const pose = pointerFollow(
+    { clientX: event.clientX, clientY: event.clientY, pointerType: event.pointerType },
+    icon.getBoundingClientRect(),
+  );
+  if (!pose) {
+    delete row.dataset.pointer;
+    return;
+  }
+  row.style.setProperty("--hover-yaw", pose.yaw);
+  row.style.setProperty("--hover-pitch", pose.pitch);
+  row.style.setProperty("--eye-x", pose.eyeX);
+  row.style.setProperty("--eye-y", pose.eyeY);
+  row.dataset.pointer = "active";
+}
+
+export function Sidebar(props: {
+  t: (key: MessageKey) => string;
+  profiles: ProfileRow[];
+  profile: string;
+  rooms: { room_id: string; name: string; members: { display_name?: string; profile: string }[] }[];
+  roomsEnabled: boolean;
+  roomId: string | null;
+  surface: "bot" | "room";
+  open: boolean;
+  username: string;
+  serverUrl: string;
+  botPreviews: Record<string, { text: string; unread: boolean }>;
+  visuals: Record<string, AvatarVisual>;
+  connected: boolean;
+  locale: string;
+  busy: Record<string, boolean>;
+  roomPreviews: Record<string, { speaker: string; text: string; unread: boolean }>;
+  avatarColors: ColorBook;
+  onProfile: (name: string) => void;
+  onRoom: (id: string) => void;
+  onEditBot: (profile: ProfileRow) => void;
+  onNewBot: () => void;
+  onNewRoom: () => void;
+  onSettings: () => void;
+  onLogout: () => Promise<void> | void;
+  attention: Attention;
+  waitingByBot: Record<string, number>;
+  onOpenTasks: (name: string) => void;
+  onBotGroup: (name: string, group: string | null) => Promise<void>;
+  onOpenHistory: (name: string) => void;
+  onOpenFiles: (name: string) => void;
+  onDisbandRoom: (id: string) => Promise<void>;
+}) {
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [disbandId, setDisbandId] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [groupFor, setGroupFor] = useState<ProfileRow | null>(null);
+  const grouped = groupRoster(props.profiles, botGroup);
+  const knownGroups = grouped.sections.map((section) => section.name);
+  const nameOf = (bot: string) => {
+    const row = props.profiles.find((item) => item.name === bot);
+    return row ? labelFor(row) : bot;
+  };
+  const initial = (props.username || props.t("app.name")).slice(0, 1).toUpperCase();
+  return (
+    <aside className={props.open ? "sidebar open" : "sidebar"} data-testid="sidebar">
+      <div className="brand" data-tauri-drag-region>
+        <Wing />
+        <div data-tauri-drag-region>
+          <strong data-tauri-drag-region>{props.t("app.name")}</strong>
+          <span data-tauri-drag-region>{props.t("app.tagline")}</span>
+        </div>
+      </div>
+      <div className="nav-scroll">
+        <PendingBox
+          t={props.t}
+          attention={props.attention}
+          labelFor={nameOf}
+          onOpenBot={props.onProfile}
+          onOpenTasks={() => props.onOpenTasks(props.profile)}
+        />
+        <div className="section-head">
+          <h2>{props.t("nav.bots")}</h2>
+          <button
+            className="ghost"
+            type="button"
+            data-testid="new-bot"
+            aria-label={props.t("nav.newBot")}
+            title={props.t("nav.newBot")}
+            onClick={props.onNewBot}
+          >
+            <PlusIcon />
+          </button>
+        </div>
+        {(() => {
+          const botLine = (profile: ProfileRow) => (
+            <li key={profile.name}>
+              <div className={menuFor === profile.name ? "bot-line menu-open" : "bot-line"}>
+                <button
+                  type="button"
+                  data-testid={`bot-${profile.name}`}
+                  data-state={props.visuals[profile.name] ?? "idle"}
+                  className={
+                    props.surface === "bot" && profile.name === props.profile
+                      ? "bot-main selected"
+                      : "bot-main"
+                  }
+                  onClick={() => props.onProfile(profile.name)}
+                  onPointerEnter={(event) => followRow(event, props, profile.name)}
+                  onPointerMove={(event) => followRow(event, props, profile.name)}
+                  onPointerLeave={(event) => {
+                    delete event.currentTarget.dataset.pointer;
+                  }}
+                  onPointerCancel={(event) => {
+                    delete event.currentTarget.dataset.pointer;
+                  }}
+                >
+                  <BotAvatar
+                    profile={profile}
+                    color={colorFor(profile, props.serverUrl, props.avatarColors)}
+                    label={labelFor(profile)}
+                    visual={props.visuals[profile.name] ?? "idle"}
+                    interactive={
+                      props.connected && canFollowPointer(props.visuals[profile.name] ?? "idle")
+                    }
+                    testId={`avatar-${profile.name}`}
+                  />
+                  <span>
+                    <strong>{labelFor(profile)}</strong>
+                    <small>{botStateText(props, profile)}</small>
+                  </span>
+                  {props.busy[profile.name] ? (
+                    <i
+                      className="busy-dot"
+                      data-testid={`busy-${profile.name}`}
+                      title={props.t("tasks.busy")}
+                      aria-label={props.t("tasks.busy")}
+                    />
+                  ) : null}
+                  {props.waitingByBot[profile.name] ? (
+                    <i
+                      className="needs-you"
+                      data-testid={`needs-${profile.name}`}
+                      title={props.t("attention.needsYou")}
+                    >
+                      {props.waitingByBot[profile.name]}
+                    </i>
+                  ) : null}
+                  {props.botPreviews[profile.name]?.unread ? (
+                    <i
+                      className="unread-dot"
+                      data-testid={`unread-${profile.name}`}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </button>
+                <Menu
+                  label={props.t("bot.more")}
+                  testId={`edit-bot-${profile.name}`}
+                  triggerClassName="bot-more"
+                  popClassName="bot-menu"
+                  onOpenChange={(open) =>
+                    setMenuFor((current) =>
+                      open ? profile.name : current === profile.name ? null : current,
+                    )
+                  }
+                  items={[
+                    {
+                      label: props.t("history.open"),
+                      testId: `bot-history-${profile.name}`,
+                      onSelect: () => props.onOpenHistory(profile.name),
+                    },
+                    {
+                      label: props.t("files.menu"),
+                      testId: `bot-files-${profile.name}`,
+                      onSelect: () => props.onOpenFiles(profile.name),
+                    },
+                    {
+                      label: props.t("tasks.open"),
+                      testId: `bot-tasks-${profile.name}`,
+                      onSelect: () => props.onOpenTasks(profile.name),
+                    },
+                    {
+                      label: props.t("bot.group"),
+                      testId: `bot-group-${profile.name}`,
+                      onSelect: () => setGroupFor(profile),
+                    },
+                    {
+                      label: props.t("bot.edit"),
+                      testId: `edit-bot-action-${profile.name}`,
+                      onSelect: () => props.onEditBot(profile),
+                    },
+                  ]}
+                />
+              </div>
+            </li>
+          );
+          if (grouped.sections.length === 0) {
+            return <ul className="bots">{grouped.ungrouped.map(botLine)}</ul>;
+          }
+          return (
+            <>
+              {grouped.ungrouped.length > 0 ? (
+                <ul className="bots">{grouped.ungrouped.map(botLine)}</ul>
+              ) : null}
+              {grouped.sections.map((section) => (
+                <Fragment key={section.name}>
+                  <div className="section-head" data-testid={`group-${section.name}`}>
+                    <h2>{section.name}</h2>
+                  </div>
+                  <ul className="bots">{section.bots.map(botLine)}</ul>
+                </Fragment>
+              ))}
+            </>
+          );
+        })()}
+        {props.roomsEnabled ? (
+          <>
+            <div className="section-head">
+              <h2>{props.t("nav.rooms")}</h2>
+              <button
+                className="ghost"
+                type="button"
+                data-testid="new-room"
+                aria-label={props.t("nav.newRoom")}
+                title={props.t("nav.newRoom")}
+                onClick={props.onNewRoom}
+              >
+                <PlusIcon />
+              </button>
+            </div>
+            <ul className="bots">
+              {props.rooms.map((room) => (
+                <li key={room.room_id} className="bot-line">
+                  <button
+                    type="button"
+                    data-testid={`room-${room.room_id}`}
+                    className={
+                      props.surface === "room" && room.room_id === props.roomId ? "selected" : ""
+                    }
+                    onClick={() => props.onRoom(room.room_id)}
+                  >
+                    <i className="room-mark">#</i>
+                    <span>
+                      <strong>{room.name}</strong>
+                      <small>
+                        {roomSubtitle(
+                          room,
+                          props.roomPreviews[room.room_id],
+                          props.t("preview.you"),
+                        )}
+                      </small>
+                    </span>
+                    {props.roomPreviews[room.room_id]?.unread ? (
+                      <i className="unread-dot" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                  <Menu
+                    label={props.t("room.more")}
+                    testId={`room-more-${room.room_id}`}
+                    triggerClassName="bot-more"
+                    popClassName="bot-menu"
+                    items={[
+                      {
+                        label: props.t("room.open"),
+                        onSelect: () => props.onRoom(room.room_id),
+                      },
+                      {
+                        label: props.t("room.disband"),
+                        testId: `room-disband-${room.room_id}`,
+                        danger: true,
+                        onSelect: () => setDisbandId(room.room_id),
+                      },
+                    ]}
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </div>
+      <footer className="account">
+        <div className="account-id">
+          <i aria-hidden="true">{initial}</i>
+          <span>
+            <strong>{props.username || props.t("app.name")}</strong>
+            <small>{hostOf(props.serverUrl)}</small>
+          </span>
+        </div>
+        <div className="account-actions">
+          <button
+            className="ghost"
+            type="button"
+            aria-label={props.t("nav.settings")}
+            title={props.t("nav.settings")}
+            onClick={props.onSettings}
+          >
+            <GearIcon />
+          </button>
+          <button
+            className="ghost"
+            type="button"
+            data-testid="logout"
+            aria-label={props.t("nav.logout")}
+            title={props.t("nav.logout")}
+            onClick={() => setConfirmLogout(true)}
+          >
+            <LogoutIcon />
+          </button>
+        </div>
+      </footer>
+      {confirmLogout ? (
+        <ConfirmDialog
+          title={props.t("nav.logoutConfirm")}
+          body={props.t("nav.logoutBody")}
+          confirmLabel={props.t("nav.logout")}
+          cancelLabel={props.t("nav.cancel")}
+          danger
+          testId="confirm-logout"
+          pendingLabel={props.t("pending.signingOut")}
+          slowText={props.t("pending.slowSignOut")}
+          errorFallback={props.t("error.http")}
+          onCancel={() => setConfirmLogout(false)}
+          onConfirm={async () => {
+            await props.onLogout();
+            setConfirmLogout(false);
+          }}
+        />
+      ) : null}
+      {disbandId ? (
+        <ConfirmDialog
+          title={props.t("room.disbandConfirm")}
+          body={props.t("room.disbandBody")}
+          confirmLabel={props.t("room.disband")}
+          cancelLabel={props.t("nav.cancel")}
+          danger
+          testId="confirm-disband-sidebar"
+          pendingLabel={props.t("pending.disbanding")}
+          slowText={props.t("pending.slowDisbandRoom")}
+          errorFallback={props.t("error.http")}
+          onCancel={() => setDisbandId(null)}
+          onConfirm={async () => {
+            await props.onDisbandRoom(disbandId);
+            setDisbandId(null);
+          }}
+        />
+      ) : null}
+      {groupFor ? (
+        <BotGroupDialog
+          t={props.t}
+          bot={groupFor}
+          known={knownGroups}
+          onClose={() => setGroupFor(null)}
+          onSave={(group) => props.onBotGroup(groupFor.name, group)}
+        />
+      ) : null}
+    </aside>
+  );
+}
+
+/**
+ * Move a bot to a roster section, or out of one.
+ *
+ * The value is a single string in the same `ui_meta` block the avatar color uses,
+ * so a group set here is the group the desktop plugin shows, and the other way
+ * round. Quick picks list the sections that already exist so a typo does not
+ * create a near-duplicate heading.
+ */
+function groupErrorText(error: unknown, t: (key: MessageKey) => string, fallback: string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "group_unsupported") return t("bot.groupUnsupported");
+  if (message === "group_failed") return t("bot.groupFailed");
+  return actionErrorText(error, fallback);
+}
+
+function BotGroupDialog(props: {
+  t: (key: MessageKey) => string;
+  bot: ProfileRow;
+  known: string[];
+  onClose: () => void;
+  onSave: (group: string | null) => Promise<void>;
+}) {
+  const current = botGroup(props.bot);
+  const [name, setName] = useState(current ?? "");
+  const [intent, setIntent] = useState<"save" | "clear">("save");
+  const action = usePendingAction();
+  const close = () => {
+    if (action.pending) return;
+    props.onClose();
+  };
+  const save = (group: string | null) => {
+    if (action.pending) return;
+    setIntent(group === null ? "clear" : "save");
+    void action.run(
+      async () => {
+        await props.onSave(group);
+        props.onClose();
+      },
+      props.t("error.http"),
+      { describe: (error, fallback) => groupErrorText(error, props.t, fallback) },
+    );
+  };
+  return (
+    <Modal
+      label={props.t("bot.groupTitle")}
+      testId="bot-group-dialog"
+      closeOnBackdrop={false}
+      locked={action.pending}
+      onClose={close}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(name.trim() ? name : null);
+        }}
+      >
+        <ModalHead
+          title={props.t("bot.groupTitle")}
+          closeLabel={props.t("nav.close")}
+          closeDisabled={action.pending}
+          onClose={close}
+        />
+        <LockedFields locked={action.pending}>
+          <label>
+            {props.t("bot.groupName")}
+            <input
+              value={name}
+              autoFocus
+              maxLength={GROUP_MAX_LENGTH}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          {props.known.length > 0 ? (
+            <div className="choices">
+              {props.known.map((group) => (
+                <button key={group} className="quiet" type="button" onClick={() => setName(group)}>
+                  {group}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </LockedFields>
+        <FormError text={action.error} />
+        <PendingNote show={action.slow} text={props.t("pending.slowSaveGroup")} />
+        <div className="choices">
+          {current ? (
+            <PendingButton
+              className="quiet"
+              type="button"
+              pending={action.pending && intent === "clear"}
+              disabled={action.pending && intent !== "clear"}
+              label={props.t("bot.groupRemove")}
+              pendingLabel={props.t("pending.saving")}
+              onClick={() => save(null)}
+            />
+          ) : null}
+          <button className="quiet" type="button" disabled={action.pending} onClick={close}>
+            {props.t("nav.cancel")}
+          </button>
+          <PendingButton
+            pending={action.pending && intent === "save"}
+            disabled={action.pending && intent !== "save"}
+            label={props.t("bot.save")}
+            pendingLabel={props.t("pending.saving")}
+          />
+        </div>
+      </form>
+    </Modal>
+  );
+}
