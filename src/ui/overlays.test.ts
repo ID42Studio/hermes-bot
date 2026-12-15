@@ -54,4 +54,12 @@ describe("overlay stack", () => {
   it("does nothing when no surface is open", () => {
     expect(consumeDismiss()).toBe(false);
   });
+
+  it("closes a panel before returning from a phone conversation to the bots list", () => {
+    const closed: string[] = [];
+    pushOverlay("thread", () => closed.push("thread"));
+    pushOverlay("tasks", () => closed.push("tasks"));
+    expect(consumeDismiss()).toBe(true);
+    expect(closed).toEqual(["tasks"]);
+  });
 });

@@ -85,6 +85,7 @@ describe("useChat against the mock gateway", () => {
     expect(chat().phase).toBe("onboarding");
     expect(chat().status).toBe("idle");
     expect(chat().tauri).toBe(false);
+    expect(chat().drawerOpen).toBe(false);
   });
 
   it("keeps onboarding and reports the failure on a wrong password", async () => {
@@ -267,5 +268,40 @@ describe("useChat against the mock gateway", () => {
     expect(chat().items).toEqual([]);
     expect(chat().sessionId).toBeNull();
     expect(chat().tasksOpen).toBe(false);
+  });
+
+  it("opens the bots list on a phone cold start and keeps the screen across a resume", async () => {
+    document.documentElement.classList.add("android");
+    try {
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      await act(async () => root.render(<Probe />));
+      await waitFor((chat) => chat.phase !== "boot", "boot to settle");
+      expect(chat().drawerOpen).toBe(true);
+
+      await signIn();
+      expect(chat().drawerOpen).toBe(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(chat().drawerOpen).toBe(true);
+
+      await run((chat) => chat.selectProfile("pesquisa"));
+      expect(chat().drawerOpen).toBe(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(chat().drawerOpen).toBe(false);
+      const stored: string[] = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key) stored.push(key);
+      }
+      expect(stored.some((key) => key.toLowerCase().includes("drawer"))).toBe(false);
+    } finally {
+      document.documentElement.classList.remove("android");
+    }
   });
 });

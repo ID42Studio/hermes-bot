@@ -160,6 +160,7 @@ import {
 } from "../tasks/model";
 import { logRequestFailure } from "../debug";
 import { readLocale, storeLocale, translate, type Locale } from "../i18n";
+import { phoneApp } from "./phone-nav";
 import { readSidePanelOpen } from "./side-panel-state";
 import { ProtocolError } from "../protocol/auth";
 import { HermesClient } from "../protocol/client";
@@ -318,7 +319,11 @@ export function useChat() {
   promptsRef.current = prompts;
   const [streaming, setStreaming] = useState(false);
   const [working, setWorking] = useState<WorkingState>(emptyWorking);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  // A new page on the phone opens on the bots list. That page exists only after
+  // a cold start: the app had been closed, so this context did not. Returning
+  // to a page that is still alive keeps whatever screen was showing. Resume and
+  // visibility do not read this again, and it is not stored.
+  const [drawerOpen, setDrawerOpen] = useState(() => phoneApp());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(readDebugFlag);
   const [debugPath, setDebugPath] = useState("");

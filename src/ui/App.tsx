@@ -33,6 +33,7 @@ import { EXAMPLE_SERVER_URL } from "../config";
 import { translate, type MessageKey } from "../i18n";
 import { Composer } from "./composer";
 import { useAndroidBack, useOverlay } from "./overlays";
+import { listDismiss, phoneApp, useNarrowLayout } from "./phone-nav";
 import { coarsePointer } from "./pointer";
 import {
   ArrowDownIcon,
@@ -152,6 +153,7 @@ export function App() {
   const showAvatars = useHashGallery("#avatars");
   const t = (key: MessageKey) => translate(chat.locale, key);
   const frame = useWindowFrame();
+  const narrow = useNarrowLayout();
   const [botDialog, setBotDialog] = useState(false);
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
@@ -193,7 +195,16 @@ export function App() {
     storeSidePanel(chat.tasksOpen, panelTab);
   }, [chat.phase, chat.tasksOpen, panelTab]);
   useAndroidBack();
-  useOverlay("drawer", chat.drawerOpen, () => chat.setDrawerOpen(false));
+  const botsDismiss = listDismiss({
+    phone: phoneApp(),
+    open: chat.drawerOpen,
+    inChat: chat.phase === "chat",
+  });
+  // Desktop: the list is a drawer, and back closes it. Phone: the list is the
+  // root screen, so back from a conversation opens it and back from the list
+  // itself leaves the app.
+  useOverlay("drawer", botsDismiss === "close", () => chat.setDrawerOpen(false));
+  useOverlay("thread", botsDismiss === "open", () => chat.setDrawerOpen(true));
   const botLabel = (name: string) => {
     const row = chat.profiles.find((item) => item.name === name);
     return row ? labelFor(row) : name;
@@ -260,8 +271,17 @@ export function App() {
       if (chat.phase === "chat") setFindOpen(true);
     },
     onEscape: () => {
-      if (chat.drawerOpen) {
+      const action = listDismiss({
+        phone: phoneApp(),
+        open: chat.drawerOpen,
+        inChat: chat.phase === "chat",
+      });
+      if (action === "close") {
         chat.setDrawerOpen(false);
+        return true;
+      }
+      if (action === "open") {
+        chat.setDrawerOpen(true);
         return true;
       }
       if (chat.tasksOpen) {
@@ -359,6 +379,7 @@ export function App() {
     sessionId: chat.sessionId,
   });
   const gatewayOnline = chat.status === "open";
+  const listCovers = chat.drawerOpen && (narrow || phoneApp());
   const visuals: Record<string, AvatarVisual> = botAvatarVisuals(chat.working, {
     waiting: attention.waiting.map((item) => item.bot),
     working: roomWorking,
@@ -470,7 +491,7 @@ export function App() {
               }}
             >
               {dropping ? <p className="drop-overlay">{t("attach.drop")}</p> : null}
-              <div className="chat-column" inert={documentOpen ? true : undefined}>
+              <div className="chat-column" inert={documentOpen || listCovers ? true : undefined}>
                 <header className="topbar" data-tauri-drag-region>
                   <button
                     className="ghost menu-button"

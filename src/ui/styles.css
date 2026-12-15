@@ -4115,6 +4115,8 @@ html.android .composer {
   }
   html.frame-rounded .sidebar {
     left: var(--frame-gutter);
+    right: var(--frame-gutter);
+    width: auto;
   }
   html.frame-rounded .send-modes {
     left: var(--frame-gutter);
@@ -4154,25 +4156,56 @@ html.android .composer {
   .task-card .task-actions {
     opacity: 1;
   }
+  /* Full-screen list. No slide, so the chat is not left beside it. */
   .sidebar {
     position: fixed;
-    inset: 0 auto 0 0;
-    width: min(320px, 88vw);
+    inset: 0;
+    width: auto;
+    max-width: none;
     z-index: 23;
-    transform: translateX(-105%);
-    transition: transform 160ms ease;
-    box-shadow: 0 0 0 1px var(--border);
+    background: var(--bg-2);
+    transform: none;
+    transition: none;
+    box-shadow: none;
+    visibility: hidden;
+    pointer-events: none;
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
   }
   .sidebar.open {
-    transform: none;
+    visibility: visible;
+    pointer-events: auto;
   }
-  .scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    border: 0;
-    background: var(--overlay);
-    z-index: 21;
+  .shell:has(> .sidebar.open) > .chat {
+    visibility: hidden;
+  }
+  .shell:has(> .sidebar.open) > .chat .document-panel {
+    visibility: visible;
+  }
+  .sidebar .bots button > span.avatar-stage {
+    --size: 56px !important;
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
+  }
+  .sidebar .room-mark {
+    width: 56px;
+    height: 56px;
+    font-size: 22px;
+  }
+  .sidebar .bots .bot-main,
+  .sidebar .bots > li > button {
+    min-height: 80px;
+    gap: 14px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .sidebar .bots .bot-main strong,
+  .sidebar .bots > li > button strong {
+    font-size: 17px;
   }
   .modal.sheet {
     align-items: end;
@@ -4206,6 +4239,79 @@ html.android .composer {
   .assistant-row .msg-actions {
     display: none;
   }
+}
+
+/* Android and other phone apps, including landscape wider than the 800px shell.
+   A desktop window does not have this class. The list is shown without a slide
+   so the chat never sits beside it, and there is no motion to reduce. */
+html.phone-app .shell,
+html.phone-app .shell.with-panel {
+  grid-template-columns: 1fr;
+}
+html.phone-app .menu-button {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+}
+html.phone-app .side-panel {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-height: none;
+  z-index: 90;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html.phone-app .sidebar {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  z-index: 23;
+  background: var(--bg-2);
+  transform: none;
+  transition: none;
+  box-shadow: none;
+  visibility: hidden;
+  pointer-events: none;
+  padding-top: max(16px, env(safe-area-inset-top, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+}
+html.phone-app .sidebar.open {
+  visibility: visible;
+  pointer-events: auto;
+}
+html.phone-app .shell:has(> .sidebar.open) > .chat {
+  visibility: hidden;
+}
+html.phone-app .shell:has(> .sidebar.open) > .chat .document-panel {
+  visibility: visible;
+}
+html.phone-app .sidebar .bots button > span.avatar-stage {
+  --size: 56px !important;
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  max-width: 56px !important;
+}
+html.phone-app .sidebar .room-mark {
+  width: 56px;
+  height: 56px;
+  font-size: 22px;
+}
+html.phone-app .sidebar .bots .bot-main,
+html.phone-app .sidebar .bots > li > button {
+  min-height: 80px;
+  gap: 14px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+html.phone-app .sidebar .bots .bot-main strong,
+html.phone-app .sidebar .bots > li > button strong {
+  font-size: 17px;
 }
 
 .sheet-head {
