@@ -2,7 +2,6 @@ mod debug_log;
 mod gateway;
 mod headers;
 mod keep_alive;
-mod open_preview;
 mod preview_server;
 mod secrets;
 
@@ -301,15 +300,6 @@ async fn save_download(name: String, data_base64: String) -> Result<String, Stri
     }
 }
 
-#[tauri::command]
-fn open_in_browser(name: String, data_base64: String) -> Result<(), String> {
-    use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data_base64.trim())
-        .map_err(|error| error.to_string())?;
-    open_preview::open(&name, &bytes)
-}
-
 /// Store a preview page and return the id it is served under on `hermes-preview:`.
 #[tauri::command]
 fn preview_put(
@@ -392,7 +382,6 @@ macro_rules! hermes_handler {
             pick_files,
             pick_folder,
             save_download,
-            open_in_browser,
             preview_put,
             move_task_to_back
             $(, $extra)*

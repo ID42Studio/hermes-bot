@@ -85,22 +85,3 @@ export async function saveLoadedFile(file: LoadedFile): Promise<void> {
   link.click();
   URL.revokeObjectURL(url);
 }
-
-/** Write the bytes to a temp file and open them with the system browser, or a view intent on Android. */
-export async function openInBrowser(file: LoadedFile): Promise<void> {
-  if (isTauri()) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("open_in_browser", { name: file.name, dataBase64: bytesToBase64(file.bytes) });
-    return;
-  }
-  const copy = new Uint8Array(file.bytes.byteLength);
-  copy.set(file.bytes);
-  const blob = new Blob([copy], { type: file.mime || "text/html" });
-  const url = URL.createObjectURL(blob);
-  const opened = window.open(url, "_blank", "noopener,noreferrer");
-  if (!opened) {
-    URL.revokeObjectURL(url);
-    throw new Error("popup blocked");
-  }
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}

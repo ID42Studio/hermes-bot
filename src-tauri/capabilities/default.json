@@ -30,7 +30,6 @@
     "allow-pick-files",
     "allow-pick-folder",
     "allow-save-download",
-    "allow-open-in-browser",
     "allow-preview-put",
     "allow-debug-status",
     "allow-debug-set",
