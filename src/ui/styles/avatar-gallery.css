@@ -1,0 +1,139 @@
+/* Avatar and indicator galleries used for screenshots. */
+.avatar-gallery {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  gap: 28px;
+  justify-content: start;
+  padding: 24px;
+}
+.avatar-shot.sidebar {
+  width: 282px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.avatar-shot[data-shot="offline"] {
+  width: 282px;
+}
+.avatar-shape-group + .avatar-shape-group {
+  margin-top: 16px;
+}
+.avatar-shape-group h3 {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+.avatar-shapes {
+  display: grid;
+  grid-template-columns: repeat(4, 120px);
+  gap: 8px;
+}
+.avatar-shape-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  min-height: 88px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-2);
+  font-size: var(--fs-2xs);
+  text-align: center;
+}
+.avatar-chat-shot {
+  width: 440px;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.avatar-tilt-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 88px;
+  overflow: visible;
+  background: none;
+  color: var(--text-2);
+  font-weight: 650;
+}
+/* One frame of the look-around, held so a screenshot can show the tilt has no tile. */
+.avatar-shot[data-shot="chat-tilt"] .avatar-breathe,
+.avatar-shot[data-shot="chat-tilt"] .avatar-gaze {
+  animation: none !important;
+  transform: none !important;
+}
+.avatar-shot[data-shot="chat-tilt"] .avatar-pose {
+  animation: none !important;
+  transform: rotateX(9deg) rotateY(24deg) rotateZ(6deg) !important;
+}
+.indicator-gallery {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  padding: 24px 16px 48px;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.indicator-gallery h1 {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+.indicator-gallery section {
+  display: grid;
+  gap: 4px;
+}
+.indicator-gallery small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+:root[data-theme="dark"] .bot-avatar .tile {
+  fill-opacity: 0.2;
+}
+:root[data-theme="dark"] .bot-avatar.deep .tile {
+  fill: var(--avatar-deep-light);
+  fill-opacity: 1;
+}
+/* Sidebar rows have no tile, so a near-black shape is drawn light instead. */
+:root[data-theme="dark"] .bots .bot-avatar.deep .ink {
+  fill: var(--avatar-deep-light);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bot-avatar .tile {
+    fill-opacity: 0.2;
+  }
+  :root:not([data-theme="light"]) .bot-avatar.deep .tile {
+    fill: var(--avatar-deep-light);
+    fill-opacity: 1;
+  }
+  :root:not([data-theme="light"]) .bots .bot-avatar.deep .ink {
+    fill: var(--avatar-deep-light);
+  }
+}
+.indicator-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  align-items: end;
+  margin: 0;
+  padding: 28px 12px 0;
+  list-style: none;
+  overflow: visible;
+}
+.indicator-shapes li {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.indicator-shapes span {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}

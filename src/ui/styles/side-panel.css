@@ -1,0 +1,358 @@
+/* App shell grid and the right-hand panel: Activity, Library, room panel. */
+.shell {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  min-height: 0;
+}
+.shell.with-panel {
+  grid-template-columns: 300px minmax(0, 1fr) 340px;
+}
+.busy-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--success-border);
+  border-top-color: var(--success);
+  animation: busy-spin 0.8s linear infinite;
+  flex: none;
+  align-self: center;
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.side-panel {
+  background: var(--bg-3);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.side-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 8px 10px 8px;
+  flex: none;
+}
+.side-head .ghost {
+  width: 32px;
+  height: 32px;
+  font-size: var(--fs-xl);
+  line-height: 1;
+}
+.side-head .ghost.side-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+}
+.side-edit svg {
+  width: 14px;
+  height: 14px;
+}
+/* One compact row names the open bot or room; Activity starts right below. */
+.side-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+}
+.side-identity strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 0 16px 12px;
+  padding: 3px;
+  background: var(--bg-2);
+  border-radius: 10px;
+  flex: none;
+}
+.segmented button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.segmented button[aria-selected="true"] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px var(--shadow-1);
+}
+.side-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding-bottom: 16px;
+}
+.side-settings {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.activity-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px;
+}
+.info-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  padding: 12px;
+}
+.info-card h3,
+.library-group h3,
+.history-archived {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.info-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.info-card-head button.quiet {
+  flex: none;
+  width: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.info-card > h3 {
+  margin-bottom: 8px;
+}
+.info-card .note,
+.library-pane .note {
+  margin: 0;
+}
+.text-more {
+  width: 100%;
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  min-height: 32px;
+}
+.text-more:hover {
+  color: var(--text);
+}
+.history-open-row {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px;
+  gap: 2px;
+}
+/* A row title stays below its card heading: same weight as a task title. */
+.history-open-row strong {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.history-open-row small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-open-row.selected {
+  background: var(--bg-2);
+}
+.side-body > .info-card {
+  margin: 12px 12px 0;
+}
+.history-archived {
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.library-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 8px;
+}
+.library-search {
+  width: 100%;
+}
+.library-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.library-filters .chip {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.library-filters .chip.selected {
+  background: var(--inverse);
+  color: var(--on-inverse);
+  border-color: transparent;
+}
+.library-group {
+  display: grid;
+  gap: 8px;
+}
+.side-body > .panel-fill,
+.side-body > .tasks-embed,
+.side-body > .room-panel {
+  flex: 1;
+  min-height: 0;
+}
+.panel-fill[hidden] {
+  display: none !important;
+}
+.panel-fill,
+.panel-edit,
+.tasks-embed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.panel-edit,
+.tasks-embed {
+  flex: 1;
+}
+.side-body > .tasks-embed {
+  flex: none;
+}
+.tasks-embed .tasks-body.activity-stack {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px;
+}
+.tasks-body .info-card h3,
+.tasks-body .info-card-head h3 {
+  display: block;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+.side-panel .edit-head h2 {
+  flex: 1;
+}
+.tasks-embed .tasks-body {
+  flex: 1;
+}
+.side-panel form.panel-form {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 20px;
+  overflow: auto;
+}
+.history-new {
+  width: 100%;
+}
+.room-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.room-panel-name {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 500;
+}
+.room-panel-actions {
+  display: grid;
+  gap: 8px;
+}
+.room-panel-actions button {
+  width: 100%;
+  text-align: left;
+}
+.room-panel.inline-rename input {
+  width: 100%;
+  flex: 1 1 160px;
+}
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+  min-width: 0;
+}
+.topbar .history-button {
+  width: auto;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+}
+.topbar .history-button svg {
+  display: none;
+}
+.settings-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.settings-tabs button {
+  width: auto;
+  height: auto;
+  padding: 6px 10px;
+  border-radius: var(--r-pill);
+  background: var(--bg-2);
+}
+.settings-tabs button[aria-selected="true"] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}

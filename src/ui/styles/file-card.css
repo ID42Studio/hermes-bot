@@ -1,0 +1,171 @@
+/* File cards, segmented control and source code. */
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  max-width: 420px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.file-card:hover {
+  border-color: var(--border-strong, var(--border));
+  box-shadow: 0 1px 3px var(--shadow-1);
+}
+.file-card .file-face {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border-radius: var(--r-md);
+}
+.file-card button.file-face {
+  cursor: pointer;
+}
+.file-card button.file-face:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.file-card .file-text {
+  min-width: 0;
+}
+.file-card .file-mark {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  font-style: normal;
+}
+.file-card .file-mark b {
+  position: absolute;
+  bottom: -3px;
+  right: -5px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--text-2);
+  color: var(--bg);
+  font-size: var(--fs-4xs);
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+}
+.file-card[data-kind="image"] .file-mark {
+  background: color-mix(in srgb, var(--file-image) 14%, transparent);
+  color: var(--file-image);
+}
+.file-card[data-kind="pdf"] .file-mark {
+  background: color-mix(in srgb, var(--file-pdf) 14%, transparent);
+  color: var(--file-pdf);
+}
+.file-card[data-kind="text"] .file-mark {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.file-card strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-card small {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+.file-card .file-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.file-card .icon-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+}
+.file-card .icon-btn:hover {
+  background: var(--bg-2);
+  color: var(--text);
+}
+.file-card .icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.file-menu {
+  position: relative;
+}
+.segment {
+  display: flex;
+  gap: 2px;
+  background: var(--bg-2);
+  border-radius: var(--r-pill);
+  padding: 2px;
+}
+.segment button {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-2);
+  border-radius: var(--r-pill);
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  width: auto;
+  height: auto;
+}
+.segment button[aria-pressed="true"] {
+  background: var(--bg);
+  box-shadow: 0 1px 2px var(--shadow-2);
+}
+.source-code {
+  margin: 0 auto;
+  max-width: 960px;
+  background: var(--bg);
+  border-radius: var(--r-lg);
+  padding: 16px 18px;
+  overflow: auto;
+  white-space: pre;
+  line-height: 1.45;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.source-code.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.source-code .tok-tag {
+  color: var(--accent);
+}
+.source-code .tok-str {
+  color: var(--success-text);
+}
+.source-code .tok-com {
+  color: var(--text-faint);
+}
+.source-code .tok-attr {
+  color: var(--warning);
+}

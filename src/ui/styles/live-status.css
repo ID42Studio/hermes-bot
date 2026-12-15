@@ -1,0 +1,256 @@
+/* Assistant row, transcript tail and the live status line. */
+.assistant-row {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.modal form input,
+.modal form textarea,
+.modal form select {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 88px;
+}
+.choices {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.line {
+  margin: 6px 0 0;
+  color: var(--text-2);
+}
+.transcript,
+.live-status {
+  /* Visible chat mark. The shared shape is otherwise 84% of --size (~17px in a
+     20px stage). Here the stage and the drawn mark are both this size. */
+  --chat-avatar: 24px;
+  --chat-avatar-gap: 8px;
+}
+.live-status {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 4px;
+  max-width: min(100%, 680px);
+}
+/* One reserved row. The reply and the status share it, so neither one mounts above the other. */
+.transcript > .transcript-tail {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(100%, 680px);
+  margin-top: 10px;
+  min-height: var(--chat-avatar);
+  overflow-anchor: none;
+}
+.transcript > .transcript-tail:first-child {
+  margin-top: 0;
+}
+.transcript > .transcript-tail.tight {
+  margin-top: 2px;
+}
+.transcript > .transcript-tail[data-mode="status"] {
+  gap: 0;
+  margin-bottom: 4px;
+  min-height: var(--chat-avatar);
+}
+.transcript > .transcript-tail[data-mode="answer"],
+.transcript > .transcript-tail[data-mode="both"] {
+  min-height: 34px;
+}
+.transcript > .transcript-tail:has(.table-scroll),
+.transcript > .transcript-tail:has(.inline-preview),
+.transcript > .transcript-tail:has(pre) {
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+}
+.transcript > .transcript-tail[data-mode="idle"] {
+  display: none;
+}
+.transcript-tail .live-status {
+  flex: none;
+  margin: 0;
+  min-height: var(--chat-avatar);
+}
+.transcript-tail .assistant-wrap {
+  margin-top: 0;
+}
+.live-status p {
+  display: flex;
+  align-items: center;
+  gap: var(--chat-avatar-gap);
+  height: var(--chat-avatar);
+  min-height: var(--chat-avatar);
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+  line-height: var(--chat-avatar);
+  /* The words clip themselves. Clipping this row flattens the 3D look into a square. */
+  overflow: visible;
+}
+.live-status .state-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.live-status[data-state="waiting"] .state-line {
+  color: var(--state-waiting);
+  font-weight: 700;
+}
+.live-status[data-state="error"] .state-line {
+  color: var(--state-error);
+  font-weight: 650;
+}
+.live-status .avatar-stage,
+.live-status .bot-avatar {
+  --size: var(--chat-avatar);
+  width: var(--chat-avatar);
+  height: var(--chat-avatar);
+  min-width: var(--chat-avatar);
+  max-width: var(--chat-avatar);
+  flex: none;
+}
+/* Fill the 24px stage. The global 84% inset would shrink the mark back to ~20px. */
+.live-status .avatar-flat,
+.live-status .avatar-breathing,
+.live-status .avatar-hover {
+  width: var(--chat-avatar);
+  height: var(--chat-avatar);
+}
+.live-phrase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: var(--chat-avatar);
+}
+.live-phrase > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  color: transparent;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-image: linear-gradient(
+    90deg,
+    var(--text-faint) 0%,
+    var(--text-faint) 35%,
+    var(--text) 50%,
+    var(--text-faint) 65%,
+    var(--text-faint) 100%
+  );
+  background-size: 250% 100%;
+  animation: live-shimmer 1.6s linear infinite;
+}
+.live-phrase > .is-out {
+  animation:
+    live-shimmer 1.6s linear infinite,
+    live-phrase-out 200ms ease forwards;
+}
+.live-phrase > .is-in {
+  animation:
+    live-shimmer 1.6s linear infinite,
+    live-phrase-in 200ms ease;
+}
+@keyframes live-phrase-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes live-phrase-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes live-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+.live-status .elapsed {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  font-style: normal;
+}
+.live-status .live-more {
+  padding-left: calc(var(--chat-avatar) + var(--chat-avatar-gap));
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+.live-status .live-retry {
+  align-self: flex-start;
+  margin-left: calc(var(--chat-avatar) + var(--chat-avatar-gap));
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.live-status[data-phase="waiting"] .live-phrase > span,
+.live-status[data-phase="answer"] .live-phrase > span {
+  animation: none;
+  background: none;
+  color: var(--text-2);
+}
+.live-status[data-phase="waiting"] .live-phrase > .is-out,
+.live-status[data-phase="answer"] .live-phrase > .is-out,
+.live-status[data-phase="error"] .live-phrase > .is-out {
+  display: none;
+}
+.live-status[data-phase="waiting"] .bot-avatar,
+.live-status[data-phase="answer"] .bot-avatar {
+  animation: none;
+}
+.live-status[data-phase="error"] .live-phrase > span {
+  animation: none;
+  background: none;
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-status .bot-avatar,
+  .live-phrase > span {
+    animation: none;
+  }
+  .live-phrase > .is-out {
+    display: none;
+  }
+  .live-phrase > span {
+    background: none;
+    color: var(--text-muted);
+  }
+}
+.speaker {
+  display: block;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  margin-bottom: 2px;
+}
+.line.error {
+  color: var(--danger);
+}
