@@ -4,8 +4,11 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
 ### Changed
 
+- First release from the public repository, published with a fresh Git history. Earlier versions were built from a private repository and are not part of this history.
 - Release APKs are signed with a release keystore from GitHub Actions secrets. Pull requests and other non-tag builds keep the auto-generated Android debug key. Devices that already have a build signed with the previous key need a one-time uninstall and reinstall, because Android refuses an update when the signing certificate changes.
 
 ## [0.6.11] - 2026-12-13
@@ -334,6 +337,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
+[0.7.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.0
 [0.5.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.5.1
 [0.4.9]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.9
 [0.4.8]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.8
