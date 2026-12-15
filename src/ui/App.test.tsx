@@ -1,0 +1,333 @@
+/**
+ * @vitest-environment happy-dom
+ * @vitest-environment-options {"url": "http://127.0.0.1:18743/"}
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { startMock } from "../../mock/gateway.mjs";
+import { App } from "./App";
+
+// The page origin above and the mock port must match: the demo button signs in
+// to window.location.origin, as it does in the browser preview.
+const PORT = 18743;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+let host: HTMLDivElement;
+
+function find(testId: string): HTMLElement | null {
+  return host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+}
+
+function get(testId: string): HTMLElement {
+  const node = find(testId);
+  if (!node) throw new Error(`missing [data-testid="${testId}"]`);
+  return node;
+}
+
+function byLabel(label: string): HTMLElement {
+  const node = host.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  if (!node) throw new Error(`missing [aria-label="${label}"]`);
+  return node;
+}
+
+async function waitFor(check: () => boolean, label: string, timeoutMs = 4000) {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting for ${label}`);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+  }
+}
+
+async function click(node: HTMLElement) {
+  await act(async () => {
+    node.click();
+  });
+}
+
+/** Set a controlled field the way a keystroke does, so React sees the change. */
+async function type(node: HTMLElement, value: string) {
+  const proto =
+    node instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : node instanceof HTMLSelectElement
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  await act(async () => {
+    setter?.call(node, value);
+    node.dispatchEvent(
+      new Event(node instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }),
+    );
+  });
+}
+
+async function submit(form: HTMLElement) {
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+
+async function press(key: string) {
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+}
+
+const text = () => host.textContent ?? "";
+
+describe("App against the mock gateway", () => {
+  let mock: Awaited<ReturnType<typeof startMock>>;
+  let root: Root;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    mock = await startMock({ port: PORT });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root.render(<App />));
+    await waitFor(() => find("onboarding-server") !== null, "the sign-in form");
+  });
+
+  afterEach(async () => {
+    // Sign out first so the reconnect loop stops before the gateway goes away.
+    const logout = find("logout");
+    if (logout) {
+      await click(logout);
+      const confirm = find("confirm-logout");
+      if (confirm) await submit(confirm);
+      await waitFor(() => find("onboarding-server") !== null, "sign-out");
+    }
+    await act(async () => root.unmount());
+    host.remove();
+    document.body.innerHTML = "";
+    await mock.close();
+  });
+
+  async function demoSignIn() {
+    await click(get("demo-login"));
+    await waitFor(() => find("bot-default") !== null, "the bot list");
+    await waitFor(() => text().includes("Hi, what can you do?"), "the default transcript");
+  }
+
+  it("shows the sign-in form with the demo shortcut in the browser", () => {
+    expect(text()).toContain("Sign in to Hermes");
+    expect(find("demo-login")).not.toBeNull();
+    expect(find("sidebar")).toBeNull();
+  });
+
+  it("switches the sign-in form to Portuguese", async () => {
+    const select = host.querySelector<HTMLSelectElement>("details.advanced select");
+    if (!select) throw new Error("missing language select");
+    await type(select, "pt-BR");
+    expect(text()).toContain("Entrar no Hermes");
+    expect(document.documentElement.lang).toBe("pt-BR");
+  });
+
+  it("keeps the form and shows a banner on a wrong password", async () => {
+    const [server, user, password] = Array.from(
+      host.querySelectorAll<HTMLInputElement>("main.onboarding input:not([type=checkbox])"),
+    );
+    await type(server!, ORIGIN);
+    await type(user!, "demo");
+    await type(password!, "nope");
+    await submit(host.querySelector("main.onboarding form")!);
+    await waitFor(() => host.querySelector("main.onboarding .banner") !== null, "the banner");
+    expect(find("sidebar")).toBeNull();
+    expect(find("onboarding-server")).not.toBeNull();
+  });
+
+  it("signs in with the form and opens the default bot", async () => {
+    const [server, user, password] = Array.from(
+      host.querySelectorAll<HTMLInputElement>("main.onboarding input:not([type=checkbox])"),
+    );
+    await type(server!, ORIGIN);
+    await type(user!, "demo");
+    await type(password!, "demo");
+    await submit(host.querySelector("main.onboarding form")!);
+    await waitFor(() => find("bot-default") !== null, "the bot list");
+    expect(get("bot-default").className).toContain("selected");
+    expect(get("connection").textContent).toContain("Connected");
+    expect(host.querySelector(".topbar .titles strong")?.textContent).toBe("Hermes");
+  });
+
+  it("moves the selection when another bot is picked", async () => {
+    await demoSignIn();
+    await click(get("bot-pesquisa"));
+    await waitFor(
+      () => host.querySelector(".topbar .titles strong")?.textContent === "Pesquisa",
+      "the Pesquisa title",
+    );
+    expect(get("bot-pesquisa").className).toContain("selected");
+    expect(get("bot-default").className).not.toContain("selected");
+  });
+
+  it("sends from the composer and shows the reply", async () => {
+    await demoSignIn();
+    const composer = get("composer") as HTMLTextAreaElement;
+    await waitFor(() => !composer.disabled, "the composer to enable");
+    await type(composer, "summarize the notes");
+    await submit(composer.form!);
+    await waitFor(
+      () => get("message-list").textContent?.includes("Got it: summarize the notes") ?? false,
+      "the reply",
+    );
+    expect(get("message-list").textContent).toContain("summarize the notes");
+    expect((get("composer") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("opens, switches and closes the side panel, and remembers it", async () => {
+    await demoSignIn();
+    expect(find("side-panel")).toBeNull();
+    const toggle = get("panel-toggle");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+
+    await click(toggle);
+    expect(find("side-panel")).not.toBeNull();
+    expect(get("panel-toggle").getAttribute("aria-pressed")).toBe("true");
+    expect(get("panel-tab-activity").getAttribute("aria-selected")).toBe("true");
+    expect(localStorage.getItem("hermes.sidePanel.open")).toBe("1");
+
+    await click(get("panel-tab-library"));
+    expect(get("panel-tab-library").getAttribute("aria-selected")).toBe("true");
+    expect(localStorage.getItem("hermes.sidePanel.tab")).toBe("library");
+
+    await click(get("panel-close"));
+    expect(find("side-panel")).toBeNull();
+    expect(localStorage.getItem("hermes.sidePanel.open")).toBe("0");
+  });
+
+  it("closes the side panel with Escape", async () => {
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    expect(find("side-panel")).not.toBeNull();
+    await press("Escape");
+    expect(find("side-panel")).toBeNull();
+  });
+
+  it("opens the bot settings from the panel gear and goes back", async () => {
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    await click(get("panel-settings"));
+    expect(get("panel-settings").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => find("edit-bot-form") !== null, "the bot settings");
+    expect(find("panel-tab-activity")).toBeNull();
+
+    await click(get("panel-settings"));
+    expect(find("edit-bot-form")).toBeNull();
+    expect(find("panel-tab-activity")).not.toBeNull();
+  });
+
+  it("names the bot in one compact row with a labeled edit button", async () => {
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    const identity = get("panel-identity");
+    expect(identity.textContent).toBe("Hermes");
+    expect(identity.children.length).toBe(2);
+    expect(get("panel-settings").textContent).toBe("Edit bot");
+    // The panel body opens on the tabs, not on a second large avatar.
+    expect(get("side-panel").querySelector(".side-body")?.previousElementSibling?.className).toBe(
+      "segmented",
+    );
+  });
+
+  it("titles the header with the conversation opened from the panel", async () => {
+    await demoSignIn();
+    expect(host.querySelector(".topbar .titles span")?.textContent).toBe("Continuous chat");
+    await click(get("panel-toggle"));
+    await waitFor(() => find("history-list") !== null, "the conversation list");
+    await click(get("session-s-files").querySelector("button")!);
+    await waitFor(() => find("history-back") !== null, "the stored conversation");
+    expect(host.querySelector(".topbar .titles span")?.textContent).toBe("Notebook files");
+
+    await click(get("history-back"));
+    await waitFor(() => find("history-back") === null, "the bot chat");
+    expect(host.querySelector(".topbar .titles span")?.textContent).toBe("Continuous chat");
+  });
+
+  it("keeps a scheduled task to its switch and run, with the rest in a menu", async () => {
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    await waitFor(() => find("job-job-briefing") !== null, "the scheduled task");
+    expect(find("cron-run-job-briefing")).not.toBeNull();
+    expect(find("cron-job-briefing")?.getAttribute("role")).toBe("switch");
+    expect(find("cron-edit-job-briefing")).toBeNull();
+
+    await click(get("cron-more-job-briefing"));
+    expect(find("cron-edit-job-briefing")).not.toBeNull();
+    expect(find("cron-history-job-briefing")).not.toBeNull();
+    expect(find("cron-open-job-briefing")).not.toBeNull();
+  });
+
+  it("keeps Duplicate out of the danger zone", async () => {
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    await click(get("panel-settings"));
+    await waitFor(() => find("edit-bot-form") !== null, "the bot settings");
+    expect(get("copy-zone").contains(get("duplicate-bot"))).toBe(true);
+    expect(get("danger-zone").contains(get("duplicate-bot"))).toBe(false);
+  });
+
+  it("explains the library before the search, with one search label", async () => {
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    await click(get("panel-tab-library"));
+    const pane = get("files-sheet");
+    expect(pane.firstElementChild?.className).toBe("note");
+    const search = get("library-search") as HTMLInputElement;
+    expect(search.getAttribute("aria-label")).toBe("Search files");
+    expect(pane.textContent).not.toContain("Search files");
+  });
+
+  it("creates a bot from the sidebar dialog", async () => {
+    await demoSignIn();
+    await click(get("new-bot"));
+    await type(get("new-bot-name"), "notas");
+    await type(get("new-bot-description"), "Keeps notes");
+    await submit(get("new-bot-form"));
+    await waitFor(() => find("bot-notas") !== null, "the new bot");
+    expect(find("new-bot-form")).toBeNull();
+    expect(get("bot-notas").className).toContain("selected");
+  });
+
+  it("opens a room from the sidebar", async () => {
+    await demoSignIn();
+    await waitFor(() => find("room-room-planejamento") !== null, "the room list");
+    await click(get("room-room-planejamento"));
+    await waitFor(() => find("room-log") !== null, "the room log");
+    expect(host.querySelector(".topbar .titles strong")?.textContent).toBe("Planning");
+    expect(host.querySelector(".topbar .titles span")?.textContent).toContain("Pesquisa");
+  });
+
+  it("opens and closes the account settings", async () => {
+    await demoSignIn();
+    await click(byLabel("Settings"));
+    await waitFor(() => find("settings") !== null, "the settings dialog");
+    expect((get("settings-server") as HTMLInputElement).value).toBe(ORIGIN);
+    expect((get("settings-username") as HTMLInputElement).value).toBe("demo");
+    await click(get("settings-close"));
+    expect(find("settings")).toBeNull();
+  });
+
+  it("asks before signing out, and cancel keeps the session", async () => {
+    await demoSignIn();
+    await click(get("logout"));
+    const dialog = get("confirm-logout");
+    const cancel = Array.from(dialog.querySelectorAll("button")).find(
+      (button) => button.textContent === "Cancel",
+    );
+    await click(cancel!);
+    expect(find("confirm-logout")).toBeNull();
+    expect(find("sidebar")).not.toBeNull();
+
+    await click(get("logout"));
+    await submit(get("confirm-logout"));
+    await waitFor(() => find("onboarding-server") !== null, "the sign-in form");
+    expect(find("sidebar")).toBeNull();
+  });
+});

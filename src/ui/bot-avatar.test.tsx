@@ -1,0 +1,174 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import { readFileSync } from "node:fs";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { translate } from "../i18n";
+import { avatarClock } from "./avatar-motion";
+import { BotAvatar } from "./bot-avatar";
+import { CHAT_AVATAR_GAP_PX, CHAT_AVATAR_PX, LiveStatus } from "./live-status";
+
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+function Harness(props: { tick: number; extra?: boolean }) {
+  return (
+    <div>
+      <BotAvatar
+        profile={{ name: "porto" }}
+        color="#4842b7"
+        label={props.tick === 0 ? "Porto" : `Porto ${props.tick}`}
+        visual="working"
+        size={CHAT_AVATAR_PX}
+        testId="chat-avatar"
+      />
+      <BotAvatar
+        profile={{ name: "porto" }}
+        color="#4842b7"
+        label="Porto"
+        visual="working"
+        size={36}
+        testId="side-avatar"
+      />
+      {props.extra ? (
+        <BotAvatar
+          profile={{ name: "lume" }}
+          color="#825439"
+          label="Lume"
+          visual="working"
+          size={CHAT_AVATAR_PX}
+          testId="late-avatar"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function clockDelay(root: ParentNode, testId: string): string {
+  const node = root.querySelector(`[data-testid="${testId}"] .avatar-clock`);
+  if (!(node instanceof HTMLElement)) throw new Error(`missing clock for ${testId}`);
+  return node.style.getPropertyValue("--look-delay");
+}
+
+describe("chat avatar motion", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the animated node and the shared delay across re-renders", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    act(() => {
+      root.render(<Harness tick={0} />);
+    });
+    const chat = host.querySelector('[data-testid="chat-avatar"]');
+    const side = host.querySelector('[data-testid="side-avatar"]');
+    const pose = chat?.querySelector(".avatar-pose");
+    expect(chat).toBeInstanceOf(HTMLElement);
+    expect(pose?.tagName.toLowerCase()).toBe("g");
+    expect(chat?.querySelector(".avatar-depth-back")?.tagName.toLowerCase()).toBe("g");
+    expect(chat?.querySelector(".tile")).toBeNull();
+    expect(clockDelay(host, "chat-avatar")).toBe(avatarClock(1000).look);
+    expect(clockDelay(host, "side-avatar")).toBe(avatarClock(1000).look);
+
+    now.mockReturnValue(2500);
+    act(() => {
+      root.render(<Harness tick={1} />);
+    });
+    expect(host.querySelector('[data-testid="chat-avatar"]')).toBe(chat);
+    expect(host.querySelector('[data-testid="side-avatar"]')).toBe(side);
+    expect(chat?.querySelector(".avatar-pose")).toBe(pose);
+    expect(chat?.getAttribute("aria-label")).toBe("Porto 1");
+    expect(clockDelay(host, "chat-avatar")).toBe("-1000ms");
+    expect(clockDelay(host, "side-avatar")).toBe("-1000ms");
+
+    act(() => {
+      root.render(<Harness tick={1} extra />);
+    });
+    expect(host.querySelector('[data-testid="chat-avatar"]')).toBe(chat);
+    expect(chat?.querySelector(".avatar-pose")).toBe(pose);
+    expect(clockDelay(host, "chat-avatar")).toBe("-1000ms");
+    expect(clockDelay(host, "late-avatar")).toBe(avatarClock(2500).look);
+    expect(avatarClock(2500).look).toBe("-2500ms");
+  });
+
+  it("does not paint a transformed square behind the shape", () => {
+    const css = readFileSync("src/ui/styles.css", "utf8");
+    const row = css.match(/\.live-status p \{[^}]+\}/)?.[0] ?? "";
+    expect(row).toContain("overflow: visible");
+    expect(row).not.toContain("overflow: hidden");
+    expect(css).not.toContain(".avatar-pose svg");
+    expect(css).not.toMatch(/\.avatar-depth-back\s*\{[^}]*opacity\s*:/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+    expect(css).toContain("animation: none !important");
+    const pose = css.match(/\.avatar-pose \{[^}]+\}/)?.[0] ?? "";
+    expect(pose).toContain("backface-visibility: hidden");
+    expect(pose).not.toMatch(/width:\s*100%/);
+    expect(pose).not.toMatch(/position:\s*(relative|absolute)/);
+  });
+
+  it("draws the chat status avatar at 24px with an 8px gap", () => {
+    expect(CHAT_AVATAR_PX).toBe(24);
+    expect(CHAT_AVATAR_GAP_PX).toBe(8);
+    const face = { profile: { name: "porto" }, color: "#4842b7", label: "Porto" };
+    const renderStatus = (unified: boolean) => {
+      act(() => {
+        root.render(
+          <LiveStatus
+            t={(key) => translate("pt-BR", key)}
+            slots={[{ actor: "", phase: "working", at: 0 }]}
+            face={face}
+            unified={
+              unified
+                ? { visual: "working", connected: true, description: "Notas", locale: "pt-BR" }
+                : undefined
+            }
+          />,
+        );
+      });
+    };
+    renderStatus(true);
+    const unified = host.querySelector(".live-status .bot-avatar");
+    expect(unified).toBeInstanceOf(HTMLElement);
+    expect((unified as HTMLElement).style.width).toBe("24px");
+    expect((unified as HTMLElement).style.height).toBe("24px");
+    expect((unified as HTMLElement).style.getPropertyValue("--size")).toBe("24px");
+
+    renderStatus(false);
+    const room = host.querySelector(".live-status .bot-avatar");
+    expect(room).toBeInstanceOf(HTMLElement);
+    expect((room as HTMLElement).style.width).toBe("24px");
+    expect((room as HTMLElement).style.height).toBe("24px");
+
+    const css = readFileSync("src/ui/styles.css", "utf8");
+    expect(css).toContain("--chat-avatar: 24px");
+    expect(css).toContain("--chat-avatar-gap: 8px");
+    const row = css.match(/\.live-status p \{[^}]+\}/)?.[0] ?? "";
+    expect(row).toContain("height: var(--chat-avatar)");
+    expect(row).toContain("min-height: var(--chat-avatar)");
+    expect(row).toContain("line-height: var(--chat-avatar)");
+    expect(row).toContain("gap: var(--chat-avatar-gap)");
+    expect(row).toContain("align-items: center");
+    expect(row).toContain("overflow: visible");
+    const mark =
+      css.match(
+        /\.live-status \.avatar-flat,\n\.live-status \.avatar-breathing,\n\.live-status \.avatar-hover \{[^}]+\}/,
+      )?.[0] ?? "";
+    expect(mark).toContain("width: var(--chat-avatar)");
+    expect(mark).toContain("height: var(--chat-avatar)");
+    expect(mark).not.toContain("0.84");
+    expect(css).toContain("min-height: var(--chat-avatar)");
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+  });
+});

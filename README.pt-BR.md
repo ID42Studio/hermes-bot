@@ -1,0 +1,335 @@
+[English](README.md) · [Português (Brasil)](README.pt-BR.md)
+
+<p align="center">
+  <img src="src-tauri/icons/icon.png" alt="Hermes Bot" width="88">
+</p>
+
+<h1 align="center">Hermes Bot</h1>
+
+<p align="center"><strong>Fale com os seus bots.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/ID42Studio/hermes-bot/actions/workflows/ci.yml"><img src="https://github.com/ID42Studio/hermes-bot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ID42Studio/hermes-bot/releases/latest"><img src="https://img.shields.io/github/v/release/ID42Studio/hermes-bot?display_name=tag" alt="Última versão"></a>
+  <a href="https://github.com/ID42Studio/hermes-bot/releases/latest"><img src="https://img.shields.io/badge/Linux%20%C2%B7%20Windows%20%C2%B7%20macOS%20%C2%B7%20Android-2a3cc7" alt="Linux, Windows, macOS e Android"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="Licença MIT"></a>
+</p>
+
+<p align="center">
+  <img src="docs/readme/hero.png" alt="Conversa no desktop com o Hermes. A barra lateral lista os bots e uma sala Planning. O fio mostra uma tabela, código e um preview HTML escrito pelo bot." width="960">
+</p>
+
+<p align="center"><em>Conversa no desktop contra o gateway de demonstração. O cabeçalho é a barra da janela.</em></p>
+
+Um cliente discreto, para desktop e Android, de um gateway [Hermes Agent](https://github.com/NousResearch/hermes-agent) que você já executa. Uma conversa, um avatar que se move enquanto o bot trabalha, e uma linha curta dizendo o que ele está fazendo. O resto fica a um clique.
+
+## Conteúdo
+
+- [O que é](#o-que-é)
+- [Recursos](#recursos)
+- [Download](#download)
+- [Instalação](#instalação)
+- [Primeiros passos](#primeiros-passos)
+- [Configuração](#configuração)
+- [Problemas comuns](#problemas-comuns)
+- [Desenvolvimento](#desenvolvimento)
+- [Arquitetura](#arquitetura)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Idiomas](#idiomas)
+- [Como contribuir](#como-contribuir)
+- [Licença](#licença)
+
+## O que é
+
+O Hermes Agent é o agente auto-hospedado. O gateway dele (o Hermes Webapp) guarda os bots, a memória e as ferramentas. O Hermes Bot é o cliente desse gateway. O agente, o modelo e o sandbox ficam no servidor.
+
+O app instalado entra com o usuário e a senha do gateway, pede um tíquete de uso único para o websocket e fala `hermes-gateway-v1` em `/api/ws`. O login e a emissão do tíquete rodam no processo Rust, sem cabeçalho `Origin`, porque o Webapp recusa um cookie gravado a partir da origem do webview. O tíquete fica fora da URL e dos logs.
+
+A tela foi feita para ficar quieta. Você fala com um bot numa conversa contínua. Enquanto a resposta anda, o avatar dá um pulinho, e poucas palavras nomeiam o passo ("Pensando", "Escrevendo um arquivo", "Trabalhando nisso"). Modelo, habilidades, agendas, arquivos e busca abrem pelo cabeçalho ou por Editar bot.
+
+## Recursos
+
+**Na conversa**
+
+- Um Bot Chat contínuo por perfil. O histórico fica com aquele bot.
+- O fio acompanha a mensagem mais recente até você rolar para longe.
+- Salas, quando o gateway anuncia os métodos `groups`. Uma sala é um fio compartilhado, de dois a seis bots.
+- Aprovações, perguntas de esclarecimento e pedidos de segredo, respondidos no fio.
+- Respostas, anexos e comandos com barra.
+- Enquanto um turno roda: Ajustar a resposta, Colocar na fila, ou Parar e enviar.
+
+**Enquanto trabalha**
+
+- Um avatar procedural, o mesmo formato em todo dispositivo, sem letra. Ele se move enquanto aquele bot está ocupado.
+- Uma linha de estado sob a última mensagem: o avatar e uma frase curta. A linha não entra no histórico.
+- Depois de oito segundos, ou de um segundo passo, a frase vira "Trabalhando nisso". Depois de vinte segundos entra o tempo decorrido. "Parado por você" some depois de três segundos.
+
+**Quando você abre**
+
+- Modelo, raciocínio e modo rápido, por conversa.
+- Persona, cor, habilidades, conjuntos de ferramentas e servidores MCP, por bot.
+- Agendas editáveis, um painel de tarefas do trabalho ao vivo e conversas anteriores.
+- Previews de PDF, HTML e outros arquivos que o bot produz. O HTML sai da própria origem, para os scripts dele rodarem.
+- Busca na conversa aberta, uma folha de arquivos e a lista Precisa de você, com aprovações, perguntas, segredos e agendas que falharam.
+- Notificações do sistema. O interruptor fica em Ajustes.
+- Claro, escuro, ou seguir o sistema. Inglês e português do Brasil.
+
+**Teclas**
+
+| Tecla                   | Ação                                               |
+| ----------------------- | -------------------------------------------------- |
+| Ctrl ou Cmd + K         | Trocar de bot ou de sala                           |
+| Ctrl ou Cmd + 1 a 9     | Abrir um dos nove primeiros bots                   |
+| Ctrl ou Cmd + F         | Buscar na conversa aberta                          |
+| Ctrl ou Cmd + Shift + T | Tarefas                                            |
+| Escape                  | Fechar a gaveta, as tarefas ou o diálogo da frente |
+
+### Enquanto o bot trabalha
+
+O avatar e a frase são o indicador inteiro. O botão de enviar vira parar.
+
+<p align="center">
+  <img src="docs/readme/working.gif" alt="Animação da linha de trabalho: o avatar do bot ao lado de Working on it, e o botão de enviar como parar." width="960">
+</p>
+
+### Entrar e configurar
+
+Entrar é o endereço do gateway, um usuário e uma senha. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Em Ajustes ficam os mesmos campos da conta, a aparência e as notificações. A senha fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/readme/signin.png" alt="Entrar no Hermes: endereço do servidor, usuário, senha e a seção Idioma e diagnóstico recolhida. O preview no navegador também oferece Usar o servidor de demonstração." width="440">
+      <br><em>Entrada. O botão de demonstração existe só no preview do navegador. O app instalado não o mostra.</em>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/readme/settings.png" alt="Ajustes, com idioma, aparência, caixas de notificação e diagnóstico, e os campos de servidor, usuário e senha." width="440">
+      <br><em>Ajustes numa sessão de demonstração, por isso o servidor é o preview local.</em>
+    </td>
+  </tr>
+</table>
+
+### No telefone
+
+A mesma interface. O cabeçalho guarda o nome do bot, a lista abre pelo menu, e a conexão é o ponto à direita. No Android isso fica dentro das barras do sistema.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/readme/mobile-light.png" alt="Layout do telefone no modo claro, com o nome do bot no cabeçalho e um preview HTML na conversa." width="220"></td>
+    <td width="33%" valign="top"><img src="docs/readme/mobile-dark.png" alt="O mesmo layout do telefone no modo escuro." width="220"></td>
+    <td width="33%" valign="top"><img src="docs/readme/mobile-drawer.png" alt="Lista de bots no telefone, com Hermes, Pesquisa e uma sala Planning." width="220"></td>
+  </tr>
+</table>
+
+Mais capturas de tarefas, arquivos, salas e diálogos estão em [`docs/screenshots/`](docs/screenshots/).
+
+## Download
+
+Os instaladores atuais estão na [última versão](https://github.com/ID42Studio/hermes-bot/releases/latest). Os arquivos se chamam `hermes-bot-<version>-<os>-<arch>`.
+
+| Plataforma                 | Arquivo                                      |
+| -------------------------- | -------------------------------------------- |
+| Linux, Debian e Ubuntu     | `hermes-bot-<version>-linux-amd64.deb`       |
+| Linux, sem gerenciador     | `hermes-bot-<version>-linux-amd64.AppImage`  |
+| Linux, Fedora e outros RPM | `hermes-bot-<version>-linux-amd64.rpm`       |
+| Windows, instalador        | `hermes-bot-<version>-windows-x64-setup.exe` |
+| Windows, pacote MSI        | `hermes-bot-<version>-windows-x64.msi`       |
+| Android, arm64             | `hermes-bot-<version>-android-arm64.apk`     |
+| macOS, Apple silicon       | `hermes-bot-<version>-macos-arm64.dmg`       |
+
+A imagem de disco do macOS entra quando essa build termina. Um runner de macOS ausente deixa os outros arquivos no lugar. As builds publicadas são amd64 no Linux, x64 no Windows, arm64 no Android e Apple silicon no macOS.
+
+## Instalação
+
+**Debian e Ubuntu.** O `apt` traz as bibliotecas de WebKit e GTK de que o pacote depende:
+
+```bash
+sudo apt install ./hermes-bot-<version>-linux-amd64.deb
+hermes-bot
+```
+
+`sudo dpkg -i` no mesmo arquivo e, se faltar uma biblioteca, `sudo apt-get install -f`.
+
+**RPM.** No Fedora:
+
+```bash
+sudo dnf install ./hermes-bot-<version>-linux-amd64.rpm
+```
+
+**AppImage.** Marque como executável e rode:
+
+```bash
+chmod +x hermes-bot-<version>-linux-amd64.AppImage
+./hermes-bot-<version>-linux-amd64.AppImage
+```
+
+Se ele sair porque falta o FUSE 2 (`libfuse.so.2`), instale `libfuse2` (no Ubuntu 24.04, `libfuse2t64`) ou inicie com `--appimage-extract-and-run`.
+
+**Windows.** Rode o instalador `.exe`, ou instale o `.msi`. Essas builds não têm assinatura de código, então o SmartScreen pode pedir para manter o arquivo.
+
+**Android.** Copie o APK para o telefone e abra. Permita a instalação a partir do app que abriu o arquivo (Arquivos ou Chrome). Android 8 ou mais novo, arm64. O APK publicado é assinado com a chave de release. Uma versão posterior assinada com essa mesma chave substitui a instalação no lugar. Um telefone que ainda tem uma build assinada com uma chave antiga precisa ser desinstalado uma vez. Deixe o APK como foi publicado: descompactar e compactar de novo faz o Android recusar o pacote. Como criar a chave está em [docs/RELEASING.md](docs/RELEASING.md).
+
+**macOS.** Abra a imagem de disco e arraste o Hermes Bot para Aplicativos. A imagem não é assinada nem notarizada, então o Gatekeeper bloqueia a primeira abertura. Clique com o botão direito no app, escolha Abrir e depois Abrir de novo. O mesmo aviso está em Ajustes do Sistema, Privacidade e Segurança.
+
+## Primeiros passos
+
+Você precisa de um gateway Hermes Agent que aceite login por senha e fale `hermes-gateway-v1`. Este repositório entrega o cliente. O preview no navegador, mais abaixo, fala com um substituto local.
+
+1. Instale o app da sua plataforma e abra o Hermes Bot.
+2. Informe o endereço do gateway. Tem de ser `http` ou `https`, sem usuário nem senha na URL.
+3. Informe o usuário e a senha do gateway e toque em Entrar.
+4. A senha fica no chaveiro do sistema (`dev.hermes.bot` no desktop, Android Keystore no telefone). A abertura seguinte entra sozinha.
+5. Escolha um bot. Cada um tem uma única conversa contínua. As salas aparecem na barra lateral quando aquele gateway as oferece.
+
+O campo do servidor começa vazio. `https://hermes.example.com` é um placeholder, não um servidor que o app abre. Digite o endereço do seu gateway. Um endereço já salvo no aparelho é mantido.
+
+Para ver a interface sozinha, use o preview do navegador em [Desenvolvimento](#desenvolvimento) e escolha **Usar o servidor de demonstração** (`demo` / `demo`). Esse botão faz parte do preview no navegador.
+
+## Configuração
+
+| O quê              | Onde fica                                                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endereço e usuário | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                   |
+| Senha              | Chaveiro do sistema. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix). Sem chaveiro, o desktop usa esse arquivo. |
+| Idioma             | Inglês, ou português do Brasil quando o idioma do aparelho começa com `pt`. Dá para trocar em Ajustes. A escolha fica no aparelho.              |
+| Aparência          | Seguir o sistema, claro ou escuro.                                                                                                              |
+| Notificações       | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                       |
+| Diagnóstico        | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                             |
+
+## Problemas comuns
+
+O texto abaixo é a mensagem do app, em inglês na interface quando o idioma é inglês.
+
+| Mensagem ou sintoma                                                  | O que verificar                                                                                                                                                                    |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unknown username or password.                                        | A conta do gateway. O Hermes Bot usa esse login.                                                                                                                                   |
+| The server could not be reached.                                     | A URL, e se este aparelho consegue abri-la. Um host Tailscale responde só naquela tailnet.                                                                                         |
+| Enter an http or https address, with no user or password in the URL. | Só o esquema e o host. Usuário e senha têm campos próprios.                                                                                                                        |
+| The gateway did not accept this connection protocol.                 | O servidor precisa selecionar `hermes-gateway-v1`.                                                                                                                                 |
+| The session expired. Sign in again.                                  | Saia e entre de novo. O tíquete é de uso único.                                                                                                                                    |
+| The credential store on this device could not be opened.             | No desktop, defina `HERMES_BOT_SECRET_BACKEND=file` e entre de novo.                                                                                                               |
+| Too many attempts. Wait a moment and try again.                      | O limite do gateway. Espere e tente outra vez.                                                                                                                                     |
+| O macOS diz que o app não pode ser aberto.                           | A imagem não é assinada. Use os passos de Abrir em [Instalação](#instalação).                                                                                                      |
+| O AppImage não faz nada, ou cita `libfuse.so.2`.                     | `chmod +x` e a nota de FUSE em [Instalação](#instalação).                                                                                                                          |
+| O Android recusa a atualização.                                      | O APK novo precisa da mesma chave do app instalado, e precisa continuar empacotado. Um certificado diferente exige uma desinstalação. Veja [docs/RELEASING.md](docs/RELEASING.md). |
+| Um pedido falhou e o texto não basta.                                | Marque Registrar diagnóstico. Leia o `debug.log` no caminho que aparece em Ajustes.                                                                                                |
+
+## Desenvolvimento
+
+**Pré-requisitos**
+
+- Node.js 22
+- Rust 1.100.1, fixado em `rust-toolchain.toml` (`rustfmt` e `clippy`)
+- Bibliotecas de desktop no Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`, `build-essential`, `curl`. O pacote `.rpm` também precisa do pacote `rpm`.
+- Android: Android SDK, NDK `27.2.12479018`, Java 21 e o alvo Rust `aarch64-linux-android`
+
+```bash
+npm install
+npm test
+npm run dev:mock
+npm run dev
+```
+
+O mock escuta em `http://127.0.0.1:8787`. O Vite escuta em `http://127.0.0.1:1420` e faz proxy de `/auth` e `/api`. Abra essa página e escolha **Usar o servidor de demonstração**.
+
+As verificações que o CI roda:
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+cargo fmt --check --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+**Build**
+
+| Plataforma | Comando                                             | Saída                                                         |
+| ---------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| Linux      | `./scripts/build-linux.sh`                          | `.deb` e, quando o empacotamento FUSE funciona, AppImage      |
+| Linux      | `npm run tauri -- build --bundles deb,appimage,rpm` | O mesmo, mais `.rpm` quando a ferramenta `rpm` está instalada |
+| Windows    | `npm run tauri -- build --bundles nsis,msi`         | `.exe` de instalação e `.msi`                                 |
+| macOS      | `npm run tauri -- build --bundles app,dmg`          | `.app` e `.dmg`                                               |
+| Android    | `./scripts/build-android.sh`                        | APK arm64 em `artifacts/`                                     |
+
+Android, numa máquina que já tem o SDK:
+
+```bash
+export ANDROID_HOME="$HOME/android-sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+./scripts/build-android.sh
+```
+
+O script gera um APK arm64. Bibliotecas nativas e `resources.arsc` ficam sem compressão e alinhados a 16 KB. Deixe o APK empacotado. A cópia é `artifacts/hermes-bot-<version>-debug.apk`.
+
+Builds locais e pull requests assinam com a chave de depuração que o Android SDK gera sozinho (`~/.android/debug.keystore`). Este repositório não guarda keystore, e esses builds não precisam de segredos de assinatura.
+
+Um push de tag, e uma execução manual de release no CI, assinam o APK publicado com uma chave de release vinda dos segredos do GitHub Actions. O job de release falha se algum segredo faltar. Gere o keystore numa máquina confiável e não o grave no git:
+
+```bash
+keytool -genkeypair -v \
+  -keystore release.keystore \
+  -alias hermes-bot \
+  -keyalg RSA \
+  -keysize 2048 \
+  -validity 10000
+```
+
+O `keytool` pede a senha do armazenamento e a senha da chave. Codifique o arquivo numa linha só (`base64 -w0 release.keystore` no Linux, ou `base64 < release.keystore | tr -d '\n'` no macOS). Segredos do repositório:
+
+| Segredo                     | O que guardar                      |
+| --------------------------- | ---------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | O texto base64 do arquivo keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | A senha do armazenamento           |
+| `ANDROID_KEY_ALIAS`         | O alias passado em `-alias`        |
+| `ANDROID_KEY_PASSWORD`      | A senha da chave                   |
+
+O Android não atualiza uma instalação quando o certificado muda. Desinstale o app uma vez e instale o APK novo. Versões seguintes assinadas com a mesma chave atualizam no lugar. Não é uma chave da Play Store. Os mesmos passos estão em [docs/RELEASING.md](docs/RELEASING.md).
+
+Publicar uma versão no GitHub — o bump, a tag e quais arquivos o CI envia — está em [docs/RELEASING.md](docs/RELEASING.md).
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  ui[Interface React]
+  shell[Shell Tauri]
+  secrets[Chaveiro ou Android Keystore]
+  gateway[Gateway Hermes Agent]
+  ui --> shell
+  shell --- secrets
+  shell -->|"login por senha, sem Origin"| gateway
+  shell -->|tíquete de uso único| gateway
+  shell -->|WebSocket hermes-gateway-v1| gateway
+```
+
+A interface React desenha a conversa. O shell guarda o que precisa sair do webview: a senha, o pote de cookies, o socket, os bytes dos arquivos e os previews HTML. Ele armazena o login, entra, emite o tíquete e segura o socket. Os quadros voltam como eventos. O HTML que o bot produziu aparece numa origem `hermes-preview:` separada, então os scripts dele rodam sob as regras dessa origem.
+
+No preview do navegador não há shell. O Vite encaminha a página ao gateway de mentira em `mock/`, que implementa o mesmo login, o mesmo tíquete e as mesmas formas `hermes-gateway-v1` que os testes usam.
+
+## Estrutura do projeto
+
+| Caminho             | O que é                                                         |
+| ------------------- | --------------------------------------------------------------- |
+| `src/`              | Interface React, cliente do protocolo e catálogos de i18n       |
+| `src/i18n/`         | Catálogo fonte em inglês e português do Brasil                  |
+| `src-tauri/`        | Shell Tauri, chaveiro, conexão com o gateway, origem do preview |
+| `mock/`             | Gateway local usado pelos testes e pelo preview no navegador    |
+| `scripts/`          | Builds de Linux e Android, capturas de tela, empacotamento      |
+| `docs/readme/`      | Capturas deste README                                           |
+| `docs/screenshots/` | Outras capturas da interface                                    |
+| `docs/RELEASING.md` | Como uma tag de versão vira uma versão no GitHub                |
+
+## Idiomas
+
+As strings ficam em `src/i18n/en.ts`. As mesmas chaves existem em `src/i18n/pt-BR.ts`. O inglês é o catálogo fonte e o recurso de reserva. O app começa em português do Brasil quando o idioma do aparelho é `pt`, e qualquer um dos dois pode ser escolhido em Ajustes. Este README tem uma [edição em inglês](README.md).
+
+## Como contribuir
+
+Veja [CONTRIBUTING.md](CONTRIBUTING.md). O código de conduta é [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Relate problemas de segurança como descrito em [SECURITY.md](SECURITY.md).
+
+## Licença
+
+[MIT](LICENSE). Copyright (c) 2026 ID42 Studio.

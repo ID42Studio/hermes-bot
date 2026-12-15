@@ -1,0 +1,271 @@
+/**
+ * @vitest-environment happy-dom
+ * @vitest-environment-options {"url": "http://127.0.0.1:18741/"}
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { startMock } from "../../mock/gateway.mjs";
+import { useChat } from "./useChat";
+
+// The page origin above and the mock port must match: the browser build talks to
+// the gateway same-origin, with the session cookie held by the page.
+const PORT = 18741;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+type Chat = ReturnType<typeof useChat>;
+
+const hook: { current: Chat | null } = { current: null };
+
+function Probe() {
+  hook.current = useChat();
+  return null;
+}
+
+function chat(): Chat {
+  if (!hook.current) throw new Error("useChat did not render");
+  return hook.current;
+}
+
+async function waitFor(check: (chat: Chat) => boolean, label: string, timeoutMs = 4000) {
+  const started = Date.now();
+  while (!check(chat())) {
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting for ${label}`);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+  }
+}
+
+async function run<T>(work: (chat: Chat) => Promise<T> | T): Promise<T> {
+  let out: T | undefined;
+  await act(async () => {
+    out = await work(chat());
+  });
+  return out as T;
+}
+
+function messages(chat: Chat, role: "user" | "assistant"): string[] {
+  return chat.items
+    .filter((item) => item.kind === "message" && item.role === role)
+    .map((item) => item.text);
+}
+
+describe("useChat against the mock gateway", () => {
+  let mock: Awaited<ReturnType<typeof startMock>>;
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    mock = await startMock({ port: PORT });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root.render(<Probe />));
+    await waitFor((chat) => chat.phase !== "boot", "boot to settle");
+  });
+
+  afterEach(async () => {
+    // Sign out first so the reconnect loop stops before the gateway goes away.
+    if (hook.current?.phase === "chat") await run((chat) => chat.logout());
+    await act(async () => root.unmount());
+    host.remove();
+    hook.current = null;
+    await mock.close();
+  });
+
+  async function signIn(password = "demo") {
+    return run((chat) => chat.connectWith({ serverUrl: ORIGIN, username: "demo", password }));
+  }
+
+  it("boots into onboarding when no login is saved", () => {
+    expect(chat().phase).toBe("onboarding");
+    expect(chat().status).toBe("idle");
+    expect(chat().tauri).toBe(false);
+  });
+
+  it("keeps onboarding and reports the failure on a wrong password", async () => {
+    const failure = await signIn("wrong");
+    expect(failure?.code).toBe("invalid_credentials");
+    expect(chat().phase).toBe("onboarding");
+    expect(chat().status).toBe("closed");
+    expect(chat().failure?.code).toBe("invalid_credentials");
+    expect(chat().serverUrl).toBe(ORIGIN);
+    expect(chat().username).toBe("demo");
+  });
+
+  it("signs in, lists the bots and opens the default bot's chat", async () => {
+    expect(await signIn()).toBeNull();
+    expect(chat().phase).toBe("chat");
+    expect(chat().status).toBe("open");
+    expect(chat().failure).toBeNull();
+    expect(chat().profiles.map((row) => row.name)).toEqual(["default", "pesquisa"]);
+    expect(chat().profile).toBe("default");
+    expect(chat().surface).toBe("bot");
+    expect(chat().sessionId).toBeTruthy();
+    await waitFor((chat) => !chat.historyPending, "history");
+    expect(messages(chat(), "user")).toContain("Hi, what can you do?");
+  });
+
+  it("switches bots and keeps each bot's transcript apart", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "default history");
+    const defaultSession = chat().sessionId;
+    const defaultItems = chat().items.map((item) => item.id);
+
+    await run((chat) => chat.selectProfile("pesquisa"));
+    await waitFor((chat) => !chat.historyPending, "pesquisa history");
+    expect(chat().profile).toBe("pesquisa");
+    expect(chat().sessionId).toBeTruthy();
+    expect(chat().sessionId).not.toBe(defaultSession);
+    expect(chat().drawerOpen).toBe(false);
+
+    await run((chat) => chat.selectProfile("default"));
+    await waitFor((chat) => !chat.historyPending, "default history again");
+    expect(chat().sessionId).toBe(defaultSession);
+    expect(chat().items.map((item) => item.id)).toEqual(defaultItems);
+  });
+
+  it("sends a message and shows the streamed reply", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    const sent = await run((chat) => chat.send("plan the week"));
+    expect(sent).toBe(true);
+    expect(messages(chat(), "user")).toContain("plan the week");
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: plan the week") && !chat.streaming,
+      "the streamed reply",
+    );
+    expect(chat().actionError).toBe("");
+  });
+
+  it("refuses an empty message", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    const before = chat().items.length;
+    expect(await run((chat) => chat.send("   "))).toBe(false);
+    expect(chat().items.length).toBe(before);
+  });
+
+  it("stops a running reply", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    // STATUS makes the mock hold the turn for over a second.
+    await run((chat) => chat.send("STATUS slow job"));
+    await waitFor((chat) => chat.streaming, "the turn to start");
+    await run((chat) => chat.interrupt());
+    await waitFor(
+      (chat) => !chat.streaming && messages(chat, "assistant").includes("Interrompido."),
+      "the turn to stop",
+    );
+    expect(messages(chat(), "assistant")).not.toContain("Got it: STATUS slow job");
+  });
+
+  it("shows an approval prompt and continues after the answer", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    await run((chat) => chat.send("NEEDS_APPROVAL deploy"));
+    await waitFor((chat) => chat.prompts.some((p) => p.status === "open"), "the approval prompt");
+    const prompt = chat().prompts.find((p) => p.status === "open")!;
+    expect(prompt.request.method).toBe("approval");
+    expect(chat().waiting.length).toBe(1);
+
+    await run((chat) => chat.answer(prompt.request.id, { choice: "once" }));
+    expect(chat().waiting.length).toBe(0);
+    expect(chat().prompts.find((p) => p.request.id === prompt.request.id)?.status).not.toBe("open");
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: NEEDS_APPROVAL deploy"),
+      "the reply after approval",
+    );
+  });
+
+  it("creates a bot and opens its chat", async () => {
+    await signIn();
+    await run((chat) =>
+      chat.createBot({ name: "Notas", description: "Keeps notes", soul: "", color: "#4842b7" }),
+    );
+    expect(chat().profiles.map((row) => row.name)).toContain("notas");
+    expect(chat().profile).toBe("notas");
+    expect(chat().surface).toBe("bot");
+  });
+
+  it("opens a room and returns to a bot", async () => {
+    await signIn();
+    await waitFor((chat) => chat.rooms.length > 0, "the room list");
+    const room = chat().rooms[0]!;
+    await run((chat) => chat.selectRoom(room.room_id));
+    await waitFor((chat) => !chat.historyPending, "the room log");
+    expect(chat().surface).toBe("room");
+    expect(chat().roomId).toBe(room.room_id);
+    expect(chat().activeRoom?.name).toBe(room.name);
+    expect(chat().sessionId).toBeNull();
+
+    await run((chat) => chat.selectProfile("default"));
+    await waitFor((chat) => chat.surface === "bot" && !chat.historyPending, "back to the bot");
+    expect(chat().roomId).toBeNull();
+    expect(chat().sessionId).toBeTruthy();
+  });
+
+  it("loads the model list and path completions", async () => {
+    await signIn();
+    await run((chat) => chat.loadModels());
+    expect(chat().models.length).toBeGreaterThan(0);
+    const paths = await run((chat) => chat.completePath("@"));
+    expect(paths.map((row) => row.text)).toEqual(["@file:", "@folder:", "@url:"]);
+    expect(await run((chat) => chat.completePath(""))).toEqual([]);
+  });
+
+  it("remembers the language and the side panel choice", async () => {
+    await run((chat) => chat.setLocale("pt-BR"));
+    expect(chat().locale).toBe("pt-BR");
+    expect(document.documentElement.lang).toBe("pt-BR");
+    await run((chat) => chat.setLocale("en"));
+    expect(document.documentElement.lang).toBe("en");
+
+    await signIn();
+    await run((chat) => chat.setTasksOpen(true));
+    expect(chat().tasksOpen).toBe(true);
+    await run((chat) => chat.setTasksOpen(false));
+    expect(chat().tasksOpen).toBe(false);
+  });
+
+  it("reconnects after the gateway drops the socket", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    const session = chat().sessionId;
+    const handshakes = async () => {
+      const calls = (await (await fetch(`${ORIGIN}/mock/calls`)).json()) as { method: string }[];
+      return calls.filter((call) => call.method === "client.capabilities").length;
+    };
+    const before = await handshakes();
+    await act(async () => {
+      await fetch(`${ORIGIN}/mock/drop`, { method: "POST" });
+    });
+    const started = Date.now();
+    while ((await handshakes()) <= before) {
+      if (Date.now() - started > 8000) throw new Error("the client never dialed again");
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    await waitFor((chat) => chat.status === "open", "the reconnect", 8000);
+    expect(chat().phase).toBe("chat");
+    expect(chat().failure).toBeNull();
+    expect(chat().sessionId).toBe(session);
+  });
+
+  it("signs out and clears the chat state", async () => {
+    await signIn();
+    await run((chat) => chat.setTasksOpen(true));
+    await run((chat) => chat.logout());
+    expect(chat().phase).toBe("onboarding");
+    expect(chat().status).toBe("closed");
+    expect(chat().profiles).toEqual([]);
+    expect(chat().items).toEqual([]);
+    expect(chat().sessionId).toBeNull();
+    expect(chat().tasksOpen).toBe(false);
+  });
+});

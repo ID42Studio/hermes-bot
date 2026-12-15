@@ -1,0 +1,841 @@
+import { useEffect, useRef, useState } from "react";
+import { Modal } from "./modal";
+import { PendingButton, PendingNote, useSlowFlag } from "./pending-action";
+import { ColorSwatches } from "./swatches";
+import { BotAvatar } from "./bot-avatar";
+import { ChevronLeftIcon } from "./icons";
+import { ModelList } from "./model-list";
+import { profileNameField } from "../bots/edit";
+import {
+  TOOL_SEARCH_MIN,
+  canDeleteProfile,
+  deleteConfirmed,
+  filterNamed,
+  modalErrorText,
+  persistPersona,
+  profileDirty,
+  profileNameLiveProblem,
+  soulDirty,
+  type ModelChoice,
+} from "../bots/edit-dialog";
+import type { BotSettings } from "../bots/settings";
+import type { MessageKey } from "../i18n";
+import type { ProfileRow } from "./useChat";
+
+function liveNameError(
+  isDefault: boolean,
+  value: string,
+  taken: boolean,
+  t: (key: MessageKey) => string,
+): string {
+  const problem = profileNameLiveProblem(isDefault, value);
+  if (problem === "empty") return value.trim() ? "" : t("bot.nameEmpty");
+  if (problem === "invalid") return t("bot.nameInvalid");
+  if (problem === "reserved") return t("bot.nameReserved");
+  if (problem === "long") return t("bot.nameLong");
+  if (taken) return t("bot.nameTaken");
+  return "";
+}
+
+export function EditBotDialog(props: {
+  t: (key: MessageKey) => string;
+  profile: ProfileRow;
+  taken: Set<string>;
+  color: string;
+  onClose: () => void;
+  onSave: (input: {
+    name: string;
+    description: string;
+    color: string;
+  }) => Promise<ProfileRow | null>;
+  onLoadSettings: () => Promise<BotSettings>;
+  onToggleSkill: (name: string, enabled: boolean) => Promise<unknown>;
+  onToggleToolset: (name: string, enabled: boolean) => Promise<unknown>;
+  onToggleMcp: (name: string, enabled: boolean) => Promise<unknown>;
+  onTestMcp: (name: string) => Promise<{ ok: boolean; error: string }>;
+  onSaveSoul: (content: string) => Promise<unknown>;
+  onSaveModel: (assignment: { provider: string; model: string }) => Promise<unknown>;
+  onLoadModels: () => Promise<{ models: ModelChoice[]; current: string }>;
+  onDuplicate: (name: string) => Promise<unknown>;
+  onDelete: () => Promise<unknown>;
+  /** Render inside the side panel instead of a modal. */
+  embedded?: boolean;
+  /** Panel close asks this before discarding unsaved edits. */
+  bindLeave?: (ask: () => boolean) => void;
+  /** Bring this form into view when a confirmation has to be seen. */
+  onReveal?: () => void;
+}) {
+  const { t } = props;
+  const isDefault = props.profile.name === "default";
+  const [name, setName] = useState(profileNameField(props.profile));
+  const [savedName, setSavedName] = useState(profileNameField(props.profile));
+  const [description, setDescription] = useState(props.profile.description ?? "");
+  const [savedDescription, setSavedDescription] = useState(props.profile.description ?? "");
+  const [color, setColor] = useState(props.color);
+  const [savedColor, setSavedColor] = useState(props.color);
+  const [error, setError] = useState("");
+  const [phase, setPhase] = useState<"idle" | "saving" | "saved">("idle");
+  const [busy, setBusy] = useState<"save" | "delete" | "duplicate" | null>(null);
+  const slow = useSlowFlag(phase === "saving");
+  const [tab, setTab] = useState<"profile" | "tools" | "soul">("profile");
+  const [settings, setSettings] = useState<BotSettings | null>(null);
+  const [soul, setSoul] = useState("");
+  const [savedSoul, setSavedSoul] = useState("");
+  const [model, setModel] = useState(props.profile.model || "");
+  const [savedModel, setSavedModel] = useState(props.profile.model || "");
+  const [provider, setProvider] = useState(props.profile.provider || "");
+  const [savedProvider, setSavedProvider] = useState(props.profile.provider || "");
+  const [modelError, setModelError] = useState("");
+  const [catalog, setCatalog] = useState<ModelChoice[]>([]);
+  const [modelState, setModelState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelAttempt, setModelAttempt] = useState(0);
+  const loadedProfile = useRef("");
+  const modelTouched = useRef(false);
+  const pinnedModel = useRef(false);
+  const [mcpNote, setMcpNote] = useState("");
+  const [toolQuery, setToolQuery] = useState("");
+  const [copyName, setCopyName] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [typedDelete, setTypedDelete] = useState("");
+  const note = isDefault ? "bot.nameDefault" : "bot.nameHint";
+  const letter = (name.trim() || props.profile.display_name || props.profile.name)
+    .slice(0, 1)
+    .toUpperCase();
+  const nameTaken = !isDefault && props.taken.has(name.trim());
+  const nameError = liveNameError(isDefault, name, nameTaken, t);
+  // While a rename is saving, the refreshed roster already lists the new name
+  // before this dialog learns it was ours, so "taken" would flash for our own bot.
+  const showNameError = name !== savedName && !!nameError && phase !== "saving";
+  const profileChanged = profileDirty({
+    name,
+    savedName,
+    description,
+    savedDescription,
+    color,
+    savedColor,
+  });
+  const personaChanged = soulDirty(model, savedModel, soul, savedSoul, provider, savedProvider);
+  const copyProblem = copyName.trim() ? profileNameLiveProblem(false, copyName) : "empty";
+
+  useEffect(() => {
+    if (tab === "profile" || loadedProfile.current === props.profile.name) return;
+    let cancelled = false;
+    void props
+      .onLoadSettings()
+      .then((loaded) => {
+        if (cancelled) return;
+        loadedProfile.current = props.profile.name;
+        setSettings(loaded);
+        setSoul(loaded.soul);
+        setSavedSoul(loaded.soul);
+        const next = loaded.model || props.profile.model || "";
+        const nextProvider = loaded.provider || props.profile.provider || "";
+        if (!modelTouched.current) {
+          if (next) {
+            pinnedModel.current = true;
+            setModel(next);
+            setSavedModel(next);
+          }
+          if (nextProvider) {
+            setProvider(nextProvider);
+            setSavedProvider(nextProvider);
+          }
+        }
+      })
+      .catch((failure: unknown) => {
+        if (!cancelled) setError(modalErrorText(failure, t));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // The loaders are recreated each render. The tab and profile are the trigger.
+  }, [tab, props.profile.name]);
+
+  useEffect(() => {
+    if (tab !== "soul") return;
+    let cancelled = false;
+    setModelState("loading");
+    void props
+      .onLoadModels()
+      .then((parsed) => {
+        if (cancelled) return;
+        setCatalog(parsed.models);
+        setModelState("ready");
+        if (!modelTouched.current && !pinnedModel.current && parsed.current) {
+          setModel(parsed.current);
+          setSavedModel(parsed.current);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setModelState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, props.profile.name, modelAttempt]);
+
+  const fail = (failure: unknown) => {
+    setError(modalErrorText(failure, t));
+    setPhase("idle");
+    setBusy(null);
+  };
+
+  const stopBusy = () => {
+    setPhase("idle");
+    setBusy(null);
+  };
+
+  const touch = () => {
+    if (phase === "saved") setPhase("idle");
+    setError("");
+  };
+
+  const profileReady = profileChanged && !nameError;
+  const dirty = profileChanged || personaChanged;
+  const canSave =
+    phase !== "saving" && (profileReady || personaChanged) && !(profileChanged && nameError);
+
+  const saveProfile = async (): Promise<boolean> => {
+    await props.onSave({ name: name.trim(), description, color });
+    setSavedName(name.trim());
+    setSavedDescription(description);
+    setSavedColor(color);
+    return true;
+  };
+
+  const savePersona = async (): Promise<boolean> => {
+    setModelError("");
+    const result = await persistPersona({
+      model,
+      savedModel,
+      provider,
+      savedProvider,
+      soul,
+      savedSoul,
+      catalog,
+      saveModel: (assignment) => props.onSaveModel(assignment),
+      saveSoul: (content) => props.onSaveSoul(content),
+    });
+    if (result.status === "missing") {
+      setModelError(t("bot.providerRequired"));
+      setTab("soul");
+      return false;
+    }
+    setModel(result.model);
+    setSavedModel(result.model);
+    setProvider(result.provider);
+    setSavedProvider(result.provider);
+    setSavedSoul(soul);
+    return true;
+  };
+
+  /** Saves every tab that has changes, so a switch of tab never drops an edit. */
+  const saveAll = () => {
+    if (!canSave) return;
+    setPhase("saving");
+    setBusy("save");
+    setError("");
+    void (async () => {
+      if (profileChanged && !(await saveProfile())) return stopBusy();
+      if (personaChanged && !(await savePersona())) return stopBusy();
+      setPhase("saved");
+      setBusy(null);
+    })().catch(fail);
+  };
+
+  const requestClose = () => {
+    if (phase === "saving") return;
+    if (dirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    props.onClose();
+  };
+
+  const onEscape = () => {
+    if (phase === "saving") return;
+    if (confirmDiscard) setConfirmDiscard(false);
+    else if (confirmDelete) setConfirmDelete(false);
+    else requestClose();
+  };
+
+  const askRef = useRef<() => boolean>(() => true);
+  askRef.current = () => {
+    if (phase === "saving") return false;
+    if (confirmDiscard || confirmDelete) {
+      setConfirmDiscard(false);
+      setConfirmDelete(false);
+      props.onReveal?.();
+      return false;
+    }
+    if (dirty) {
+      setConfirmDiscard(true);
+      props.onReveal?.();
+      return false;
+    }
+    return true;
+  };
+  const bindLeave = props.bindLeave;
+  const embedded = props.embedded;
+  useEffect(() => {
+    if (!embedded || !bindLeave) return;
+    bindLeave(() => askRef.current());
+    return () => bindLeave(() => true);
+  }, [embedded, bindLeave]);
+
+  const manyTools =
+    !!settings &&
+    settings.skills.length + settings.toolsets.length + settings.servers.length >= TOOL_SEARCH_MIN;
+  const skills = settings ? filterNamed(settings.skills, toolQuery) : [];
+  const toolsets = settings ? filterNamed(settings.toolsets, toolQuery) : [];
+  const servers = settings ? filterNamed(settings.servers, toolQuery) : [];
+  const currentModel = catalog.find((item) => item.id === model);
+  const renaming = !isDefault && name.trim() !== props.profile.name;
+
+  const form = (
+    <form
+      className="edit-sheet"
+      data-testid="edit-bot-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (confirmDelete || confirmDiscard) return;
+        saveAll();
+      }}
+    >
+      <header className="edit-head">
+        {props.embedded ? (
+          <button
+            type="button"
+            className="ghost panel-back"
+            data-testid="panel-back"
+            aria-label={t("panel.back")}
+            title={t("panel.back")}
+            disabled={phase === "saving"}
+            onClick={requestClose}
+          >
+            <ChevronLeftIcon />
+          </button>
+        ) : null}
+        <h2 id="edit-bot-title">{t("bot.editTitle")}</h2>
+        <button
+          type="button"
+          className="ghost modal-close"
+          aria-label={t("nav.close")}
+          title={t("nav.close")}
+          data-testid="edit-bot-close"
+          disabled={phase === "saving"}
+          onClick={requestClose}
+        >
+          ×
+        </button>
+      </header>
+      {confirmDiscard ? (
+        <div className="edit-body" data-testid="confirm-discard">
+          <h3>{t("bot.discardTitle")}</h3>
+          <p className="note">{t("bot.discardBody")}</p>
+        </div>
+      ) : confirmDelete ? (
+        <div className="edit-body" data-testid="confirm-delete-bot">
+          <h3>{t("bot.deleteConfirm")}</h3>
+          <p className="note">{t("bot.deleteBody")}</p>
+          <label>
+            {t("bot.deleteType").replace("{name}", props.profile.name)}
+            <input
+              value={typedDelete}
+              data-testid="delete-confirm-name"
+              autoCapitalize="none"
+              autoComplete="off"
+              disabled={phase === "saving"}
+              onChange={(event) => setTypedDelete(event.target.value)}
+            />
+          </label>
+          {error ? (
+            <p className="banner" data-testid="edit-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <PendingNote show={phase === "saving" && slow} text={t("pending.slowDeleteBot")} />
+        </div>
+      ) : (
+        <div className="edit-body">
+          <fieldset className="plain" disabled={phase === "saving"}>
+            <div className="edit-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "profile"}
+                data-testid="settings-profile"
+                onClick={() => setTab("profile")}
+              >
+                {t("bot.tabProfile")}
+                {profileChanged ? (
+                  <i className="tab-dirty" aria-label={t("bot.unsaved")} title={t("bot.unsaved")} />
+                ) : null}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "tools"}
+                data-testid="settings-tools"
+                onClick={() => setTab("tools")}
+              >
+                {t("bot.tabTools")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "soul"}
+                data-testid="settings-soul"
+                onClick={() => setTab("soul")}
+              >
+                {t("bot.tabSoul")}
+                {personaChanged ? (
+                  <i className="tab-dirty" aria-label={t("bot.unsaved")} title={t("bot.unsaved")} />
+                ) : null}
+              </button>
+            </div>
+            {tab === "profile" ? (
+              <>
+                <div className="edit-preview">
+                  <BotAvatar
+                    profile={
+                      !isDefault && name.trim() && !nameError
+                        ? { ...props.profile, name: name.trim() }
+                        : props.profile
+                    }
+                    color={color}
+                    label={name || letter}
+                    size={72}
+                    testId="edit-avatar"
+                  />
+                  <p className="note">{t("bot.shapeNote")}</p>
+                </div>
+                <label>
+                  {t("bot.name")}
+                  <input
+                    value={name}
+                    data-testid="edit-bot-name"
+                    autoCapitalize="none"
+                    aria-invalid={showNameError}
+                    onChange={(event) => {
+                      touch();
+                      setName(event.target.value);
+                    }}
+                  />
+                </label>
+                {showNameError ? (
+                  <p className="field-error" data-testid="edit-name-error">
+                    {nameError}
+                  </p>
+                ) : (
+                  <p className="note">{t(note)}</p>
+                )}
+                <label>
+                  {t("bot.description")}
+                  <textarea
+                    value={description}
+                    data-testid="edit-bot-description"
+                    rows={3}
+                    onChange={(event) => {
+                      touch();
+                      setDescription(event.target.value);
+                    }}
+                  />
+                </label>
+                <ColorSwatches
+                  value={color}
+                  label={t("bot.color")}
+                  onChange={(next) => {
+                    touch();
+                    setColor(next);
+                  }}
+                />
+                <section className="copy-zone" data-testid="copy-zone">
+                  <h3>{t("bot.copySection")}</h3>
+                  <div className="inline-action">
+                    <label>
+                      {t("bot.duplicateName")}
+                      <input
+                        data-testid="duplicate-name"
+                        value={copyName}
+                        autoCapitalize="none"
+                        onChange={(event) => {
+                          setCopyName(event.target.value);
+                          setError("");
+                        }}
+                      />
+                    </label>
+                    <PendingButton
+                      className="quiet"
+                      type="button"
+                      testId="duplicate-bot"
+                      pending={phase === "saving" && busy === "duplicate"}
+                      disabled={
+                        !!copyProblem ||
+                        props.taken.has(copyName.trim()) ||
+                        (phase === "saving" && busy !== "duplicate")
+                      }
+                      label={t("bot.duplicate")}
+                      pendingLabel={t("pending.duplicating")}
+                      onClick={() => {
+                        setPhase("saving");
+                        setBusy("duplicate");
+                        setError("");
+                        void props
+                          .onDuplicate(copyName.trim())
+                          .then(() => props.onClose())
+                          .catch(fail);
+                      }}
+                    />
+                  </div>
+                  {copyName.trim() && copyProblem ? (
+                    <p className="field-error">
+                      {t(
+                        copyProblem === "invalid"
+                          ? "bot.nameInvalid"
+                          : copyProblem === "reserved"
+                            ? "bot.nameReserved"
+                            : copyProblem === "empty"
+                              ? "bot.nameEmpty"
+                              : "bot.nameInvalid",
+                      )}
+                    </p>
+                  ) : null}
+                </section>
+                <section className="danger-zone" data-testid="danger-zone">
+                  <h3>{t("bot.danger")}</h3>
+                  {canDeleteProfile(props.profile.name) ? (
+                    <button
+                      type="button"
+                      className="danger"
+                      data-testid="delete-bot"
+                      onClick={() => {
+                        setConfirmDelete(true);
+                        setTypedDelete("");
+                      }}
+                    >
+                      {t("bot.delete")}
+                    </button>
+                  ) : (
+                    <p className="note">{t("bot.deleteDefault")}</p>
+                  )}
+                </section>
+              </>
+            ) : null}
+            {tab === "tools" ? (
+              <div data-testid="settings-tools-panel">
+                {!settings ? <p className="note">{t("bot.modelLoading")}</p> : null}
+                {manyTools ? (
+                  <label>
+                    {t("bot.searchTools")}
+                    <input
+                      value={toolQuery}
+                      data-testid="tools-search"
+                      onChange={(event) => setToolQuery(event.target.value)}
+                    />
+                  </label>
+                ) : null}
+                {settings ? (
+                  <>
+                    <h3>{t("bot.skills")}</h3>
+                    {skills.length === 0 ? <p className="note">{t("bot.toolsEmpty")}</p> : null}
+                    {skills.map((skill) => (
+                      <div className="tool-row" key={skill.name}>
+                        <span>
+                          <strong>{skill.name}</strong>
+                          <small>{skill.description}</small>
+                        </span>
+                        <button
+                          type="button"
+                          className={skill.enabled ? "switch on" : "switch"}
+                          role="switch"
+                          aria-checked={skill.enabled}
+                          data-testid={`skill-${skill.name}`}
+                          onClick={() => {
+                            const enabled = !skill.enabled;
+                            void props
+                              .onToggleSkill(skill.name, enabled)
+                              .then(() => {
+                                setSettings({
+                                  ...settings,
+                                  skills: settings.skills.map((row) =>
+                                    row.name === skill.name ? { ...row, enabled } : row,
+                                  ),
+                                });
+                              })
+                              .catch(fail);
+                          }}
+                        />
+                      </div>
+                    ))}
+                    <h3>{t("bot.toolsets")}</h3>
+                    {toolsets.map((toolset) => (
+                      <div className="tool-row" key={toolset.name}>
+                        <span>
+                          <strong>{toolset.name}</strong>
+                          <small>{toolset.description}</small>
+                        </span>
+                        <button
+                          type="button"
+                          className={toolset.enabled ? "switch on" : "switch"}
+                          role="switch"
+                          aria-checked={toolset.enabled}
+                          data-testid={`toolset-${toolset.name}`}
+                          onClick={() => {
+                            const enabled = !toolset.enabled;
+                            void props
+                              .onToggleToolset(toolset.name, enabled)
+                              .then(() => {
+                                setSettings({
+                                  ...settings,
+                                  toolsets: settings.toolsets.map((row) =>
+                                    row.name === toolset.name ? { ...row, enabled } : row,
+                                  ),
+                                });
+                              })
+                              .catch(fail);
+                          }}
+                        />
+                      </div>
+                    ))}
+                    <h3>{t("bot.mcp")}</h3>
+                    {servers.map((server) => (
+                      <div className="tool-row" key={server.name}>
+                        <span>
+                          <strong>{server.name}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          className="quiet"
+                          data-testid={`mcp-test-${server.name}`}
+                          onClick={() => {
+                            void props
+                              .onTestMcp(server.name)
+                              .then((result) => {
+                                setMcpNote(
+                                  result.ok ? t("bot.mcpOk") : result.error || t("bot.mcpFail"),
+                                );
+                              })
+                              .catch(fail);
+                          }}
+                        >
+                          {t("bot.mcpTest")}
+                        </button>
+                        <button
+                          type="button"
+                          className={server.enabled ? "switch on" : "switch"}
+                          role="switch"
+                          aria-checked={server.enabled}
+                          data-testid={`mcp-${server.name}`}
+                          onClick={() => {
+                            const enabled = !server.enabled;
+                            void props
+                              .onToggleMcp(server.name, enabled)
+                              .then(() => {
+                                setSettings({
+                                  ...settings,
+                                  servers: settings.servers.map((row) =>
+                                    row.name === server.name ? { ...row, enabled } : row,
+                                  ),
+                                });
+                              })
+                              .catch(fail);
+                          }}
+                        />
+                      </div>
+                    ))}
+                    {mcpNote ? (
+                      <p className="note" data-testid="mcp-test-result">
+                        {mcpNote}
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {tab === "soul" ? (
+              <div data-testid="settings-soul-panel">
+                <div className="model-field" data-testid="profile-model">
+                  <span>{t("bot.model")}</span>
+                  <button
+                    type="button"
+                    className="model-field-button"
+                    data-testid="profile-model-open"
+                    aria-expanded={modelOpen}
+                    onClick={() => setModelOpen((open) => !open)}
+                  >
+                    {currentModel ? currentModel.label : model || t("bot.model")}
+                  </button>
+                  {modelState === "loading" ? (
+                    <p className="note">{t("bot.modelLoading")}</p>
+                  ) : null}
+                  {modelState === "error" ? (
+                    <p className="field-error">
+                      {t("bot.modelError")}
+                      <button
+                        type="button"
+                        className="quiet"
+                        onClick={() => setModelAttempt((attempt) => attempt + 1)}
+                      >
+                        {t("bot.modelRetry")}
+                      </button>
+                    </p>
+                  ) : null}
+                  {modelError ? (
+                    <p className="field-error" data-testid="profile-model-error">
+                      {modelError}
+                    </p>
+                  ) : null}
+                  {modelOpen && modelState === "ready" && catalog.length === 0 ? (
+                    <p className="note">{t("bot.modelEmpty")}</p>
+                  ) : null}
+                  {modelOpen ? (
+                    <ModelList
+                      models={catalog}
+                      selected={model}
+                      label={t("bot.model")}
+                      testIdPrefix="profile-model-"
+                      onPick={(item) => {
+                        modelTouched.current = true;
+                        touch();
+                        setModelError("");
+                        setModel(item.id);
+                        setProvider(item.provider ?? "");
+                        setModelOpen(false);
+                      }}
+                    />
+                  ) : null}
+                </div>
+                <label>
+                  {t("bot.soul")}
+                  <textarea
+                    className="soul-input"
+                    data-testid="soul-input"
+                    value={soul}
+                    rows={10}
+                    onChange={(event) => {
+                      touch();
+                      setSoul(event.target.value);
+                    }}
+                  />
+                </label>
+                <p className="note">{t("bot.soulHelp")}</p>
+              </div>
+            ) : null}
+          </fieldset>
+          {error ? (
+            <p className="banner" data-testid="edit-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <PendingNote
+            show={phase === "saving" && slow}
+            text={
+              busy === "duplicate"
+                ? t("pending.slowDuplicateBot")
+                : renaming
+                  ? t("bot.renamingNote")
+                  : t("pending.slowSaveBot")
+            }
+          />
+        </div>
+      )}
+      <footer className="choices edit-footer">
+        {confirmDiscard ? (
+          <>
+            <button type="button" className="quiet" onClick={() => setConfirmDiscard(false)}>
+              {t("bot.keepEditing")}
+            </button>
+            <button
+              type="button"
+              className="danger"
+              data-testid="discard-changes"
+              onClick={props.onClose}
+            >
+              {t("bot.discard")}
+            </button>
+          </>
+        ) : confirmDelete ? (
+          <>
+            <button
+              type="button"
+              className="quiet"
+              disabled={phase === "saving"}
+              onClick={() => {
+                if (phase === "saving") return;
+                setConfirmDelete(false);
+              }}
+            >
+              {t("nav.cancel")}
+            </button>
+            <PendingButton
+              className="danger"
+              type="button"
+              testId="delete-bot-confirm"
+              pending={phase === "saving" && busy === "delete"}
+              disabled={
+                !deleteConfirmed(typedDelete, props.profile.name) ||
+                (phase === "saving" && busy !== "delete")
+              }
+              label={t("bot.delete")}
+              pendingLabel={t("pending.deleting")}
+              onClick={() => {
+                setPhase("saving");
+                setBusy("delete");
+                setError("");
+                void props
+                  .onDelete()
+                  .then(() => props.onClose())
+                  .catch(fail);
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="quiet"
+              disabled={phase === "saving"}
+              onClick={requestClose}
+            >
+              {tab === "tools" && !dirty ? t("nav.close") : t("nav.cancel")}
+            </button>
+            {tab === "tools" && !dirty ? (
+              <p className="note footer-note">{t("bot.toolsInstant")}</p>
+            ) : (
+              <PendingButton
+                pending={phase === "saving" && busy === "save"}
+                disabled={!canSave && !(phase === "saving" && busy === "save")}
+                label={phase === "saved" && !dirty ? t("bot.saved") : t("bot.save")}
+                pendingLabel={t("pending.saving")}
+                testId="save-bot"
+              />
+            )}
+          </>
+        )}
+      </footer>
+    </form>
+  );
+
+  if (props.embedded) {
+    return (
+      <div className="panel-edit" data-testid="edit-bot-dialog">
+        {form}
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      className="sheet"
+      labelledBy="edit-bot-title"
+      testId="edit-bot-dialog"
+      locked={phase === "saving"}
+      onClose={onEscape}
+    >
+      {form}
+    </Modal>
+  );
+}

@@ -1,0 +1,1729 @@
+/**
+ * Drive the Vite preview against the mock gateway and save desktop and
+ * phone screenshots. Uses the system Chrome DevTools protocol.
+ */
+import { spawn } from "node:child_process";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { inflateSync } from "node:zlib";
+import WebSocket from "ws";
+
+async function copyShot(from, targets) {
+  for (const target of targets) {
+    const dest = new URL(target, import.meta.url);
+    await mkdir(new URL("./", dest), { recursive: true });
+    await copyFile(from, dest);
+  }
+}
+
+const chromeBin = process.env.CHROME ?? "/usr/bin/google-chrome-stable";
+const root = new URL("..", import.meta.url);
+
+function start(command, args, env = {}) {
+  const child = spawn(command, args, {
+    cwd: root,
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.on("data", (chunk) => process.stdout.write(chunk));
+  child.stderr.on("data", (chunk) => process.stderr.write(chunk));
+  return child;
+}
+
+async function waitForHttp(url) {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {
+      // The server is still starting.
+    }
+    await delay(200);
+  }
+  throw new Error(`timed out waiting for ${url}`);
+}
+
+function connect(url) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url);
+    const pending = new Map();
+    let next = 0;
+    socket.on("error", reject);
+    socket.on("message", (raw) => {
+      const message = JSON.parse(raw.toString());
+      if (!message.id || !pending.has(message.id)) return;
+      const { resolve: done, reject: fail } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) fail(new Error(JSON.stringify(message.error)));
+      else done(message.result);
+    });
+    socket.on("open", () => {
+      resolve({
+        send(method, params = {}, sessionId) {
+          const id = ++next;
+          return new Promise((done, fail) => {
+            pending.set(id, { resolve: done, reject: fail });
+            const payload = { id, method, params };
+            if (sessionId) payload.sessionId = sessionId;
+            socket.send(JSON.stringify(payload));
+          });
+        },
+        close() {
+          socket.close();
+        },
+      });
+    });
+  });
+}
+
+async function evaluate(cdp, sessionId, expression) {
+  const result = await cdp.send(
+    "Runtime.evaluate",
+    { expression, returnByValue: true, awaitPromise: true },
+    sessionId,
+  );
+  if (result.exceptionDetails) {
+    throw new Error(JSON.stringify(result.exceptionDetails));
+  }
+  return result.result?.value;
+}
+
+function collectFrames(node, found = []) {
+  if (node?.frame) found.push(node.frame);
+  for (const child of node?.childFrames ?? []) collectFrames(child, found);
+  return found;
+}
+
+function findDom(node, pred, found = []) {
+  if (!node) return found;
+  if (pred(node)) found.push(node);
+  for (const child of node.children ?? []) findDom(child, pred, found);
+  if (node.contentDocument) findDom(node.contentDocument, pred, found);
+  for (const shadow of node.shadowRoots ?? []) findDom(shadow, pred, found);
+  return found;
+}
+
+function attr(node, name) {
+  const list = node.attributes ?? [];
+  for (let index = 0; index < list.length; index += 2) {
+    if (list[index] === name) return list[index + 1] ?? "";
+  }
+  return "";
+}
+
+async function domRoot(cdp, sessionId) {
+  await cdp.send("DOM.enable", {}, sessionId);
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, sessionId);
+  return root;
+}
+
+async function boxOf(cdp, sessionId, node) {
+  const box = await cdp.send("DOM.getBoxModel", { nodeId: node.nodeId }, sessionId);
+  const quad = box.model.content;
+  return {
+    x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4,
+    y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4,
+    top: Math.min(quad[1], quad[3], quad[5], quad[7]),
+  };
+}
+
+async function clickPreviewAnchor(cdp, sessionId) {
+  // Chrome hides sandboxed srcdoc documents from the parent DOM. With iframe
+  // isolation disabled, the frame is addressable and its click handler runs.
+  const tree = await cdp.send("Page.getFrameTree", {}, sessionId);
+  const frames = collectFrames(tree.frameTree).filter((frame) => frame.url === "about:srcdoc");
+  if (frames.length === 0) throw new Error("srcdoc frame missing");
+  let anchor = null;
+  for (const srcdoc of frames) {
+    const world = await cdp.send(
+      "Page.createIsolatedWorld",
+      { frameId: srcdoc.id, grantUniveralAccess: true },
+      sessionId,
+    );
+    const result = await cdp.send(
+      "Runtime.evaluate",
+      {
+        expression: `(() => {
+        const link = document.querySelector('a[href="#servicos"]');
+        if (!link) return { ok: false, reason: "missing-anchor" };
+        link.click();
+        const heading = document.getElementById("servicos");
+        const top = heading ? heading.getBoundingClientRect().top : 9999;
+        const text = document.body ? document.body.innerText : "";
+        return {
+          ok: text.includes("Services") && text.includes("Planning") && top < 80 && text.trim().length > 40,
+          top,
+          sample: text.slice(0, 180),
+        };
+      })()`,
+        contextId: world.executionContextId,
+        returnByValue: true,
+      },
+      sessionId,
+    );
+    if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+    anchor = result.result?.value;
+    const marked = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const frame = document.querySelector('[data-testid=html-frame], [data-testid=document-frame]');
+        return !!frame && frame.dataset.previewScroll === 'servicos';
+      })()`,
+    );
+    if (marked) break;
+  }
+  if (!anchor?.ok) throw new Error(`anchor click blanked the preview ${JSON.stringify(anchor)}`);
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+      const frame = document.querySelector('[data-testid=html-frame], [data-testid=document-frame]');
+      return !!frame && frame.dataset.previewScroll === 'servicos';
+    })()`,
+  );
+}
+
+function pngRows(bytes) {
+  const png = Buffer.from(bytes);
+  let pos = 8;
+  let width = 0;
+  let height = 0;
+  const idat = [];
+  while (pos < png.length) {
+    const length = png.readUInt32BE(pos);
+    const type = png.toString("latin1", pos + 4, pos + 8);
+    const chunk = png.subarray(pos + 8, pos + 8 + length);
+    pos += 12 + length;
+    if (type === "IHDR") {
+      width = chunk.readUInt32BE(0);
+      height = chunk.readUInt32BE(4);
+    } else if (type === "IDAT") idat.push(chunk);
+    else if (type === "IEND") break;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const rows = [];
+  let index = 0;
+  let prev = Buffer.alloc(width * 3);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    if (pa <= pb && pa <= pc) return a;
+    return pb <= pc ? b : c;
+  };
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[index];
+    index += 1;
+    const row = Buffer.from(raw.subarray(index, index + width * 3));
+    index += width * 3;
+    for (let x = 0; x < row.length; x += 1) {
+      const left = x >= 3 ? row[x - 3] : 0;
+      const up = prev[x];
+      const ul = x >= 3 ? prev[x - 3] : 0;
+      if (filter === 1) row[x] = (row[x] + left) & 255;
+      else if (filter === 2) row[x] = (row[x] + up) & 255;
+      else if (filter === 3) row[x] = (row[x] + ((left + up) >> 1)) & 255;
+      else if (filter === 4) row[x] = (row[x] + paeth(left, up, ul)) & 255;
+    }
+    prev = row;
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function assertAnchorShot(file) {
+  const rows = pngRows(await readFile(file));
+  let blueRows = 0;
+  let dark = 0;
+  for (let y = 120; y < 280; y += 1) {
+    const row = rows[y];
+    let blue = 0;
+    for (let x = 40; x < 500; x += 1) {
+      const r = row[x * 3];
+      const g = row[x * 3 + 1];
+      const b = row[x * 3 + 2];
+      if (b > 140 && r < 90 && g < 120 && b > r + 60) blue += 1;
+      if (r < 80 && g < 80 && b < 80) dark += 1;
+    }
+    if (blue > 80) blueRows += 1;
+  }
+  if (blueRows > 8 || dark < 40) {
+    throw new Error(
+      `anchor preview did not scroll inside the page blueRows=${blueRows} dark=${dark}`,
+    );
+  }
+}
+
+async function waitFor(cdp, sessionId, expression) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await evaluate(cdp, sessionId, expression)) return;
+    await delay(200);
+  }
+  const body = await evaluate(cdp, sessionId, "document.body ? document.body.innerText : ''");
+  throw new Error(`timed out waiting for ${expression}\n${body}`);
+}
+
+async function shot(cdp, sessionId, file) {
+  const captured = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId);
+  await writeFile(file, Buffer.from(captured.data, "base64"));
+}
+
+/** Open the conversation side panel. Old tab names fold into Activity, Library, or settings. */
+async function openPanel(cdp, sessionId, tab) {
+  const open = await evaluate(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=side-panel]')",
+  );
+  if (!open) {
+    await evaluate(cdp, sessionId, "document.querySelector('[data-testid=panel-toggle]').click()");
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=side-panel]')");
+  }
+  if (tab === "bot" || tab === "room") {
+    const shown = await evaluate(
+      cdp,
+      sessionId,
+      "document.querySelector('[data-testid=panel-settings]')?.getAttribute('aria-pressed') === 'true'",
+    );
+    if (!shown) {
+      await evaluate(
+        cdp,
+        sessionId,
+        "document.querySelector('[data-testid=panel-settings]').click()",
+      );
+    }
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=panel-back]')");
+    return;
+  }
+  const pane = tab === "files" || tab === "library" ? "library" : "activity";
+  const inSettings = await evaluate(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=panel-back]')",
+  );
+  if (inSettings) {
+    await evaluate(cdp, sessionId, "document.querySelector('[data-testid=panel-back]').click()");
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=panel-tab-activity]')");
+  }
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const button = document.querySelector('[data-testid=panel-tab-${pane}]');
+      if (button && button.getAttribute('aria-selected') !== 'true') button.click();
+      return !!button;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    `document.querySelector('[data-testid=panel-tab-${pane}]')?.getAttribute('aria-selected') === 'true'`,
+  );
+}
+
+async function closePanel(cdp, sessionId) {
+  const open = await evaluate(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=side-panel]')",
+  );
+  if (!open) return;
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=panel-close]').click()");
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=side-panel]')");
+}
+
+async function shotRoundedFrame(cdp, sessionId) {
+  await mkdir(new URL("../docs/screenshots/rounded-frame/", import.meta.url), { recursive: true });
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+      const root = document.getElementById("root");
+      if (!root) return false;
+      const style = getComputedStyle(root);
+      return style.borderTopLeftRadius === "12px"
+        && style.borderTopWidth === "1px"
+        && style.overflow === "hidden"
+        && !!document.querySelector("[data-testid=window-controls]")
+        && !!document.querySelector("[data-testid=resize-handles]")
+        && !!document.querySelector("[data-testid=bot-pesquisa]")
+        && document.body.innerText.includes("127.0.0.1");
+    })()`,
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=bot-pesquisa]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('The trip notes are ready.') && document.body.innerText.includes('127.0.0.1')",
+  );
+  await delay(250);
+  const paint = async (theme, backdrop) => {
+    await evaluate(
+      cdp,
+      sessionId,
+      `document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+       document.documentElement.style.background = ${JSON.stringify(backdrop)};`,
+    );
+    await delay(200);
+  };
+  await paint("light", "#d7dae3");
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/rounded-frame/light.png", import.meta.url),
+  );
+  await paint("dark", "#101114");
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/rounded-frame/dark.png", import.meta.url),
+  );
+  await paint("light", "#d7dae3");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=bot-default]').click()");
+  await openPanel(cdp, sessionId, "history");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=session-s-files] button')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=session-s-files] button').click()",
+  );
+  await closePanel(cdp, sessionId);
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=file-card]') && document.body.innerText.includes('notas.md')",
+  );
+  const opened = await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const card = [...document.querySelectorAll('[data-testid=file-card]')].find((node) => node.innerText.includes('notas.md'));
+      const button = card && card.querySelector('[data-testid=file-preview]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`,
+  );
+  if (!opened) throw new Error("notebook preview missing");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+      const panel = document.querySelector('[data-testid=document-panel]');
+      const bar = document.querySelector('.document-bar');
+      const controls = document.querySelector('[data-testid=window-controls]');
+      const close = document.querySelector('[data-testid=document-close]');
+      const root = document.getElementById('root');
+      if (!panel || !bar || !controls || !close || !root) return false;
+      if (panel.dataset.kind !== 'markdown') return false;
+      if (bar.getAttribute('data-tauri-drag-region') !== 'deep') return false;
+      if (getComputedStyle(controls).display !== 'none') return false;
+      const edge = root.getBoundingClientRect().right - close.getBoundingClientRect().right;
+      const text = document.body.innerText;
+      return edge >= 0 && edge < 48
+        && text.includes('fictional')
+        && text.includes('127.0.0.1');
+    })()`,
+  );
+  await delay(300);
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/rounded-frame/preview.png", import.meta.url),
+  );
+}
+
+async function shotFileViewers(cdp, sessionId) {
+  await mkdir(new URL("../docs/screenshots/file-viewer/", import.meta.url), { recursive: true });
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=panel-toggle]') && document.body.innerText.includes('127.0.0.1')",
+  );
+  await openPanel(cdp, sessionId, "history");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=session-s-files] button')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=session-s-files] button').click()",
+  );
+  await closePanel(cdp, sessionId);
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=file-card]') && document.body.innerText.includes('notas.md')",
+  );
+  await delay(300);
+
+  const openNamed = async (name, ready) => {
+    const opened = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const card = [...document.querySelectorAll('[data-testid=file-card]')].find((node) => node.innerText.includes(${JSON.stringify(name)}));
+        if (!card) return false;
+        card.querySelector('[data-testid=file-preview]').click();
+        return true;
+      })()`,
+    );
+    if (!opened) throw new Error(`file card missing: ${name}`);
+    await waitFor(cdp, sessionId, ready);
+    await delay(450);
+  };
+  const closeDoc = async () => {
+    await evaluate(
+      cdp,
+      sessionId,
+      "document.querySelector('[data-testid=document-close]').click()",
+    );
+    await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=document-panel]')");
+  };
+  const fileShot = (name) =>
+    new URL(`../docs/screenshots/file-viewer/${name}.png`, import.meta.url);
+
+  await openNamed(
+    "notas.md",
+    "document.querySelector('[data-testid=document-panel]')?.dataset.kind === 'markdown' && document.body.innerText.includes('Atlas field notes') && !!document.querySelector('.document-read table') && !!document.querySelector('[data-testid=document-latest]')",
+  );
+  await shot(cdp, sessionId, fileShot("markdown"));
+  await closeDoc();
+
+  await openNamed(
+    "notebooks.pdf",
+    "document.querySelector('[data-testid=document-panel]')?.dataset.kind === 'pdf' && !!document.querySelector('.pdf-page canvas') && document.querySelectorAll('[data-testid=pdf-thumbs] canvas').length >= 3",
+  );
+  await delay(300);
+  await shot(cdp, sessionId, fileShot("pdf"));
+  await closeDoc();
+
+  await openNamed(
+    "atlas.svg",
+    "document.querySelector('[data-testid=document-panel]')?.dataset.kind === 'image' && !!document.querySelector('[data-testid=image-stage] img') && (document.querySelector('[data-testid=document-title]')?.textContent || '').includes('atlas.svg')",
+  );
+  await shot(cdp, sessionId, fileShot("image"));
+  await closeDoc();
+
+  await openNamed(
+    "estimate.py",
+    "document.querySelector('[data-testid=document-panel]')?.dataset.kind === 'code' && !!document.querySelector('[data-testid=code-sheet] .code-n') && document.body.innerText.includes('def lasts')",
+  );
+  await shot(cdp, sessionId, fileShot("code"));
+  await closeDoc();
+
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  await openNamed(
+    "notas.md",
+    "document.querySelector('[data-testid=document-panel]')?.dataset.kind === 'markdown' && getComputedStyle(document.querySelector('.document-panel')).position === 'fixed'",
+  );
+  await shot(cdp, sessionId, fileShot("mobile"));
+}
+
+async function shotRightPanel(cdp, sessionId) {
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 1080, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await mkdir(new URL("../docs/screenshots/right-panel/", import.meta.url), { recursive: true });
+  const file = (name) => new URL(`../docs/screenshots/right-panel/${name}.png`, import.meta.url);
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Conectado') && document.body.innerText.includes('127.0.0.1') && !!document.querySelector('[data-testid=panel-toggle]')",
+  );
+  await openPanel(cdp, sessionId, "history");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=session-s-files] button')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=session-s-files] button').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('fictional') && document.body.innerText.includes('127.0.0.1')",
+  );
+  await closePanel(cdp, sessionId);
+  const paint = async (theme, backdrop) => {
+    await evaluate(
+      cdp,
+      sessionId,
+      `document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+       document.documentElement.style.background = ${JSON.stringify(backdrop)};`,
+    );
+    await delay(200);
+  };
+  await paint("light", "#d7dae3");
+  await shot(cdp, sessionId, file("light-closed"));
+  await openPanel(cdp, sessionId, "activity");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Subagentes') && document.body.innerText.includes('Collect the notebook notes') && document.body.innerText.includes('Tarefas programadas') && document.body.innerText.includes('Notebook files')",
+  );
+  await delay(250);
+  await shot(cdp, sessionId, file("light-atividade"));
+  await openPanel(cdp, sessionId, "library");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=files-sheet]') && document.body.innerText.includes('notas.md') && document.body.innerText.includes('notebooks.pdf') && document.body.innerText.includes('Hoje')",
+  );
+  await delay(200);
+  await shot(cdp, sessionId, file("light-biblioteca"));
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const input = document.querySelector('[data-testid=library-search]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'notas');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return input.value;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+      const pane = document.querySelector('[data-testid=files-sheet]');
+      const text = pane ? pane.innerText : '';
+      const input = document.querySelector('[data-testid=library-search]');
+      return text.includes('notas.md') && !text.includes('notebooks.pdf') && input && input.value === 'notas';
+    })()`,
+  );
+  await delay(200);
+  await shot(cdp, sessionId, file("light-biblioteca-busca"));
+  await openPanel(cdp, sessionId, "bot");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Editar bot') && document.body.innerText.includes('Salvar') && document.body.innerText.includes('Cancelar') && !!document.querySelector('[data-testid=panel-back]')",
+  );
+  await delay(250);
+  await shot(cdp, sessionId, file("light-config"));
+  await paint("dark", "#101114");
+  await openPanel(cdp, sessionId, "activity");
+  await waitFor(cdp, sessionId, "document.body.innerText.includes('Subagentes')");
+  await delay(200);
+  await shot(cdp, sessionId, file("dark-atividade"));
+  await closePanel(cdp, sessionId);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await cdp.send("Page.navigate", { url: "http://127.0.0.1:1420/" }, sessionId);
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=demo-login]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=demo-login]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Conectado') && getComputedStyle(document.querySelector('[data-testid=menu]')).display !== 'none'",
+  );
+  await paint("light", "#d7dae3");
+  await openPanel(cdp, sessionId, "activity");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+      const panel = document.querySelector('[data-testid=side-panel]');
+      if (!panel) return false;
+      const box = panel.getBoundingClientRect();
+      return getComputedStyle(panel).position === 'fixed'
+        && box.height > window.innerHeight * 0.9
+        && box.top < 8
+        && document.body.innerText.includes('Atividade');
+    })()`,
+  );
+  await delay(250);
+  await shot(cdp, sessionId, file("mobile"));
+}
+
+let failed = false;
+const shotMode = process.env.HERMES_SHOTS ?? "";
+const pageUrl =
+  shotMode === "rounded-frame" || shotMode === "right-panel"
+    ? "http://127.0.0.1:1420/?frameless"
+    : "http://127.0.0.1:1420";
+const mock = start("node", ["mock/gateway.mjs"], {
+  PORT: "8787",
+  HERMES_MOCK_ALLOW_ORIGINS: "http://127.0.0.1:1420,http://localhost:1420",
+});
+const vite = start("npx", ["vite", "--host", "127.0.0.1", "--port", "1420", "--strictPort"]);
+const chrome = start(chromeBin, [
+  "--headless=new",
+  "--disable-gpu",
+  "--no-sandbox",
+  "--disable-features=IsolateSandboxedIframes",
+  "--remote-debugging-port=9222",
+  "--user-data-dir=/tmp/hermes-chat-chrome",
+  "--window-size=1280,800",
+]);
+
+try {
+  await waitForHttp("http://127.0.0.1:8787/mock/health");
+  await waitForHttp("http://127.0.0.1:1420");
+  await waitForHttp("http://127.0.0.1:9222/json/version");
+  const version = await fetch("http://127.0.0.1:9222/json/version").then((response) =>
+    response.json(),
+  );
+  const cdp = await connect(version.webSocketDebuggerUrl);
+  const { targetId } = await cdp.send("Target.createTarget", { url: pageUrl });
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  await cdp.send("Page.enable", {}, sessionId);
+  await cdp.send("Runtime.enable", {}, sessionId);
+  await cdp.send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    {
+      source:
+        shotMode === "right-panel"
+          ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light');localStorage.setItem('hermes.sidePanel.open','0');localStorage.setItem('hermes.sidePanel.tab','activity')}catch(e){}"
+          : "try{localStorage.setItem('hermes-bot.locale','en')}catch(e){}",
+    },
+    sessionId,
+  );
+  await cdp.send("Page.reload", {}, sessionId);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=demo-login]')");
+  if (shotMode !== "rounded-frame" && shotMode !== "right-panel") {
+    await shot(cdp, sessionId, new URL("../docs/readme/signin.png", import.meta.url));
+  }
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=demo-login]').click()");
+  if (shotMode === "rounded-frame") {
+    await shotRoundedFrame(cdp, sessionId);
+    cdp.close();
+    console.log("rounded frame screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  if (shotMode === "right-panel") {
+    await shotRightPanel(cdp, sessionId);
+    cdp.close();
+    console.log("right panel screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  if (shotMode === "file-viewer") {
+    await shotFileViewers(cdp, sessionId);
+    cdp.close();
+    console.log("file viewer screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const bubble = document.querySelector('.bubble.assistant');
+    if (!bubble) return false;
+    const headers = [...bubble.querySelectorAll('th')];
+    if (headers.length < 4) return false;
+    const box = bubble.getBoundingClientRect();
+    const visible = headers.every((cell) => {
+      const rect = cell.getBoundingClientRect();
+      return rect.width > 8 && rect.left >= box.left - 1 && rect.right <= box.right + 1;
+    });
+    const side = getComputedStyle(document.querySelector('.sidebar')).backgroundColor;
+    const chat = getComputedStyle(document.querySelector('.chat')).backgroundColor;
+    const code = getComputedStyle(bubble.querySelector('pre')).backgroundColor;
+    const text = document.body.innerText;
+    return visible
+      && !!bubble.querySelector('.table-scroll')
+      && side === 'rgb(240, 240, 241)'
+      && chat === 'rgb(250, 250, 250)'
+      && code === 'rgb(250, 250, 250)'
+      && text.includes('One continuous history')
+      && text.includes('Where it shows')
+      && text.includes('The trip notes are ready')
+      && !text.includes('You are my personal assistant')
+      && !text.includes('::preview')
+      && !text.includes('Escreveu')
+      && !text.includes('Pensou')
+      && !text.includes('Usou')
+      && !!document.querySelector('[data-testid=inline-preview]')
+      && !document.querySelector('.bubble.user [data-testid=reply]')
+      && !!document.querySelector('.assistant-wrap [data-testid=reply]');
+  })()`,
+  );
+  await mkdir(new URL("../docs/screenshots/", import.meta.url), { recursive: true });
+  const desktopShot = new URL("../docs/screenshots/desktop.png", import.meta.url);
+  await shot(cdp, sessionId, desktopShot);
+  await copyShot(desktopShot, [
+    "../docs/readme/hero.png",
+    "../docs/screenshots/sidebar-before.png",
+    "../docs/screenshots/sidebar-compare.png",
+    "../docs/screenshots/sidebar-webkit.png",
+    "../docs/screenshots/chat-rich-layout/before-desktop.png",
+    "../docs/screenshots/chat-rich-layout/after-desktop.png",
+  ]);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=inline-preview]').scrollIntoView({block:'start'})",
+  );
+  await delay(500);
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/desktop-inline-preview.png", import.meta.url),
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('.transcript').scrollTop = 0");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=edit-bot-pesquisa]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=edit-bot-action-pesquisa]')",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=edit-bot-action-pesquisa]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const dialog = document.querySelector('[data-testid=edit-bot-dialog]');
+    const name = document.querySelector('[data-testid=edit-bot-name]');
+    const avatar = document.querySelector('[data-testid=edit-avatar]');
+    const swatches = document.querySelectorAll('.swatch');
+    return !!dialog
+      && name && !name.disabled
+      && swatches.length >= 12
+      && !!document.querySelector('.swatch.selected')
+      && !!avatar
+      && document.body.innerText.includes('Lowercase letters')
+      && document.body.innerText.includes('Cancel')
+      && document.body.innerText.includes('Save');
+  })()`,
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=swatch-teal]').click()");
+  await shot(cdp, sessionId, new URL("../docs/screenshots/edit-bot.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    "(async () => { document.querySelector('[data-testid=edit-bot-form] .choices button[type=button]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[aria-label=\"Settings\"]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Settings') && document.body.innerText.includes('Language') && !document.body.innerText.includes('Mostrar detalhes das ferramentas') && !document.body.innerText.includes('Mostrar raciocínio')",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('.modal button[type=button]').click()");
+  await waitFor(cdp, sessionId, "!document.body.innerText.includes('Save and reconnect')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=\"room-room-planejamento\"]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Hermes: I can start with the scope.') && document.body.innerText.includes('Hermes, Pesquisa') && !!document.querySelector('.bubble-who') && !document.body.innerText.includes('Escreveu') && !document.body.innerText.includes('Pensou')",
+  );
+  await openPanel(cdp, sessionId, "room");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Disband room') && document.body.innerText.includes('Stop the room') && document.body.innerText.includes('Rename')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-room.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=\"bot-default\"]').click()");
+  await waitFor(cdp, sessionId, "document.body.innerText.includes('I can chat')");
+  await openPanel(cdp, sessionId, "tasks");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const text = document.body.innerText;
+    return !!document.querySelector('[data-testid=tasks-panel]')
+      && !!document.querySelector('[data-testid=busy-default]')
+      && !!document.querySelector('[data-testid=delegation-group]')
+      && text.includes('Subagents')
+      && text.includes('Collect the notebook notes')
+      && text.includes('sleep 120 && echo ready')
+      && text.includes('Delegation')
+      && !text.includes('deleg_ca19d1eb')
+      && !text.includes('Árvore de delegação')
+      && text.includes('Morning briefing')
+      && text.includes('Weekdays at 09:00')
+      && text.includes('Draft the proposal')
+      && text.includes('Review the request')
+      && text.includes('1/3');
+  })()`,
+  );
+  await delay(300);
+  const tasksShot = new URL("../docs/screenshots/desktop-tasks.png", import.meta.url);
+  await shot(cdp, sessionId, tasksShot);
+  await copyShot(tasksShot, [
+    "../docs/screenshots/tasks-before.png",
+    "../docs/screenshots/tasks-after.png",
+  ]);
+  await closePanel(cdp, sessionId);
+
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const bubble = document.querySelector('.bubble.assistant');
+    const pre = bubble && bubble.querySelector('pre');
+    if (!pre) return false;
+    const box = bubble.getBoundingClientRect();
+    const rect = pre.getBoundingClientRect();
+    const scroll = bubble.querySelector('.table-scroll');
+    if (!scroll) return false;
+    const scrollBox = scroll.getBoundingClientRect();
+    const headers = [...bubble.querySelectorAll('th')];
+    const contentRight = scrollBox.left + scroll.scrollWidth;
+    const headersInScroller = headers.length >= 4 && headers.every((cell) => {
+      const rect = cell.getBoundingClientRect();
+      return rect.width > 8 && rect.left >= scrollBox.left - 1 && rect.right <= contentRight + 2;
+    });
+    const scrollFits = scrollBox.left >= box.left - 1 && scrollBox.right <= box.right + 1;
+    const preFits = rect.right <= box.right + 1 && rect.left >= box.left - 1;
+    return headersInScroller && scrollFits && preFits && pre.scrollWidth >= pre.clientWidth;
+  })()`,
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('.transcript').scrollTop = document.querySelector('.transcript').scrollHeight",
+  );
+  const mobileShot = new URL("../docs/screenshots/mobile.png", import.meta.url);
+  await shot(cdp, sessionId, mobileShot);
+  await copyShot(mobileShot, [
+    "../docs/readme/mobile-light.png",
+    "../docs/screenshots/chat-rich-layout/before-phone.png",
+    "../docs/screenshots/chat-rich-layout/after-phone.png",
+  ]);
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=menu]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=sidebar]').classList.contains('open')",
+  );
+  await delay(400);
+  const drawerShot = new URL("../docs/screenshots/mobile-drawer.png", import.meta.url);
+  await shot(cdp, sessionId, drawerShot);
+  await copyShot(drawerShot, ["../docs/readme/mobile-drawer.png"]);
+  await evaluate(cdp, sessionId, "document.querySelector('.scrim')?.click()");
+  await openPanel(cdp, sessionId, "tasks");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=tasks-panel]') && document.body.innerText.includes('Collect the notebook notes') && document.body.innerText.includes('Morning briefing')",
+  );
+  await delay(300);
+  const mobileTasksShot = new URL("../docs/screenshots/mobile-tasks.png", import.meta.url);
+  await shot(cdp, sessionId, mobileTasksShot);
+  await copyShot(mobileTasksShot, ["../docs/screenshots/tasks-after-mobile.png"]);
+  await closePanel(cdp, sessionId);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await delay(250);
+
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=attach-open]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const menu = document.querySelector('[data-testid=attach-menu]');
+    if (!menu) return false;
+    const text = menu.innerText;
+    const labels = ['Files…', 'Folder…', 'Images…', 'Paste image', 'URL…', 'Prompt snippets…'];
+    return labels.every((label) => text.includes(label)) && text.includes('@') && !/^ATTACH$/m.test(text);
+  })()`,
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-attach.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=attach-open]').click()");
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=attach-menu]')");
+
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, 'STATUS');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=send]') && !document.querySelector('[data-testid=send]').disabled",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=send]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Writing jogo_adivinha.py') || document.body.innerText.includes('Writing a file')",
+  );
+  const statusShot = new URL("../docs/screenshots/desktop-status.png", import.meta.url);
+  await shot(cdp, sessionId, statusShot);
+  await copyShot(statusShot, ["../docs/readme/working.png"]);
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, 'ajusta o tom');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=send]') && !document.querySelector('[data-testid=send]').disabled",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=send]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=send-modes]') && document.body.innerText.includes('Steer the reply') && document.body.innerText.includes('Queue') && document.body.innerText.includes('Stop and send')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-steer.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=composer]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, '');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Got it: STATUS') && !document.querySelector('[data-testid=live-status]')",
+  );
+
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, 'NEEDS_APPROVAL list files');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=send]') && !document.querySelector('[data-testid=send]').disabled",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=send]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=approval]')");
+  await waitFor(cdp, sessionId, "document.body.innerText.includes('Approve once')");
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-approval.png", import.meta.url));
+
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=reply]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=quote-bar]')");
+  const replyShot = new URL("../docs/screenshots/desktop-reply.png", import.meta.url);
+  await shot(cdp, sessionId, replyShot);
+  await copyShot(replyShot, [
+    "../docs/screenshots/0.5.1-desktop-reply-before.png",
+    "../docs/screenshots/0.5.1-desktop-reply-after.png",
+  ]);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  const mobileReply = new URL("../docs/screenshots/0.5.1-mobile-reply-after.png", import.meta.url);
+  await shot(cdp, sessionId, mobileReply);
+  await copyShot(mobileReply, ["../docs/screenshots/0.5.1-mobile-reply-before.png"]);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await delay(200);
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=file-preview]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=document-panel] canvas')");
+  await openPanel(cdp, sessionId, "tasks");
+  await delay(600);
+  await evaluate(
+    cdp,
+    sessionId,
+    "window.__pdfRenders = document.querySelector('[data-testid=document-panel]').dataset.renders || '0'",
+  );
+  await delay(3200);
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const viewer = document.querySelector('[data-testid=document-panel]');
+    const renders = Number(viewer && viewer.dataset.renders);
+    const first = Number(window.__pdfRenders);
+    return !!viewer && renders >= 1 && renders === first && renders < 6;
+  })()`,
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-file.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=document-close]').click()");
+  await closePanel(cdp, sessionId);
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+    const card = [...document.querySelectorAll('[data-testid=file-card]')].find((node) => node.innerText.includes('index.html'));
+    card.querySelector('[data-testid=file-preview]').click();
+    return true;
+  })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const frame = document.querySelector('[data-testid=document-frame]');
+    if (!frame) return false;
+    const sandbox = frame.getAttribute('sandbox') || '';
+    const srcdoc = frame.getAttribute('srcdoc') || '';
+    const visual = document.querySelector('[data-testid=document-view]');
+    return sandbox === 'allow-scripts allow-forms allow-popups'
+      && !sandbox.includes('allow-same-origin')
+      && !sandbox.includes('allow-top-navigation')
+      && srcdoc.includes('Hermes page')
+      && srcdoc.includes('Content-Security-Policy')
+      && srcdoc.includes('color:#2a3cc7')
+      && visual && visual.getAttribute('aria-pressed') === 'true';
+  })()`,
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=document-code]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const code = document.querySelector('[data-testid=document-source]');
+    return !!code && code.innerText.includes('<h1') && !document.querySelector('[data-testid=document-frame]');
+  })()`,
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=document-view]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=document-frame]')");
+  await delay(400);
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-html.png", import.meta.url));
+  await clickPreviewAnchor(cdp, sessionId);
+  await delay(300);
+  const anchorShot = new URL("../docs/screenshots/desktop-html-anchor.png", import.meta.url);
+  await shot(cdp, sessionId, anchorShot);
+  await assertAnchorShot(anchorShot);
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=document-close]').click()");
+  await evaluate(
+    cdp,
+    sessionId,
+    "[...document.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Approve once')?.click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!document.querySelector('[data-testid=approval]') && !document.querySelector('[data-testid=live-status]')",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=send-modes]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=model-open]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=model-menu]') && document.body.innerText.includes('Mock') && document.body.innerText.includes('Fast mode')",
+  );
+  const modelShot = new URL("../docs/screenshots/desktop-model.png", import.meta.url);
+  await shot(cdp, sessionId, modelShot);
+  await copyShot(modelShot, ["../docs/screenshots/model-picker/desktop-after.png"]);
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const input = document.querySelector('[data-testid=model-search]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'mock');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await delay(200);
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/model-picker/desktop-search.png", import.meta.url),
+  );
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/model-picker/phone-after.png", import.meta.url),
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=model-open]').click()");
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=model-menu]')");
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/model-picker/phone-before.png", import.meta.url),
+  );
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await delay(200);
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/model-picker/desktop-before.png", import.meta.url),
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=quote-bar] button')?.click()",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=quote-bar]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, 'NEEDS_CLARIFY');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=send]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=clarify]') && document.body.innerText.includes('What is the deadline?')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-clarify.png", import.meta.url));
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=clarify]').scrollIntoView({block:'center'})",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/mobile-clarify.png", import.meta.url));
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await delay(200);
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const input = document.querySelector('[data-testid=clarify] input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'sexta');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=clarify]')");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Got it: NEEDS_CLARIFY') && !document.querySelector('[data-testid=live-status]')",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, 'NEEDS_SECRET');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=send]') && !document.querySelector('[data-testid=send]').disabled",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=send]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=secret-input]') && document.querySelector('[data-testid=secret-input]').type === 'password'",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-secret.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const input = document.querySelector('[data-testid=secret-input]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'nao-mostrar');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!document.querySelector('[data-testid=secret]') && !document.body.innerText.includes('nao-mostrar')",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Got it: NEEDS_SECRET') && !document.querySelector('[data-testid=live-status]')",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      box.focus();
+      setter.call(box, '/he');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return document.activeElement === box;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=slash-list]') && document.body.innerText.includes('/help')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-slash.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=slash-list]')");
+  await openPanel(cdp, sessionId, "history");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=history-list]') && document.body.innerText.includes('Old quote') && document.body.innerText.includes('Archived notes')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-history.png", import.meta.url));
+  await closePanel(cdp, sessionId);
+  await openPanel(cdp, sessionId, "bot");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const dialog = document.querySelector('[data-testid=edit-bot-dialog]');
+    return !!dialog
+      && !!document.querySelector('[data-testid=edit-bot-name]')
+      && !document.querySelector('[data-testid=slash-list]')
+      && !document.querySelector('[data-testid=attach-menu]')
+      && !document.querySelector('[data-testid=send-modes]')
+      && !document.querySelector('[data-testid=model-menu]');
+  })()`,
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-edit-bot.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-tools]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=skill-pesquisa]') && document.body.innerText.includes('MCP servers')",
+  );
+  const settingsShot = new URL("../docs/screenshots/desktop-settings.png", import.meta.url);
+  await shot(cdp, sessionId, settingsShot);
+  await copyShot(settingsShot, ["../docs/readme/settings.png"]);
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-soul]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const soul = document.querySelector('[data-testid=soul-input]');
+    const tab = document.querySelector('[data-testid=settings-profile]');
+    const style = tab ? getComputedStyle(tab) : null;
+    return !!soul && soul.value.includes('Hermes')
+      && !!document.querySelector('[data-testid=profile-model-open]')
+      && !document.querySelector('[data-testid=edit-bot-dialog] select')
+      && !!style && style.borderTopWidth === '0px';
+  })()`,
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=profile-model-open]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=profile-model-mock-model][aria-selected=true]') && !!document.querySelector('[data-testid=model-provider-other]')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-soul.png", import.meta.url));
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/desktop-model-persona.png", import.meta.url),
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "(async () => { document.querySelector('[data-testid=edit-bot-close]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=edit-bot-pesquisa]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=edit-bot-action-pesquisa]')",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=edit-bot-action-pesquisa]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=delete-bot]') && !document.querySelector('[data-testid=slash-list]')",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=delete-bot]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=confirm-delete-bot]') && document.body.innerText.includes('pesquisa') && document.querySelector('[data-testid=delete-bot-confirm]').disabled",
+  );
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/desktop-delete-bot.png", import.meta.url),
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "(async () => { document.querySelector('[data-testid=edit-bot-close]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  await openPanel(cdp, sessionId, "bot");
+  await waitFor(
+    cdp,
+    sessionId,
+    `(() => {
+    const form = document.querySelector('[data-testid=edit-bot-form]');
+    if (!form || !document.querySelector('[data-testid=edit-bot-name]')) return false;
+    const box = form.getBoundingClientRect();
+    return box.height > window.innerHeight * 0.9 && box.width > window.innerWidth * 0.95
+      && !document.querySelector('[data-testid=slash-list]');
+  })()`,
+  );
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/mobile-edit-profile.png", import.meta.url),
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-tools]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=tools-search]') && !!document.querySelector('[data-testid=skill-pesquisa]')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/mobile-edit-tools.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-soul]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=soul-input]') && document.querySelector('[data-testid=soul-input]').value.includes('Hermes')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/mobile-edit-soul.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    "(async () => { document.querySelector('[data-testid=edit-bot-close]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=menu]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=sidebar]').classList.contains('open')",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=bot-pesquisa]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=bot-pesquisa]').classList.contains('selected')",
+  );
+  await openPanel(cdp, sessionId, "bot");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=delete-bot]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=delete-bot]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=confirm-delete-bot]') && !document.querySelector('[data-testid=slash-list]')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/mobile-delete-bot.png", import.meta.url));
+  await evaluate(
+    cdp,
+    sessionId,
+    "(async () => { document.querySelector('[data-testid=edit-bot-close]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await delay(250);
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=bot-default]').click()");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=bot-default]').classList.contains('selected')",
+  );
+  await openPanel(cdp, sessionId, "tasks");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=cron-more-job-briefing]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=cron-more-job-briefing]').click()",
+  );
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=cron-edit-job-briefing]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=cron-edit-job-briefing]').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=cron-form]') && document.querySelector('[data-testid=cron-prompt]').value.includes('Summarize') && !!document.querySelector('[data-testid=cron-deliver] option[value=origin]')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-cron.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=cron-cancel]').click()");
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=cron-form]')");
+  await closePanel(cdp, sessionId);
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('[data-testid=composer]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, '');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`,
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('[aria-label=\"Settings\"]').click()");
+  await waitFor(cdp, sessionId, "document.body.innerText.includes('Language')");
+  await evaluate(
+    cdp,
+    sessionId,
+    `(() => {
+    const select = [...document.querySelectorAll('select')].find((node) => [...node.options].some((option) => option.value === 'pt-BR'));
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+    setter.call(select, 'pt-BR');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return select.value;
+  })()`,
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Idioma') && document.documentElement.lang === 'pt-BR'",
+  );
+  await evaluate(cdp, sessionId, "document.querySelector('.modal button[type=button]').click()");
+  await waitFor(cdp, sessionId, "!document.body.innerText.includes('Salvar e reconectar')");
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-pt-chat.png", import.meta.url));
+  await openPanel(cdp, sessionId, "bot");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Editar bot') && document.body.innerText.includes('Zona de perigo') && !document.querySelector('[data-testid=slash-list]')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-pt-edit.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
+  await waitFor(
+    cdp,
+    sessionId,
+    "getComputedStyle(document.querySelector('.chat')).backgroundColor === 'rgb(22, 24, 31)'",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-dark-edit.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=edit-bot-close]').click()");
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-dark.png", import.meta.url));
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(250);
+  const mobileDark = new URL("../docs/readme/mobile-dark.png", import.meta.url);
+  await shot(cdp, sessionId, mobileDark);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  await delay(200);
+  await evaluate(cdp, sessionId, "delete document.documentElement.dataset.theme");
+  await evaluate(
+    cdp,
+    sessionId,
+    "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=quick-switcher]') && !!document.querySelector('[data-testid=switch-bot-default]')",
+  );
+  await shot(
+    cdp,
+    sessionId,
+    new URL("../docs/screenshots/desktop-pt-switcher.png", import.meta.url),
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+  );
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=quick-switcher]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=find-open]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=find-input]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "(() => { const input = document.querySelector('[data-testid=find-input]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'NEEDS'); input.dispatchEvent(new Event('input', { bubbles: true })); })()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "/\\d+\\/\\d+/.test(document.querySelector('[data-testid=find-count]').textContent) && !!document.querySelector('.search-current')",
+  );
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-pt-find.png", import.meta.url));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=find-close]').click()");
+  await openPanel(cdp, sessionId, "files");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=files-sheet]')");
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-pt-files.png", import.meta.url));
+  await closePanel(cdp, sessionId);
+  await openPanel(cdp, sessionId, "history");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=session-s-comparativo] button')",
+  );
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=session-s-comparativo] button').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.body.innerText.includes('Comparativo de notebooks') || document.body.innerText.includes('Atlas has the best battery')",
+  );
+  await closePanel(cdp, sessionId);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=inline-preview] button').click()",
+  );
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=document-panel]') && document.querySelector('[data-testid=document-title]').textContent.includes('Comparativo')",
+  );
+  await delay(600);
+  const panelDesktop = new URL("../docs/screenshots/document-panel/desktop.png", import.meta.url);
+  await shot(cdp, sessionId, panelDesktop);
+  await copyShot(panelDesktop, [
+    "../docs/screenshots/document-preview/after-desktop.png",
+    "../docs/screenshots/document-preview/before-desktop.png",
+  ]);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    sessionId,
+  );
+  await delay(300);
+  await waitFor(
+    cdp,
+    sessionId,
+    "getComputedStyle(document.querySelector('.document-dock')).display === 'none'",
+  );
+  const panelPhone = new URL("../docs/screenshots/document-panel/phone.png", import.meta.url);
+  await shot(cdp, sessionId, panelPhone);
+  await copyShot(panelPhone, [
+    "../docs/screenshots/document-preview/after-phone.png",
+    "../docs/screenshots/document-preview/before-phone.png",
+  ]);
+  cdp.close();
+  console.log("screenshots written to docs/screenshots/");
+} catch (error) {
+  if (!error?.shotsDone) {
+    failed = true;
+    console.error(error);
+  }
+} finally {
+  chrome.kill("SIGKILL");
+  vite.kill("SIGKILL");
+  mock.kill("SIGKILL");
+  process.exit(failed ? 1 : 0);
+}

@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import {
+  BREATHE_MS,
+  DELEGATION_BRANCHES,
+  LOOK_MS,
+  PULSE_MS,
+  avatarClock,
+  canFollowPointer,
+  paintAvatarClock,
+  pointerFollow,
+  sharedStartTime,
+  syncedDelay,
+  type AvatarClockTarget,
+} from "./avatar-motion";
+
+describe("shared avatar motion", () => {
+  it("seeks every instance to the same point in the period", () => {
+    expect(syncedDelay(0, LOOK_MS)).toBe(0);
+    expect(syncedDelay(LOOK_MS, LOOK_MS)).toBe(0);
+    expect(syncedDelay(1000, LOOK_MS)).toBe(-1000);
+    expect(syncedDelay(LOOK_MS + 100, LOOK_MS)).toBe(-100);
+    expect(syncedDelay(-100, LOOK_MS)).toBe(-(LOOK_MS - 100));
+    expect(syncedDelay(Number.NaN, LOOK_MS)).toBe(0);
+    for (const now of [0, 1, 999, LOOK_MS, LOOK_MS + 1, 8000]) {
+      expect(now - sharedStartTime(now, LOOK_MS)).toBe(now % LOOK_MS);
+    }
+    const clock = avatarClock(1000);
+    expect(clock.look).toBe("-1000ms");
+    expect(clock.gaze).toBe("-1080ms");
+    expect(clock.breathe).toBe(`${-(1000 % BREATHE_MS)}ms`);
+    expect(clock.pulse).toBe(`${-(1000 % PULSE_MS)}ms`);
+    expect(clock).not.toHaveProperty("beat");
+    expect(clock).not.toHaveProperty("trail");
+  });
+
+  it("follows the pointer on idle, waiting, and error, and always draws two branches", () => {
+    expect(canFollowPointer("idle")).toBe(true);
+    expect(canFollowPointer("waiting")).toBe(true);
+    expect(canFollowPointer("error")).toBe(true);
+    expect(canFollowPointer("working")).toBe(false);
+    expect(canFollowPointer("background")).toBe(false);
+    expect(
+      pointerFollow(
+        { clientX: 0, clientY: 0, pointerType: "touch" },
+        { left: 0, top: 0, width: 36, height: 36 },
+      ),
+    ).toBeNull();
+    const pose = pointerFollow(
+      { clientX: 200, clientY: 0, pointerType: "mouse" },
+      { left: 0, top: 0, width: 36, height: 36 },
+    );
+    expect(pose).not.toBeNull();
+    expect(pose?.yaw.endsWith("deg")).toBe(true);
+    expect(Number.parseFloat(pose?.yaw ?? "0")).toBeLessThanOrEqual(25);
+    expect(Number.parseFloat(pose?.yaw ?? "0")).toBeGreaterThan(20);
+    expect(Math.abs(Number.parseFloat(pose?.pitch ?? "0"))).toBeLessThanOrEqual(19);
+    expect(DELEGATION_BRANCHES).toBe(2);
+  });
+
+  it("writes each delay once so a second paint cannot restart the loop", () => {
+    const writes: string[] = [];
+    const store = new Map<string, string>();
+    const node: AvatarClockTarget = {
+      style: {
+        getPropertyValue: (name) => store.get(name) ?? "",
+        setProperty: (name, value) => {
+          writes.push(`${name}:${value}`);
+          store.set(name, value);
+        },
+      },
+    };
+    const clock = avatarClock(1000);
+    paintAvatarClock(node, clock);
+    paintAvatarClock(node, clock);
+    expect(writes).toEqual([
+      `--breathe-delay:${clock.breathe}`,
+      `--look-delay:${clock.look}`,
+      `--gaze-delay:${clock.gaze}`,
+      `--pulse-delay:${clock.pulse}`,
+    ]);
+    expect(store.get("--look-delay")).toBe("-1000ms");
+  });
+});

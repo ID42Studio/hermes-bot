@@ -1,0 +1,16 @@
+node_modules/
+dist/
+artifacts/
+target/
+src-tauri/target/
+src-tauri/gen/android/app/build/
+.env
+.env.*
+src-tauri/gen/schemas/
+.DS_Store
+*.log
+.idea/
+.vscode/
+credentials.json
+*.keystore
+*.jks

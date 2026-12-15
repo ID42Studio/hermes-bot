@@ -1,0 +1,89 @@
+# Cutting a release
+
+GitHub Releases is where installers are downloaded:
+
+<https://github.com/ID42Studio/hermes-bot/releases>
+
+## Bump the version
+
+Set the same version in all of these:
+
+- `package.json` (`version`)
+- `src-tauri/tauri.conf.json` (`version`)
+- `src-tauri/Cargo.toml` (`[package] version`)
+
+Android `versionName` is not a fourth copy. `src-tauri/gen/android/app/build.gradle.kts` reads `tauri.android.versionName`, and the Tauri CLI writes that from `tauri.conf.json` when it builds the APK. CI checks the tag, those three files, the generated property, and the APK's `versionName`. If they disagree, the build stops before it publishes.
+
+Update `CHANGELOG.md` in the same commit. Each higher semver also raises the Android `versionCode` (for example `0.4.9` becomes `4009`). Android only replaces an install when the version code increases.
+
+## Tag and push
+
+On the commit you want to ship, usually after the version bump is on `main`:
+
+```bash
+git tag v0.4.9
+git push origin v0.4.9
+```
+
+The tag must look like `vX.Y.Z` or `vX.Y.Z-rc.1`. A hyphen marks a prerelease, so it is not listed as the latest stable release. The Windows `.msi` is built for `X.Y.Z` and `X.Y.Z-<number>` (WiX only accepts a numeric fourth field). A tag such as `v0.4.9-rc.1` still publishes the setup `.exe` and the other installers, without an `.msi`.
+
+CI then builds:
+
+| File                                         | What it is                                     |
+| -------------------------------------------- | ---------------------------------------------- |
+| `hermes-bot-<version>-linux-amd64.deb`       | Debian and Ubuntu                              |
+| `hermes-bot-<version>-linux-amd64.AppImage`  | Linux, no package manager                      |
+| `hermes-bot-<version>-linux-amd64.rpm`       | Fedora and other RPM distributions             |
+| `hermes-bot-<version>-windows-x64-setup.exe` | Windows NSIS setup                             |
+| `hermes-bot-<version>-windows-x64.msi`       | Windows MSI                                    |
+| `hermes-bot-<version>-android-arm64.apk`     | Android arm64, sideload                        |
+| `hermes-bot-<version>-macos-arm64.dmg`       | macOS Apple silicon, when that runner finishes |
+
+Pull requests still build the same platforms as before (Linux `.deb` and AppImage, Windows setup `.exe`, Android APK, macOS `.app`). The `.rpm`, `.msi`, and `.dmg` are added only when the workflow is publishing a tag.
+
+## macOS
+
+The hosted macOS runner is often cancelled while it is still queued. The release is published when Linux, Windows, and Android have succeeded. It does not wait for macOS. If the macOS build finishes later, CI attaches the `.dmg` to the same release. If it never runs, the other files stay up. Re-run the workflow to try macOS again.
+
+## Build the same tag again
+
+Actions → **ci** → **Run workflow** → enter an existing tag, such as `v0.4.8`. Run it from `main` so the workflow knows how to publish. The tag's commit is what gets built, and that commit must contain these release scripts. Files already on the release are replaced. Notes are regenerated from pull requests and commits since the previous tag.
+
+## Android signing
+
+The APK is the same arm64 debug build CI already produces (`scripts/build-android.sh`). Do not re-zip it. Native libraries and `resources.arsc` stay uncompressed.
+
+Pull requests and branch pushes sign that APK with the Android SDK's auto-generated debug key (`~/.android/debug.keystore`). Those jobs do not read signing secrets, and they succeed when the secrets are unset. No keystore is committed.
+
+A tag push, and a manual release run (Actions → **ci** → **Run workflow**), re-sign the published APK with a release keystore. The release job fails before it publishes if any of these repository secrets is missing:
+
+- `ANDROID_KEYSTORE_BASE64` (base64 of the keystore file, one line)
+- `ANDROID_KEYSTORE_PASSWORD` (store password)
+- `ANDROID_KEY_ALIAS` (key alias)
+- `ANDROID_KEY_PASSWORD` (key password)
+
+Generate the keystore on a trusted machine. Do not commit the file or the passwords:
+
+```bash
+keytool -genkeypair -v \
+  -keystore release.keystore \
+  -alias hermes-bot \
+  -keyalg RSA \
+  -keysize 2048 \
+  -validity 10000
+```
+
+`keytool` prompts for the store password and the key password. Encode the file with no line breaks:
+
+```bash
+# Linux
+base64 -w0 release.keystore
+# macOS
+base64 < release.keystore | tr -d '\n'
+```
+
+Store that text and the two passwords as the secrets above. The alias is the `-alias` value.
+
+This is not a Play Store key. Android refuses an update when the certificate changes (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Phones that installed a build signed with an older key need a one-time uninstall. Later releases signed with this same key update in place.
+
+To sign a local APK the same way, export the four variables and run `HERMES_ANDROID_RELEASE_KEYSTORE=1 ./scripts/build-android.sh`. Without that variable the script keeps the debug key and ignores the four variables.

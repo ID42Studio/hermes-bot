@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gateway-http"
+description = "Enables the gateway_http command without any pre-configured scope."
+commands.allow = ["gateway_http"]
+
+[[permission]]
+identifier = "deny-gateway-http"
+description = "Denies the gateway_http command without any pre-configured scope."
+commands.deny = ["gateway_http"]

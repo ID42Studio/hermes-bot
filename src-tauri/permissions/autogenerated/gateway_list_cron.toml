@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gateway-list-cron"
+description = "Enables the gateway_list_cron command without any pre-configured scope."
+commands.allow = ["gateway_list_cron"]
+
+[[permission]]
+identifier = "deny-gateway-list-cron"
+description = "Denies the gateway_list_cron command without any pre-configured scope."
+commands.deny = ["gateway_list_cron"]

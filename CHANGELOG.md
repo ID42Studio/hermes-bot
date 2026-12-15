@@ -1,0 +1,360 @@
+# Changelog
+
+All notable changes to Hermes Bot are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Changed
+
+- Release APKs are signed with a release keystore from GitHub Actions secrets. Pull requests and other non-tag builds keep the auto-generated Android debug key. Devices that already have a build signed with the previous key need a one-time uninstall and reinstall, because Android refuses an update when the signing certificate changes.
+
+## [0.6.11] - 2026-12-13
+
+### Changed
+
+- The chat status avatar is 24px on desktop and mobile, with an 8px gap before the text, matching Grok Bot. The status line stays 24px tall so the text remains centered.
+
+## [0.6.10] - 2026-12-11
+
+### Changed
+
+- On Linux the tray menu lists up to five recent bots, each with its avatar, then Open Hermes Bot, Settings…, and Quit Hermes Bot. Any click opens that menu. A second launch shows, unminimizes, and focuses the window. Windows and macOS still toggle the window on a left click.
+
+### Fixed
+
+- The chat avatar stays on the same 3D look as the sidebar while a reply streams. The look-around no longer restarts on each token, and WebKitGTK no longer paints a square tile behind the shape.
+
+## [0.6.9] - 2026-12-11
+
+### Changed
+
+- The right side panel uses the info-pane layout. The gear opens bot settings. Activity lists subagents, scheduled tasks, and conversations for this bot only. Library searches those files and filters them.
+- Bot avatars are 16 solid shapes. Each shape id is its name. A hash of the bot name and color picks one when nothing is pinned, and a retired id maps onto the closest of the 16. Five states share one order: error, then waiting for you, then working, then working in the background, then available. While the bot is working or working in the background, the shape looks around in 3D and the gaze follows. A disconnected gateway greys the last state. Reduced motion drops that motion.
+
+## [0.6.8] - 2026-12-11
+
+### Changed
+
+- Sidebar bot avatars are the colored shape only. The rounded tile is gone, and the shape is centered on the bot name and the last-message line. Room circles are unchanged. The working hop is the same motion, still in step with the chat avatar.
+- Server actions show a spinner and a pending label, and the form stays disabled while the request runs. After three seconds a status line appears under the form. A failure stays inline in the form. Creating a bot selects the new bot.
+
+## [0.6.7] - 2026-12-11
+
+### Added
+
+- The desktop window sits in a thin rounded frame with a soft shadow. Linux and Windows are transparent, with minimize, maximize, and close at the top-right. Closing still hides the window in the tray. A double-click on the title bar toggles maximize, and a maximized window fills the screen with no frame. Edges stay draggable. macOS keeps the native traffic lights on an overlay title bar. Android and iOS keep the current opaque window.
+
+### Changed
+
+- A file preview or full document viewer hides the window controls and puts its own close in that corner. The preview header still drags the window. With a side panel open, the window controls sit above the panel and the panel's close stays to their left.
+
+### Fixed
+
+- Opening the desktop app while it is already running shows that window instead of starting another process. Each extra process kept its own tray icon, so launching again from the menu after the window was closed into the tray left several icons. The icon is created once per process and removed on quit. Android is unchanged.
+
+## [0.6.6] - 2026-12-11
+
+### Fixed
+
+- A bot with no conversation no longer shows the working spinner. The green dot and the avatar hop stayed on from startup when the bot had no last message, because a mounted Bot Chat was treated as a live turn. They now move only while one of that bot's sessions has a run in flight. The spinner and the avatar use the same rule.
+
+## [0.6.5] - 2026-12-11
+
+### Changed
+
+- The working avatar no longer draws eyes. The rounded tile stays still. The shape hops flat, with a short crouch, a stretch in the air, and a squash on landing. The rise is about a fifth of the tile, so the shape stays inside the badge. Each hop leans about 16 degrees from the shape's feet, right then left, and a small sideways settle returns it upright. The chat status has no tile and moves the shape the same way. The chat status and that bot's sidebar avatar stay in phase, including on a phone. It eases back to rest when the run ends. Reduced motion uses a soft pulse.
+- The sidebar marks a bot as working from gateway events on its conversations, even when that chat is not open. Background work still comes from the roster the app already loads. A room has no avatar of its own; while it is open, a member who is working uses the same motion on that bot in the list. There is no extra poll.
+
+### Fixed
+
+- Signing in on Android no longer closes the app. The keep-alive service was looked up with FindClass on the connection thread, which only sees the system class loader, and the ClassNotFoundException was still pending when that thread detached, so Android killed the process. The activity now starts and stops the service on the main thread.
+- The working line under a reply stays up for the whole run. It used to vanish for about a second between steps, when a tool finished or a reasoning block closed, and the pinned chat jumped up and down. It now hides only when the run finishes, fails, or is stopped. A gap that looks idle waits 1.5 seconds before hiding. The line keeps its height, and a status change crossfades in place.
+
+## [0.6.4] - 2026-12-11
+
+### Changed
+
+- Every attachment opens in the same conversation pane as an HTML page. Markdown, PDF, images, code, and files the app cannot render share that panel: the bot list stays put, the page fills the conversation, and the latest reply plus the composer float at the bottom. On a phone the page still covers the window. Markdown has a preview and code switch, with prose at a readable width and wide tables scrolling sideways. PDFs are centered pages on a grey surround, with zoom and a thumbnail strip when there is more than one page. Images fit the pane and enlarge on click. Code is monospace with line numbers. An unknown file shows its name, size, and a download button.
+
+## [0.6.3] - 2026-12-11
+
+### Changed
+
+- On the desktop, a document opened from a chat card replaces the conversation and leaves the bot list in place. The page fills that area edge to edge, with the title, a preview or code switch, zoom, download, and close in the bar. Prose stays at a readable width and wide tables use the full width. A short reply and the composer float over the bottom. On a phone the page still covers the window. Escape, or switching bot or conversation, closes it.
+- Demo chats, fixtures, and screenshots use a fictional notebook comparison and the bots Hermes and Pesquisa.
+
+## [0.6.2] - 2026-12-10
+
+### Added
+
+- A system tray icon on Linux, Windows, and macOS. The menu lists recent conversations, opens the window, opens Settings, and quits. Closing the window keeps the app in the tray. Android is unchanged. Android versionCode is 5000.
+- Bot avatars are a solid shape in the Hermes color on a lightly tinted tile, with no letter. The shape comes from a catalog of 32, picked by a SHA-256 hash of the bot's id and color, so every device draws the same avatar with nothing extra saved. The avatar breathes while the bot works.
+- Avatar colors are read from and saved to Hermes (`ui_meta["hermes-bots"].color`), so they follow you across devices. The local copy is only kept when the gateway refuses the write.
+- A "Needs you" box at the top of the sidebar lists open approvals, questions and secret requests from every bot, plus failed schedule runs. Each bot shows a count badge, and the window title shows the total.
+- System notifications for approvals, questions and failed schedules when you are looking at another bot or the window is in the background. Settings can turn them off.
+- Shortcuts: Ctrl+K opens a bot and room switcher, Ctrl+1 to 9 open a bot, Ctrl+Shift+T toggles tasks, Ctrl+F searches the open chat, and Escape closes the drawer or the tasks panel.
+- Search inside the open chat, with a match count and previous and next buttons.
+- A files sheet lists every file the open chat sent or attached.
+- The schedule form has one-tap frequencies (hourly, daily, weekdays, weekly) and can delete a schedule after a confirmation.
+- The sidebar ⋯ menu opens a bot's chats and tasks, and rooms get a ⋯ menu to open or disband them.
+
+- Dark mode. Settings has an Appearance choice: match the system, light, or dark.
+- New bot picks its avatar color from the same swatches as Edit bot, with an automatic option.
+- The model menu has Model and Reasoning titles, a check on the current model, translated reasoning levels, and Fast mode as a checkbox. The header shows the model name instead of its id.
+
+### Changed
+
+- The desktop window has no system title bar. The app header is the title bar: drag it to move the window, double-click to maximize, and minimize, maximize and close sit at its right edge. Android is unchanged.
+- Light mode uses neutral grays, with a slightly darker chat background than pure white.
+- The stylesheet uses shared design tokens for colors, font sizes, radii, and spacing instead of about 70 hard-coded colors.
+- Every dialog uses one shell: a title with ×, Escape and outside click close it, Tab stays inside, and focus returns to where it was. Forms with typed text ignore outside clicks.
+- Bot, room, and file ⋯ menus share one component that closes on outside click or Escape and moves with the arrow keys.
+- Header and Edit bot use the same model list, grouped by provider when the catalog has providers.
+- The login form keeps language and diagnostics under a collapsed section.
+- Dialog footers say Cancel when they have a save action. pt-BR uses "Habilidades", "Voltar à conversa contínua", and "Abrir no app web".
+
+### Fixed
+
+- Opening a document from a chat card covers the whole window, with a slim title and close button (Escape closes it too) and the phone's safe areas kept clear. The page stays in a sandboxed frame on a neutral type base, so body text stays at a normal weight instead of a heavy serif, and a wide table scrolls sideways with the first column held in place and a fade on the edge that still has columns.
+
+- HTML previews in the installed app run their scripts again. They load from their own `hermes-preview:` origin instead of `srcdoc`, which inherited the app's script ban, so buttons with lost colors are repaired, links open, and inline previews size to their content.
+- Scheduled task cards show edit, run now, and runs as icons instead of overlapping text. Run results and the run list appear under the card that asked for them.
+- The schedule form shows a message when a field is missing or the server rejects the save, and previews the schedule in words.
+- Edit bot asks before discarding unsaved changes, marks tabs with pending edits, and saves every changed tab with one Save. Escape closes it.
+- Deleting a chat asks for confirmation. The Chats sheet has a close button and closes with Escape.
+- Settings keeps server and user edits local until Save and reconnect. Language and the diagnostic log no longer need the password.
+- The phone header shows the bot name. Chats becomes an icon and the connection shows as a dot.
+- Approval, clarify, and secret cards use the same buttons: the safe choice is primary, Deny is set apart, and Submit is styled.
+- Renaming a room starts from its current name.
+- CI installs the Android API 37 platform under its real name (`platforms;android-37.0`) and points `ANDROID_SDK_ROOT` at the same SDK, so the android job builds again.
+
+- HTML shown inside a message no longer spills past the bubble, and its height follows the real content instead of growing with pages that use full-screen sections.
+- Buttons in bot-made HTML that lost their color (white text on no background) get a readable fill.
+- File cards in a message: a file-type icon with its extension, the whole card opens the preview, and the open button is a proper icon instead of an arrow character.
+- The plan in Tasks is compact like the Hermes app: one line per step with status icons and a progress bar, tap a step to read all of it, and a finished plan starts collapsed.
+- Renaming a bot no longer flashes "A bot with this name already exists" while the rename is saving.
+
+## [0.6.1] - 2026-12-10
+
+### Changed
+
+- The chat header model picker searches, keeps the current model and recent choices at the top, and groups the rest by provider in a list that stays inside the window. Reasoning is one scrolling row, and fast mode is a switch with a short hint. A model that tells the gateway it cannot reason, or that it has no fast tier, hides that control. On a phone the picker is a bottom sheet. Android versionCode is 6001.
+
+### Fixed
+
+- Tables in a message stay inside the bubble. A wide table scrolls sideways, with a fade on the edge that still has columns, and cells wrap at a readable width instead of being cut off. An HTML page in a message is a card with its title and a short excerpt; Open shows the full page, and the bubble no longer scrolls inside itself.
+
+## [0.6.0] - 2026-12-10
+
+### Added
+
+- Android keeps the gateway connection open with the screen off. A `dataSync` foreground service is started after the socket opens and stopped when the connection is closed on purpose, with an ongoing notification that cannot be dismissed while the link is up. Approvals, questions and finished turns now land on the phone instead of waiting for the app to be opened. Android versionCode is 6000.
+- Room actions follow what the gateway advertises. The ⋯ menu is built from `groups.capabilities`, so an action the server does not serve is no longer offered, and `Stop the room` is added where `groups.stop` exists.
+- Groundwork for bot-to-bot, not yet on screen: the client watches other bots' chats (`src/bots/watch.ts`) and can hand one bot's message to another with an envelope that marks it as a peer message rather than the user's instruction (`src/bots/peer.ts`).
+- Bot groups. The sidebar shows bots in named sections, and the bot ⋯ menu has Move to group to pick an existing section, type a new one, or remove the bot from its group. Bots with no group stay on top. The section is saved in Hermes (`ui_meta["hermes-bots"].group`), the same field the desktop plugin uses, so groups follow you between the desktop and the phone.
+
+### Fixed
+
+- Android 13 and later can notify again. `POST_NOTIFICATIONS` was never declared, so the runtime request could not be granted and approvals, questions and failed schedules never reached the phone, while the in-app Needs you list kept working.
+- Reconnecting no longer dials without pause. The wait is jittered by ±20% so devices dropped by one gateway restart do not return together, it holds at 30 s while the device reports no network instead of waking the radio, it ends as soon as the link is stopped, and the `online` event wakes it immediately.
+
+### Changed
+
+- Gateway event routing moved out of `useChat` into `src/chat/store.ts`, where the ordering and the early returns are covered by tests. No visible change.
+
+## [0.5.1] - 2026-12-10
+
+### Fixed
+
+- Settings and the other dialogs stay inside the screen. The form scrolls, the action buttons stay put, and the page behind the dialog does not scroll. On a short screen the dialog can use the full height, and the focused field stays in view when the keyboard opens. Android versionCode is 5001.
+- Long words, ids, and links wrap inside the message bubble. Code blocks and tables scroll inside the bubble, so the chat no longer scrolls sideways.
+- A gateway internal notification or a delivery receipt is no longer shown as raw JSON. Hermes stores those turns as a user message for the model, with a footer that starts `[INTERNAL NOTIFICATION` and sometimes a JSON payload (`delivery_id` plus the text, including literal `\n` and `\uXXXX` escapes). The client decodes the text, drops the footer, and shows a collapsed gateway notice. A receipt with no human text is hidden.
+- On a phone the reply button is no longer pinned under every bot bubble. A long press or a left swipe quotes the message. On desktop the reply button stays beside the bubble and appears only on hover or focus, without moving the layout.
+- Consecutive messages from the same author keep a small gap, shorter than the gap between different authors.
+
+## [0.4.9] - 2026-12-10
+
+### Fixed
+
+- A fresh install no longer opens with a gateway address filled in. The sign-in field shows `https://hermes.example.com` only as a placeholder. An address already saved on the device is left as it is. Android versionCode is 4009.
+
+## [0.4.8] - 2026-12-09
+
+### Changed
+
+- The conversation column is narrower, with calmer spacing, 15px body text, and headings, lists, quotes, code, and tables that stay readable in light and dark mode.
+- The working line under the last message is the bot avatar at 20px plus a short phrase. Thinking breathes, tool use bounces, and a shimmer crosses the words. After 20s it adds the elapsed time. A stop line leaves after 3s. Android versionCode is 4008.
+
+## [0.4.7] - 2026-12-09
+
+### Fixed
+
+- Android keeps the page inside the status bar, the navigation bar, and the side insets in landscape. The webview is padded by those insets, and the composer margin sits outside its border.
+- Android Back and Escape close the topmost surface (drawer, settings, tasks, model menu, sheets, menus, file preview) and background the app only from the base screen.
+- Light theme on a phone set to dark mode uses dark status and navigation icons.
+- The bot ⋯ button stays visible on touch, and its menu opens Files.
+- The phone header keeps the bot name readable beside a long model name, the in-chat search placeholder fits, and markdown table headers stay on one word.
+- The composer has no resize grip on touch, a rotation clears a leftover focus ring, and Edit bot and Chats do not focus a field when they open on a phone.
+- `subagent.list` and `process.list` returning `4001 not_found` no longer log a warning. The tasks panel hides those sections.
+
+## [0.4.6] - 2026-12-09
+
+### Added
+
+- Assistant messages render `::preview{file="..."}` inline. HTML opens in the sandboxed preview; other files use the attachment card. Unknown `::name{...}` lines stay off the transcript.
+- Clarify prompts show choices, a free-text Other field, and Skip. The client answers the server request, including after a reconnect, and an unknown server request is declined immediately.
+
+### Fixed
+
+- Reply sits on the assistant's message (and on other people in a room), beside the bubble, instead of on your own message.
+
+## [0.4.5] - 2026-12-08
+
+### Fixed
+
+- Saving a bot model sends `{ provider, model }`. The provider comes from the selected model, or from the profile when the model is unchanged or typed by hand. Persona-only saves do not call the model route.
+- Gateway validation errors show as `field: message` instead of raw JSON.
+
+## [0.4.4] - 2026-12-08
+
+### Changed
+
+- English is the default interface language. Brazilian Portuguese is chosen when the device language is Portuguese, and Settings can switch either way.
+- Repository docs, commit history, and demo copy are in English.
+
+## [0.4.3] - 2026-12-08
+
+### Changed
+
+- Redesigned the Edit bot dialog: segmented tabs, grouped model list, persona field, and a danger zone.
+- Profile rename uses a single-segment `PATCH /api/profiles/{name}` body `{ "new_name" }`. An invalid name is blocked in the form. Color and description are saved even when the name does not change.
+
+## [0.4.2] - 2026-12-08
+
+### Fixed
+
+- Composer popovers (slash commands, attachments, send modes, and the model menu) close when a modal, drawer, or preview opens, and they stay under those layers.
+
+## [0.4.1] - 2026-12-08
+
+### Added
+
+- Per-bot skills, toolsets, MCP toggles, model, and persona.
+- Editable schedules and per-profile conversation history.
+- HTML preview keeps in-page anchors inside the sandbox.
+
+### Changed
+
+- Header model and reasoning use `session.mutate`. Fast mode stays on `config.set`.
+- The debug APK is signed with the same debug keystore as 0.4.0.
+
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- In-chat answers for approval, clarify, and secret prompts.
+- Per-chat model selection.
+- Steer, queue, stop-and-send, and slash commands.
+
+## [0.3.4] - 2026-12-08
+
+### Added
+
+- Sandboxed HTML preview with side-by-side source, in-page anchor scrolling, and external links opened in the system browser.
+
+## [0.3.3] - 2026-12-08
+
+### Added
+
+- Quiet PDF preview, profile tasks for background work, and composer attachments (files, folders, images, URLs, and prompt snippets).
+
+## [0.3.2] - 2026-12-08
+
+### Added
+
+- Lighter sidebar, message replies, last-message previews, profile rename, sticky follow, and authenticated file preview.
+
+## [0.3.1] - 2026-12-08
+
+### Fixed
+
+- A room no longer shows the sent message twice when the gateway rewrites the user event id.
+
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- Tasks panel for running work, schedules, and the current plan, with a shortcut to the Webapp.
+
+## [0.2.6] - 2026-12-08
+
+### Changed
+
+- White chat surface, neutral sidebar, and wide tables kept inside the bubble.
+
+## [0.2.5] - 2026-12-08
+
+### Changed
+
+- Assistant replies render in bubbles. The sidebar shows the start of the last message.
+
+## [0.2.4] - 2026-12-08
+
+### Changed
+
+- Tool and reasoning rows leave the transcript. A transient status line shows what is happening.
+
+## [0.2.3] - 2026-12-08
+
+### Changed
+
+- Chat actions are icon buttons, and each tool call is shown once.
+
+## [0.2.2] - 2026-12-08
+
+### Fixed
+
+- The arm64 APK stores native libraries and `resources.arsc` uncompressed and 16 KB aligned.
+
+## [0.2.1] - 2026-12-08
+
+### Fixed
+
+- Bot Chat lookup no longer sends `title` together with `scope`. A JSON-RPC error stays on screen instead of bouncing back to login.
+
+## [0.2.0] - 2026-12-08
+
+### Changed
+
+- New app id `dev.hermes.bot`, one continuous chat per bot, and rooms when the gateway supports them.
+
+## [0.1.0] - 2026-12-08
+
+### Added
+
+- First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
+
+[0.5.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.5.1
+[0.4.9]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.9
+[0.4.8]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.8
+[0.4.7]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.7
+[0.4.6]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.6
+[0.4.5]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.5
+[0.4.4]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.4
+[0.4.3]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.3
+[0.4.2]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.2
+[0.4.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.1
+[0.4.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.4.0
+[0.3.4]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.4
+[0.3.3]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.3
+[0.3.2]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.2
+[0.3.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.1
+[0.3.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.3.0
+[0.2.6]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.6
+[0.2.5]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.5
+[0.2.4]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.4
+[0.2.3]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.3
+[0.2.2]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.2
+[0.2.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.1
+[0.2.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.2.0
+[0.1.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.1.0

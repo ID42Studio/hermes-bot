@@ -1,0 +1,52 @@
+[package]
+name = "hermes-bot"
+version = "0.6.11"
+description = "Desktop and Android chat client for a self-hosted Hermes Agent gateway."
+authors = ["ID42 Studio"]
+license = "MIT"
+repository = "https://github.com/ID42Studio/hermes-bot"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "hermes_chat_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+base64 = "0.22"
+http = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tauri-plugin-notification = "2"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service"] }
+rfd = "0.15"
+
+# Tray and single-instance are desktop-only. Android and iOS keep both off so
+# the mobile binary does not link tray-icon. `cfg(desktop)` matches this set.
+# On Linux the plugin takes a name on the session bus (D-Bus). deb and AppImage
+# are not sandboxed, so they can own that name without extra package rules.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

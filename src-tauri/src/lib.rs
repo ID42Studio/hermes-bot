@@ -1,0 +1,493 @@
+mod debug_log;
+mod gateway;
+mod headers;
+mod keep_alive;
+mod open_preview;
+mod preview_server;
+mod secrets;
+
+#[cfg(target_os = "android")]
+mod android_keystore;
+
+#[cfg(desktop)]
+mod tray;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
+
+use debug_log::DebugLog;
+use gateway::Gateway;
+use secrets::{clear, load, normalize_server, save, Login};
+
+struct AppState {
+    dir: PathBuf,
+    gateway: Gateway,
+    debug: Arc<DebugLog>,
+}
+
+#[derive(Serialize)]
+struct CredentialStatus {
+    server_url: String,
+    username: String,
+    has_password: bool,
+}
+
+#[derive(Serialize)]
+struct DebugStatus {
+    enabled: bool,
+    path: String,
+}
+
+#[tauri::command]
+fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, String> {
+    match load(&state.dir)? {
+        Some(login) => Ok(CredentialStatus {
+            server_url: login.server_url,
+            username: login.username,
+            has_password: !login.password.is_empty(),
+        }),
+        // No saved login. Leave the address blank so the sign-in field asks
+        // for one. The example URL is placeholder text in the webview, not a
+        // host this process will open. A saved login is returned unchanged.
+        None => Ok(CredentialStatus {
+            server_url: String::new(),
+            username: String::new(),
+            has_password: false,
+        }),
+    }
+}
+
+#[tauri::command]
+fn credentials_save(
+    state: State<'_, AppState>,
+    server_url: String,
+    username: String,
+    password: String,
+) -> Result<(), String> {
+    let login = Login {
+        server_url: normalize_server(&server_url)?,
+        username: username.trim().to_string(),
+        password,
+    };
+    if login.username.is_empty() || login.password.is_empty() {
+        return Err("invalid_credentials|Username and password are required".into());
+    }
+    save(&state.dir, &login)
+}
+
+#[tauri::command]
+fn credentials_clear(state: State<'_, AppState>) -> Result<(), String> {
+    clear(&state.dir)
+}
+
+#[tauri::command]
+fn debug_status(state: State<'_, AppState>) -> DebugStatus {
+    DebugStatus {
+        enabled: state.debug.enabled(),
+        path: state.debug.path(),
+    }
+}
+
+#[tauri::command]
+fn debug_set(state: State<'_, AppState>, enabled: bool) -> Result<DebugStatus, String> {
+    state.debug.set_enabled(enabled)?;
+    Ok(DebugStatus {
+        enabled: state.debug.enabled(),
+        path: state.debug.path(),
+    })
+}
+
+#[tauri::command]
+async fn gateway_connect(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let login = load(&state.dir)?.ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
+    state.gateway.connect(app, login).await?;
+    // After the socket is up, not before: a service for a link that never opened
+    // would be a notification that lies. A failure is logged and does not drop
+    // the connection. It must also not escape as a pending JNI exception: that
+    // kills the process on the way out of this thread.
+    if let Err(error) = keep_alive::start() {
+        eprintln!("hermes-bot keep-alive: {error}");
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn gateway_disconnect(state: State<'_, AppState>) -> Result<(), String> {
+    state.gateway.disconnect().await;
+    if let Err(error) = keep_alive::stop() {
+        eprintln!("hermes-bot keep-alive: {error}");
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn gateway_send(state: State<'_, AppState>, frame: String) -> Result<(), String> {
+    state.gateway.send(frame).await
+}
+
+#[tauri::command]
+async fn profile_rename(
+    state: State<'_, AppState>,
+    name: String,
+    new_name: String,
+) -> Result<serde_json::Value, String> {
+    state.gateway.rename_profile(&name, &new_name).await
+}
+
+#[tauri::command]
+async fn gateway_fetch_file(
+    state: State<'_, AppState>,
+    path: String,
+    profile: String,
+) -> Result<serde_json::Value, String> {
+    state.gateway.fetch_file(&path, &profile).await
+}
+
+#[tauri::command]
+async fn gateway_list_cron(
+    state: State<'_, AppState>,
+    profile: String,
+) -> Result<serde_json::Value, String> {
+    state.gateway.list_cron(&profile).await
+}
+
+#[tauri::command]
+async fn gateway_http(
+    state: State<'_, AppState>,
+    method: String,
+    path: String,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    state.gateway.http_json(&method, &path, body).await
+}
+
+#[tauri::command]
+async fn gateway_upload_file(
+    state: State<'_, AppState>,
+    profile: String,
+    name: String,
+    data_base64: String,
+) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.trim())
+        .map_err(|error| error.to_string())?;
+    state.gateway.upload_file(&profile, &name, &bytes).await
+}
+
+#[tauri::command]
+async fn gateway_upload_image(
+    state: State<'_, AppState>,
+    profile: String,
+    filename: String,
+    data_url: String,
+) -> Result<serde_json::Value, String> {
+    state
+        .gateway
+        .upload_image(&profile, &filename, &data_url)
+        .await
+}
+
+#[derive(Serialize)]
+struct PickedFile {
+    name: String,
+    mime: String,
+    size: usize,
+    data_base64: String,
+}
+
+fn picked_mime(name: &str) -> String {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "pdf" => "application/pdf",
+        "txt" | "md" => "text/plain",
+        _ => "application/octet-stream",
+    }
+    .to_string()
+}
+
+#[tauri::command]
+async fn pick_files(images_only: bool) -> Result<Vec<PickedFile>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = images_only;
+        return Err("picker|document".into());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        use base64::Engine;
+        let mut dialog = rfd::AsyncFileDialog::new();
+        if images_only {
+            dialog = dialog.add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
+        }
+        let picked = dialog.pick_files().await.unwrap_or_default();
+        let mut files = Vec::new();
+        for file in picked.into_iter().take(8) {
+            let bytes = file.read().await;
+            let name = file.file_name();
+            let size = bytes.len();
+            let data_base64 = if size <= 25 * 1024 * 1024 {
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            } else {
+                String::new()
+            };
+            files.push(PickedFile {
+                mime: picked_mime(&name),
+                name,
+                size,
+                data_base64,
+            });
+        }
+        Ok(files)
+    }
+}
+
+#[tauri::command]
+async fn pick_folder() -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        return Err("picker|folder".into());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let picked = rfd::AsyncFileDialog::new().pick_folder().await;
+        Ok(picked
+            .map(|file| file.path().display().to_string())
+            .unwrap_or_default())
+    }
+}
+
+#[tauri::command]
+async fn save_download(name: String, data_base64: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.trim())
+        .map_err(|error| error.to_string())?;
+    let safe = std::path::Path::new(&name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty() && !value.contains(".."))
+        .unwrap_or("hermes-file");
+    #[cfg(not(target_os = "android"))]
+    {
+        let downloads = std::env::var_os("HOME")
+            .map(|home| std::path::PathBuf::from(home).join("Downloads"))
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        let picked = rfd::AsyncFileDialog::new()
+            .set_file_name(safe)
+            .set_directory(&downloads)
+            .save_file()
+            .await
+            .ok_or_else(|| "cancelled".to_string())?;
+        std::fs::write(picked.path(), &bytes).map_err(|error| error.to_string())?;
+        Ok(picked.path().display().to_string())
+    }
+    #[cfg(target_os = "android")]
+    {
+        let mut target = std::path::PathBuf::from("/storage/emulated/0/Download").join(safe);
+        if std::fs::write(&target, &bytes).is_err() {
+            let fallback = std::env::temp_dir().join(safe);
+            std::fs::write(&fallback, &bytes).map_err(|error| error.to_string())?;
+            target = fallback;
+        }
+        Ok(target.display().to_string())
+    }
+}
+
+#[tauri::command]
+fn open_in_browser(name: String, data_base64: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.trim())
+        .map_err(|error| error.to_string())?;
+    open_preview::open(&name, &bytes)
+}
+
+/// Store a preview page and return the id it is served under on `hermes-preview:`.
+#[tauri::command]
+fn preview_put(
+    html: String,
+    store: State<'_, preview_server::PreviewStore>,
+) -> Result<String, String> {
+    store.put(html)
+}
+
+/// Background the Android task. Desktop has no task to move, so this is a no-op.
+/// The page calls it only after the back button finds no open surface.
+#[tauri::command]
+fn move_task_to_back() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    android_move_task_to_back()?;
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn android_move_task_to_back() -> Result<(), String> {
+    use jni::objects::JValue;
+
+    with_android_activity(|env, activity| {
+        env.call_method(activity, "moveTaskToBack", "(Z)Z", &[JValue::Bool(1)])
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    })
+}
+
+/// Attach to the JVM, run `body` with the current activity, then detach.
+///
+/// jni 0.21 turns a thrown Java exception into `Error::JavaException` and leaves
+/// it pending. Detaching a natively attached thread in that state delivers the
+/// exception as `FATAL EXCEPTION` and the process dies. Clear it first so the
+/// caller can log the error and keep running.
+#[cfg(target_os = "android")]
+pub(crate) fn with_android_activity<T>(
+    body: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JObject) -> Result<T, String>,
+) -> Result<T, String> {
+    use jni::objects::JObject;
+
+    let context = ndk_context::android_context();
+    let vm =
+        unsafe { jni::JavaVM::from_raw(context.vm().cast()) }.map_err(|error| error.to_string())?;
+    let mut guard = vm
+        .attach_current_thread()
+        .map_err(|error| error.to_string())?;
+    // ndk_context holds the activity for the process. JObject does not release it.
+    let activity = unsafe { JObject::from_raw(context.context().cast()) };
+    let result = body(&mut guard, &activity);
+    clear_pending_exception(&guard);
+    result
+}
+
+#[cfg(target_os = "android")]
+fn clear_pending_exception(env: &jni::JNIEnv) {
+    if env.exception_check().unwrap_or(true) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+    }
+}
+
+macro_rules! hermes_handler {
+    ($builder:expr $(, $extra:path)*) => {
+        $builder.invoke_handler(tauri::generate_handler![
+            credentials_status,
+            credentials_save,
+            credentials_clear,
+            debug_status,
+            debug_set,
+            gateway_connect,
+            gateway_disconnect,
+            gateway_send,
+            profile_rename,
+            gateway_fetch_file,
+            gateway_list_cron,
+            gateway_http,
+            gateway_upload_file,
+            gateway_upload_image,
+            pick_files,
+            pick_folder,
+            save_download,
+            open_in_browser,
+            preview_put,
+            move_task_to_back
+            $(, $extra)*
+        ])
+    };
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    install_crypto();
+    // This plugin has to be first. A second process is detected while plugins
+    // initialize, in registration order, and exits before the tray is created.
+    // On Linux that detection is a name on the session bus.
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // Hermes Bot does not register a URL scheme, so these arguments are not a deep link.
+        tray::on_second_instance(app, &args);
+    }));
+    let builder = builder
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .manage(preview_server::PreviewStore::default())
+        .register_uri_scheme_protocol(preview_server::SCHEME, |ctx, request| {
+            ctx.app_handle()
+                .state::<preview_server::PreviewStore>()
+                .respond(&request)
+        })
+        .setup(|app| {
+            let dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("hermes-bot"));
+            std::fs::create_dir_all(&dir).map_err(|error| format!("locked|{error}"))?;
+            let debug = Arc::new(DebugLog::open(&dir));
+            app.manage(AppState {
+                dir,
+                gateway: Gateway::new(Arc::clone(&debug)),
+                debug,
+            });
+            #[cfg(desktop)]
+            if let Err(error) = tray::install(app.handle()) {
+                eprintln!("hermes-bot tray: {error}");
+            }
+            Ok(())
+        });
+    #[cfg(desktop)]
+    let builder = builder.on_window_event(tray::on_window_event);
+    #[cfg(desktop)]
+    let builder = hermes_handler!(builder, tray::tray_set_menu);
+    #[cfg(not(desktop))]
+    let builder = hermes_handler!(builder);
+    builder
+        .build(tauri::generate_context!())
+        .expect("hermes-bot failed to start")
+        .run(|app, event| {
+            #[cfg(desktop)]
+            on_desktop_run_event(app, &event);
+            #[cfg(not(desktop))]
+            let _ = (app, event);
+        });
+}
+
+#[cfg(desktop)]
+fn on_desktop_run_event(app: &tauri::AppHandle, event: &tauri::RunEvent) {
+    match event {
+        // Quit, and any other exit, drops the icon before the process is gone.
+        tauri::RunEvent::Exit => tray::remove(app),
+        // Dock click on macOS, after the window was hidden into the tray.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => tray::reveal(app),
+        _ => {}
+    }
+}
+
+#[allow(deprecated)]
+fn install_crypto() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn move_task_to_back_is_a_noop_off_android() {
+        assert!(super::move_task_to_back().is_ok());
+    }
+
+    /// Desktop has no service to run, and the connection must not fail because of
+    /// it: a gateway that opens on a laptop has to behave exactly as before.
+    #[test]
+    fn keep_alive_is_a_noop_off_android() {
+        assert!(crate::keep_alive::start().is_ok());
+        assert!(crate::keep_alive::stop().is_ok());
+    }
+}
