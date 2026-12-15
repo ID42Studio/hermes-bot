@@ -10,6 +10,7 @@ import {
   usePendingAction,
 } from "./pending-action";
 import { useTheme, type Theme } from "./theme";
+import { InsecureServerNote } from "./insecure-server-note";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -120,6 +121,7 @@ export function Settings(props: {
               required
             />
           </label>
+          <InsecureServerNote t={props.t} serverUrl={server} />
           <label>
             {props.t("onboarding.username")}
             <input

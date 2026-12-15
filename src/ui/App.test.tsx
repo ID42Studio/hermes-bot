@@ -130,6 +130,16 @@ describe("App against the mock gateway", () => {
     expect(document.documentElement.lang).toBe("pt-BR");
   });
 
+  it("warns about a plain http gateway on another machine", async () => {
+    const server = get("onboarding-server") as HTMLInputElement;
+    await type(server, "http://hermes.example.com");
+    expect(find("insecure-server")?.textContent).toContain("unencrypted");
+    await type(server, "https://hermes.example.com");
+    expect(find("insecure-server")).toBeNull();
+    await type(server, ORIGIN);
+    expect(find("insecure-server")).toBeNull();
+  });
+
   it("keeps the form and shows a banner on a wrong password", async () => {
     const [server, user, password] = Array.from(
       host.querySelectorAll<HTMLInputElement>("main.onboarding input:not([type=checkbox])"),

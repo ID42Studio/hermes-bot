@@ -1679,7 +1679,10 @@ export function useChat() {
               id,
               drafts,
             );
-            const body = outgoingText(trimmed, staged.notes) || drafts[0]?.name || "Anexo";
+            const body =
+              outgoingText(trimmed, staged.notes) ||
+              drafts[0]?.name ||
+              translate(locale, "attach.untitled");
             setCards((current) => ({ ...current, [eventId]: staged.files }));
             setRoomEvents((current) => [
               ...current,
@@ -1779,7 +1782,7 @@ export function useChat() {
         sendingRef.current = false;
       }
     },
-    [noteAction, sessionForProfile],
+    [locale, noteAction, sessionForProfile],
   );
   sendRef.current = send;
 

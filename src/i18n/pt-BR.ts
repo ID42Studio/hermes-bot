@@ -27,6 +27,8 @@ export const ptBR = {
   "onboarding.password": "Senha",
   "onboarding.submit": "Entrar",
   "onboarding.demo": "Usar o servidor de demonstração",
+  "onboarding.insecure":
+    "Este endereço não é https. A senha e as mensagens vão trafegar sem criptografia, e qualquer pessoa na rede pode lê-las. Use https, a menos que o gateway rode neste aparelho ou numa rede de sua confiança.",
   "onboarding.browserNote":
     "Nesta prévia no navegador, o login só funciona com o gateway de demonstração local. O aplicativo instalado pede o endereço do seu gateway. A URL de exemplo é só uma dica.",
   "onboarding.language": "Idioma",
@@ -262,6 +264,7 @@ export const ptBR = {
   "attach.failed": "Não foi possível enviar o anexo.",
   "attach.drop": "Solte os arquivos para anexar",
   "attach.progress": "Enviando",
+  "attach.untitled": "Anexo",
   "bot.tabProfile": "Perfil",
   "bot.tabTools": "Ferramentas",
   "bot.tabSoul": "Modelo e persona",
