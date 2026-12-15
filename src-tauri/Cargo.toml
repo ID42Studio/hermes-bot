@@ -31,7 +31,7 @@ tauri-plugin-notification = "2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service"] }
-rfd = "0.15"
+rfd = "0.18"
 
 # Tray and single-instance are desktop-only. Android and iOS keep both off so
 # the mobile binary does not link tray-icon. `cfg(desktop)` matches this set.
