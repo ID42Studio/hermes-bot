@@ -348,7 +348,7 @@ function rewriteHtml(
     );
     return `<style>${css}</style>`;
   });
-  next = next.replace(/<script\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/script>/gi, (tag) => {
+  next = next.replace(/<script\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/script\b[^>]*>/gi, (tag) => {
     const src = attr(tag, "src");
     if (!src) return tag;
     const asset = take(src, filePath, assets, missing);
