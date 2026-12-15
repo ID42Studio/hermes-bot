@@ -13,6 +13,14 @@ on:
         required: true
         type: string
 
+# Pull requests run only the check job. The installer builds (Linux, Android,
+# Windows, macOS) run on a push to main, on a tag, and on a manual run. macOS
+# minutes cost 10x and Windows 2x a Linux minute, and the budget is shared.
+# A new push to the same pull request cancels its run that is still going.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # contents: read is the default. Release jobs override it so they can publish.
 # Other token scopes stay unset. pull_request jobs do not receive signing secrets.
 permissions:
@@ -70,6 +78,7 @@ jobs:
 
   linux:
     needs: check
+    if: github.event_name != 'pull_request'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -127,9 +136,10 @@ jobs:
           if-no-files-found: error
 
   android:
-    # Debug key only. This job runs on pull_request and must not read signing secrets.
+    # Debug key only. This job must not read signing secrets, so a main push stays unsigned.
     # The release job re-signs the APK on a tag push or a manual release run.
     needs: check
+    if: github.event_name != 'pull_request'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -180,6 +190,7 @@ jobs:
 
   windows:
     needs: check
+    if: github.event_name != 'pull_request'
     permissions:
       contents: read
     runs-on: windows-latest
@@ -240,9 +251,10 @@ jobs:
 
   macos:
     # Hosted macOS runners are often cancelled while queued. continue-on-error
-    # applies only to a release, so a pull request still fails when this build fails.
+    # applies only to a release, so a main push still fails when this build fails.
     # The release job does not wait on this job. attach-macos uploads the .dmg later.
     needs: check
+    if: github.event_name != 'pull_request'
     permissions:
       contents: read
     runs-on: macos-latest

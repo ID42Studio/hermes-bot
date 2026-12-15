@@ -39,7 +39,7 @@ CI then builds:
 | `hermes-bot-<version>-android-arm64.apk`     | Android arm64, sideload                        |
 | `hermes-bot-<version>-macos-arm64.dmg`       | macOS Apple silicon, when that runner finishes |
 
-Pull requests still build the same platforms as before (Linux `.deb` and AppImage, Windows setup `.exe`, Android APK, macOS `.app`). The `.rpm`, `.msi`, and `.dmg` are added only when the workflow is publishing a tag.
+Pull requests run only the `check` job (versions, lint, format, typecheck, tests, `cargo fmt`, `clippy`, and `cargo test`). They do not build installers, because macOS minutes cost ten times and Windows minutes twice a Linux minute. A push to `main` builds the same platforms as before (Linux `.deb` and AppImage, Windows setup `.exe`, Android APK, macOS `.app`). The `.rpm`, `.msi`, and `.dmg` are added only when the workflow is publishing a tag. A new push to a pull request cancels that pull request's run that is still going.
 
 ## macOS
 
@@ -53,7 +53,7 @@ Actions → **ci** → **Run workflow** → enter an existing tag, such as `v0.4
 
 The APK is the same arm64 debug build CI already produces (`scripts/build-android.sh`). Do not re-zip it. Native libraries and `resources.arsc` stay uncompressed.
 
-Pull requests and branch pushes sign that APK with the Android SDK's auto-generated debug key (`~/.android/debug.keystore`). Those jobs do not read signing secrets, and they succeed when the secrets are unset. No keystore is committed.
+A push to `main` signs that APK with the Android SDK's auto-generated debug key (`~/.android/debug.keystore`). Those jobs do not read signing secrets, and they succeed when the secrets are unset. No keystore is committed.
 
 A tag push, and a manual release run (Actions → **ci** → **Run workflow**), re-sign the published APK with a release keystore. The release job fails before it publishes if any of these repository secrets is missing:
 
