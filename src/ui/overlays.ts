@@ -8,9 +8,11 @@ import { isTauri } from "../bridge/link";
  * a back press does not close the surface underneath.
  */
 export type OverlayKind =
-  "tasks" | "find" | "drawer" | "document" | "composer" | "model" | "modal" | "menu";
+  "thread" | "tasks" | "find" | "drawer" | "document" | "composer" | "model" | "modal" | "menu";
 
 const RANK: Record<OverlayKind, number> = {
+  // Phone conversation. Back returns to the bots list after every panel on top.
+  thread: 5,
   tasks: 10,
   find: 20,
   drawer: 30,

@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startMock } from "../../mock/gateway.mjs";
 import { App } from "./App";
+import { installOverlayEscape } from "./overlays";
 
 // The page origin above and the mock port must match: the demo button signs in
 // to window.location.origin, as it does in the browser preview.
@@ -154,6 +155,15 @@ describe("App against the mock gateway", () => {
     expect(get("bot-default").className).toContain("selected");
     expect(get("connection").textContent).toContain("Connected");
     expect(host.querySelector(".topbar .titles strong")?.textContent).toBe("Hermes");
+    expect(get("sidebar").classList.contains("open")).toBe(false);
+  });
+
+  it("opens the desktop drawer over the chat and Escape closes it", async () => {
+    await demoSignIn();
+    await click(get("menu"));
+    expect(get("sidebar").classList.contains("open")).toBe(true);
+    await press("Escape");
+    expect(get("sidebar").classList.contains("open")).toBe(false);
   });
 
   it("moves the selection when another bot is picked", async () => {
@@ -329,5 +339,40 @@ describe("App against the mock gateway", () => {
     await submit(get("confirm-logout"));
     await waitFor(() => find("onboarding-server") !== null, "the sign-in form");
     expect(find("sidebar")).toBeNull();
+  });
+
+  it("lands on the bots list after a phone cold start and returns there from a chat", async () => {
+    installOverlayEscape();
+    document.documentElement.classList.add("android");
+    try {
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      await act(async () => root.render(<App />));
+      await waitFor(() => find("onboarding-server") !== null, "the sign-in form");
+      await demoSignIn();
+      expect(get("sidebar").classList.contains("open")).toBe(true);
+
+      await press("Escape");
+      expect(get("sidebar").classList.contains("open")).toBe(true);
+
+      await click(get("bot-pesquisa"));
+      await waitFor(
+        () => host.querySelector(".topbar .titles strong")?.textContent === "Pesquisa",
+        "the Pesquisa title",
+      );
+      expect(get("sidebar").classList.contains("open")).toBe(false);
+
+      await press("Escape");
+      expect(get("sidebar").classList.contains("open")).toBe(true);
+
+      await waitFor(() => find("room-room-planejamento") !== null, "the room list");
+      await click(get("room-room-planejamento"));
+      await waitFor(() => find("room-log") !== null, "the room log");
+      expect(get("sidebar").classList.contains("open")).toBe(false);
+      await click(get("menu"));
+      expect(get("sidebar").classList.contains("open")).toBe(true);
+    } finally {
+      document.documentElement.classList.remove("android");
+    }
   });
 });
