@@ -1,0 +1,223 @@
+/* Frameless desktop window: title bar, window controls, resize handles. */
+.edit-preview {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.edit-preview .note {
+  text-align: center;
+  max-width: 40ch;
+  font-size: var(--fs-sm);
+}
+
+/* Frameless desktop window: the header is the title bar. */
+.window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 52px;
+  padding: 0 8px 0 4px;
+}
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+}
+.window-controls button:hover {
+  background: var(--bg-2);
+  color: var(--text);
+}
+.window-controls button.close:hover {
+  background: #d64545;
+  color: #fff;
+}
+.frame-rounded .topbar {
+  padding-right: 128px;
+}
+.frame-rounded .shell.with-panel .topbar {
+  padding-right: 16px;
+}
+.frame-rounded .shell.with-panel .side-head {
+  min-height: 52px;
+  padding-right: 128px;
+}
+/* The window buttons sit above the panel's top-right corner. A panel × next to
+   the window × closed the app by mistake, so the wide layout drops it: the
+   header's panel toggle, right beside the panel, and Escape close it. A narrow
+   window shows the panel full screen over the header, so there it keeps its ×. */
+@media (min-width: 801px) {
+  .frame-rounded .shell.with-panel .panel-close {
+    display: none;
+  }
+  /* The window buttons take the right of the head; the pencil alone keeps the
+     bot's name readable, and the button keeps its label as its tooltip. */
+  .frame-rounded .shell.with-panel .side-edit span {
+    display: none;
+  }
+  .frame-rounded .shell.with-panel .side-head .ghost.side-edit {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+/* A full preview owns the top-right corner, so the window buttons step aside.
+   A side panel keeps the buttons above it. */
+html.frame-rounded:has(.modal.document-preview) .window-controls,
+html.frame-rounded:not(:has(.shell.with-panel)):has(.document-panel) .window-controls {
+  display: none;
+}
+.frameless [data-tauri-drag-region] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.drag-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  z-index: 30;
+}
+html.frame-rounded,
+html.frame-rounded body {
+  background: transparent;
+  overflow: hidden;
+}
+html.frame-rounded body {
+  padding: var(--frame-gutter);
+}
+html.frame-rounded #root {
+  border: 1px solid var(--border);
+  border-radius: var(--frame-radius);
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: var(--frame-shadow);
+}
+html.frame-rounded .window-controls,
+html.frame-rounded .drag-strip {
+  top: var(--frame-gutter);
+  right: var(--frame-gutter);
+}
+html.frame-rounded .drag-strip {
+  left: var(--frame-gutter);
+}
+html.frame-rounded .modal,
+html.frame-rounded .model-layer {
+  top: var(--frame-gutter);
+  right: var(--frame-gutter);
+  bottom: var(--frame-gutter);
+  left: var(--frame-gutter);
+  border-radius: var(--frame-radius);
+  overflow: hidden;
+}
+html.frame-rounded.maximized body {
+  padding: 0;
+}
+html.frame-rounded.maximized #root {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html.frame-rounded.maximized .window-controls {
+  top: 0;
+  right: 0;
+}
+html.frame-rounded.maximized .drag-strip {
+  top: 0;
+  right: 0;
+  left: 0;
+}
+html.frame-rounded.maximized .modal,
+html.frame-rounded.maximized .model-layer {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0;
+}
+html.frame-overlay #root {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+html.frame-overlay.maximized #root {
+  box-shadow: none;
+}
+html.frame-overlay .brand {
+  padding-left: 74px;
+}
+.resize-handles {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+}
+.resize-handle {
+  position: absolute;
+  pointer-events: auto;
+  outline: none;
+}
+.resize-handle.n,
+.resize-handle.s {
+  left: var(--frame-gutter);
+  right: var(--frame-gutter);
+  height: var(--frame-gutter);
+  cursor: ns-resize;
+}
+.resize-handle.n {
+  top: 0;
+}
+.resize-handle.s {
+  bottom: 0;
+}
+.resize-handle.e,
+.resize-handle.w {
+  top: var(--frame-gutter);
+  bottom: var(--frame-gutter);
+  width: var(--frame-gutter);
+  cursor: ew-resize;
+}
+.resize-handle.e {
+  right: 0;
+}
+.resize-handle.w {
+  left: 0;
+}
+.resize-handle.ne,
+.resize-handle.nw,
+.resize-handle.se,
+.resize-handle.sw {
+  width: var(--frame-gutter);
+  height: var(--frame-gutter);
+}
+.resize-handle.ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.resize-handle.nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+.resize-handle.se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.resize-handle.sw {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+html.frame-rounded.maximized .resize-handles {
+  display: none;
+}

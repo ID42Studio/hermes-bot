@@ -1,0 +1,523 @@
+/* Chat column, top bar, bubbles, markdown, tables and code. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  position: relative;
+}
+.chat-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bg-2);
+  background: var(--bg);
+}
+.titles {
+  flex: 1;
+  min-width: 0;
+}
+.titles strong {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+}
+.titles strong,
+.titles span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  flex: none;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  display: block;
+}
+.status-open .status-dot {
+  background: var(--success-dot);
+}
+.status-reconnecting .status-dot,
+.status-connecting .status-dot {
+  background: var(--warning-dot);
+}
+.status-closed .status-dot {
+  background: var(--danger-dot);
+}
+.menu-button {
+  display: none;
+}
+.transcript-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.transcript {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: auto;
+  padding: 24px max(16px, calc((100% - 840px) / 2)) 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.transcript > .assistant-wrap,
+.transcript > .msg-wrap,
+.transcript > .bubble.user {
+  margin-top: 0;
+}
+.transcript > .bubble.user,
+.transcript > .msg-wrap {
+  margin-top: 18px;
+}
+.transcript > .assistant-wrap {
+  margin-top: 10px;
+}
+.transcript > :first-child {
+  margin-top: 0;
+}
+.bubble,
+.markdown {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.composer textarea::placeholder {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.transcript.empty {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--text-muted);
+}
+.bubble {
+  max-width: 100%;
+}
+.bubble.user {
+  align-self: flex-end;
+  max-width: min(80%, 560px);
+  min-width: 0;
+  background: var(--accent-soft);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
+  padding: 10px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* 6px column gap + 2px leaves about 8px between the same author.
+   A different author keeps the larger margin above. */
+.transcript > .assistant-wrap.tight,
+.transcript > .bubble.user.tight,
+.transcript > .msg-wrap.tight {
+  margin-top: 2px;
+}
+.assistant-wrap {
+  align-self: flex-start;
+  max-width: min(100%, 680px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.assistant-wrap:has(.table-scroll),
+.assistant-wrap:has(.inline-preview),
+.assistant-wrap:has(pre) {
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+}
+.assistant-wrap:has(.table-scroll) .bubble.assistant,
+.assistant-wrap:has(.inline-preview) .bubble.assistant,
+.assistant-wrap:has(pre) .bubble.assistant {
+  width: 100%;
+}
+.bubble.assistant {
+  background: var(--bg-2);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-lg) var(--r-sm);
+  padding: 12px 16px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  touch-action: pan-y;
+}
+.transcript-notice {
+  align-self: flex-start;
+  max-width: min(100%, 680px);
+  min-width: 0;
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.transcript > .transcript-notice.tight {
+  margin-top: 2px;
+}
+.transcript > .transcript-notice:first-child {
+  margin-top: 0;
+}
+.transcript-notice summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.notice-body {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.assistant-wrap:has(.table-scroll) .bubble.assistant,
+.assistant-wrap:has(.inline-preview) .bubble.assistant,
+.assistant-wrap:has(pre) .bubble.assistant {
+  display: flex;
+  flex-direction: column;
+}
+.bubble.streaming {
+  opacity: 1;
+}
+.bubble-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  padding-left: 2px;
+}
+.bubble-who i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.markdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.markdown :first-child {
+  margin-top: 0;
+}
+.markdown :last-child,
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown p {
+  margin: 0 0 10px;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+}
+.markdown h1 {
+  font-size: 20px;
+  margin: 20px 0 8px;
+}
+.markdown h2 {
+  font-size: 18px;
+  margin: 18px 0 6px;
+}
+.markdown h3 {
+  font-size: 16px;
+  margin: 16px 0 4px;
+}
+.markdown h4 {
+  font-size: 15px;
+  margin: 14px 0 4px;
+}
+.markdown ul,
+.markdown ol {
+  margin: 4px 0 10px;
+  padding-left: 1.4em;
+}
+.markdown li + li {
+  margin-top: 4px;
+}
+.markdown li > p {
+  margin: 0;
+}
+.markdown blockquote {
+  margin: 10px 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+}
+.markdown p,
+.markdown li,
+.markdown blockquote,
+.markdown a {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.markdown a:hover {
+  text-decoration-thickness: 2px;
+}
+/* The grid column above is the width limit. The scroller, not the bubble, scrolls. */
+.table-frame {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  margin: 8px 0;
+  --table-fade: var(--bg);
+}
+.bubble.assistant .table-frame {
+  --table-fade: var(--bg-2);
+}
+.table-frame::before,
+.table-frame::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 12px;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 1;
+}
+.table-frame::before {
+  left: 0;
+  background: linear-gradient(to right, var(--table-fade), transparent);
+}
+.table-frame::after {
+  right: 0;
+  background: linear-gradient(to left, var(--table-fade), transparent);
+}
+.table-frame[data-overflow="start"]::before,
+.table-frame[data-overflow="both"]::before,
+.table-frame[data-overflow="end"]::after,
+.table-frame[data-overflow="both"]::after {
+  opacity: 1;
+}
+.table-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-faint) var(--bg-3);
+  touch-action: pan-x pan-y;
+}
+.table-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+.table-scroll::-webkit-scrollbar-track {
+  background: var(--bg-3);
+  border-radius: var(--r-sm);
+}
+.table-scroll::-webkit-scrollbar-thumb {
+  background: var(--text-faint);
+  border-radius: var(--r-sm);
+  border: 2px solid var(--bg-3);
+}
+.markdown table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  padding: 0;
+  text-align: left;
+  vertical-align: top;
+  scroll-snap-align: start;
+}
+.markdown .cell {
+  box-sizing: border-box;
+  width: var(--col, 11rem);
+  min-width: var(--col, 11rem);
+  max-width: var(--col, 11rem);
+  padding: 5px 8px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.markdown th {
+  font-weight: 600;
+}
+.markdown th .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.markdown td:first-child,
+.markdown th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.markdown tbody tr:nth-child(odd) td {
+  background: var(--bg);
+}
+.markdown tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg-3) 72%, var(--bg));
+}
+.markdown th {
+  background: var(--bg-3);
+}
+.markdown pre,
+.markdown code,
+.prompt code,
+.file-card code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.markdown pre,
+.prompt code {
+  background: var(--bg-2);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  overflow: auto;
+  max-width: 100%;
+}
+.markdown pre {
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.bubble.assistant .markdown pre {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  touch-action: pan-x pan-y;
+}
+.bubble.assistant .markdown pre:hover {
+  scrollbar-color: var(--text-faint) transparent;
+}
+.bubble.assistant .markdown pre::-webkit-scrollbar {
+  height: 8px;
+}
+.bubble.assistant .markdown pre::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.bubble.assistant .markdown pre:hover::-webkit-scrollbar-thumb {
+  background: var(--text-faint);
+}
+.bubble.assistant .markdown pre code {
+  background: transparent;
+}
+.bubble.assistant .markdown :not(pre) > code {
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-3);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.markdown pre,
+.markdown pre code {
+  max-width: 100%;
+}
+.markdown pre code {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.prompt {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--r-lg);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.prompt fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.prompt legend {
+  font-weight: 500;
+  padding: 0;
+}
+.prompt .hint,
+.prompt .prompt-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.prompt input[type="text"],
+.prompt input[type="password"] {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+}
+.prompt .choice.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.prompt .choice i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--text-faint);
+  border-radius: var(--r-xs);
+  display: inline-block;
+  margin-right: 6px;
+}
+.prompt .choice.on i {
+  background: var(--accent);
+  border-color: var(--accent);
+}

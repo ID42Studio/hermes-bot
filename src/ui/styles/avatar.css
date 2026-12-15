@@ -1,0 +1,408 @@
+/* Bot avatars, their motion, offline state and the gateway warning. */
+.bots i.busy-dot,
+.bots i.unread-dot {
+  width: 10px;
+  height: 10px;
+}
+.bots i.needs-you {
+  width: auto;
+  min-width: 18px;
+  height: 18px;
+  border-radius: var(--r-pill);
+}
+.avatar-stage {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  overflow: visible;
+  position: relative;
+  background: none;
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.bot-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  position: relative;
+  width: var(--size, 36px);
+  height: var(--size, 36px);
+  min-width: var(--size, 36px);
+  max-width: var(--size, 36px);
+  color: var(--hue, currentColor);
+  background: none;
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.bot-avatar svg {
+  overflow: visible;
+  background: none;
+  background-color: transparent;
+}
+/* Delays live here, written once. This span does not transform and paints nothing. */
+.avatar-clock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  background: none;
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+.avatar-flat,
+.avatar-breathing,
+.avatar-hover {
+  width: calc(var(--size, 36px) * 0.84);
+  height: calc(var(--size, 36px) * 0.84);
+}
+.avatar-breathing,
+.avatar-hover {
+  display: block;
+  perspective: calc(var(--size, 36px) * 2.2);
+  transform: none;
+  background: none;
+  background-color: transparent;
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
+  filter: none;
+}
+.avatar-breathe,
+.avatar-pose,
+.avatar-depth,
+.avatar-front,
+.avatar-gaze {
+  transform-box: view-box;
+  transform-origin: 16px 16px;
+  background: none;
+  background-color: transparent;
+}
+.avatar-breathing .avatar-breathe {
+  animation: avatar-breathe 2.88s ease-in-out infinite;
+  animation-delay: var(--breathe-delay, 0ms);
+}
+.avatar-pose {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.avatar-breathing .avatar-pose {
+  animation: avatar-look 3.6s cubic-bezier(0.29, 0.02, 0.24, 1) infinite;
+  animation-delay: var(--look-delay, 0ms);
+}
+.avatar-depth {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.avatar-depth path {
+  fill: color-mix(in srgb, currentColor 70%, #171823);
+  stroke: color-mix(in srgb, currentColor 70%, #171823);
+  stroke-width: 1.45;
+  stroke-linejoin: round;
+}
+.avatar-depth-back {
+  transform: translateZ(-3.4px);
+}
+.avatar-depth-back path {
+  fill-opacity: 0.78;
+  stroke-opacity: 0.78;
+}
+.avatar-depth-mid {
+  transform: translateZ(-1.65px);
+}
+.avatar-depth-mid path {
+  fill-opacity: 0.95;
+  stroke-opacity: 0.95;
+}
+.avatar-gaze {
+  animation: avatar-gaze 3.6s cubic-bezier(0.23, 0.02, 0.22, 1) infinite;
+  animation-delay: var(--gaze-delay, -80ms);
+}
+.outline {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bot-avatar[data-state="error"] .outline {
+  fill: color-mix(in srgb, currentColor 45%, #777);
+  stroke: color-mix(in srgb, currentColor 45%, #777);
+}
+.signal {
+  fill: color-mix(in srgb, white 92%, currentColor);
+}
+.secondary-symbol {
+  color: white;
+}
+.avatar-halo {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  pointer-events: none;
+  color: #cd9a54;
+}
+.bot-avatar[data-state="error"] .avatar-halo {
+  color: #d3828e;
+}
+.avatar-pulse {
+  transform-origin: 16px 16px;
+  transform-box: view-box;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+  animation: avatar-pulse 2.4s ease-in-out infinite;
+  animation-delay: var(--pulse-delay, 0ms);
+}
+.bot-avatar[data-state="error"] .avatar-pulse {
+  animation-duration: 3.8s;
+}
+.avatar-hover .avatar-breathe,
+.avatar-hover .avatar-pose,
+.avatar-hover .avatar-gaze {
+  animation: none;
+}
+.avatar-hover .avatar-depth path {
+  fill-opacity: 0;
+  stroke-opacity: 0;
+  transition:
+    fill-opacity 180ms ease-out,
+    stroke-opacity 180ms ease-out;
+}
+.avatar-hover .avatar-pose {
+  transform: rotateX(0deg) rotateY(0deg);
+  transition: transform 200ms ease-out;
+}
+.avatar-hover .avatar-gaze {
+  transform: translate(0, 0);
+  transition: transform 110ms ease-out;
+}
+@keyframes avatar-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.03);
+  }
+  75% {
+    transform: scale(0.97);
+  }
+}
+@keyframes avatar-pulse {
+  0% {
+    transform: scale(1.2);
+    opacity: 0;
+  }
+  24% {
+    transform: scale(1.24);
+    opacity: 0.34;
+  }
+  88%,
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+@keyframes avatar-look {
+  0% {
+    transform: rotateX(3deg) rotateY(-6deg) rotateZ(-2deg);
+  }
+  10% {
+    transform: rotateX(9deg) rotateY(24deg) rotateZ(6deg);
+  }
+  24% {
+    transform: rotateX(13deg) rotateY(20deg) rotateZ(3deg);
+  }
+  32% {
+    transform: rotateX(24deg) rotateY(4deg) rotateZ(-2deg);
+  }
+  44% {
+    transform: rotateX(20deg) rotateY(-3deg) rotateZ(-3deg);
+  }
+  53% {
+    transform: rotateX(1deg) rotateY(-26deg) rotateZ(-7deg);
+  }
+  63% {
+    transform: rotateX(4deg) rotateY(-20deg) rotateZ(-4deg);
+  }
+  70% {
+    transform: rotateX(8deg) rotateY(13deg) rotateZ(4deg);
+  }
+  81% {
+    transform: rotateX(5deg) rotateY(9deg) rotateZ(2deg);
+  }
+  89% {
+    transform: rotateX(-3deg) rotateY(-14deg) rotateZ(-4deg);
+  }
+  100% {
+    transform: rotateX(3deg) rotateY(-6deg) rotateZ(-2deg);
+  }
+}
+@keyframes avatar-gaze {
+  0% {
+    transform: translate(-0.35px, -0.1px);
+  }
+  10% {
+    transform: translate(1.4px, -0.32px);
+  }
+  24% {
+    transform: translate(1.15px, -0.55px);
+  }
+  32% {
+    transform: translate(0.25px, -1.25px);
+  }
+  44% {
+    transform: translate(-0.18px, -1.02px);
+  }
+  53% {
+    transform: translate(-1.4px, 0.08px);
+  }
+  63% {
+    transform: translate(-1.12px, -0.13px);
+  }
+  70% {
+    transform: translate(0.82px, -0.36px);
+  }
+  81% {
+    transform: translate(0.55px, -0.22px);
+  }
+  89% {
+    transform: translate(-0.85px, 0.22px);
+  }
+  100% {
+    transform: translate(-0.35px, -0.1px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bot-main[data-pointer] .avatar-halo {
+    display: none;
+  }
+  .bot-main[data-pointer] .avatar-hover .avatar-breathe {
+    animation: avatar-breathe 2.88s ease-in-out infinite;
+    animation-delay: var(--breathe-delay, 0ms);
+  }
+  .bot-main[data-pointer] .avatar-hover .avatar-pose {
+    transform: rotateX(var(--hover-pitch, 0deg)) rotateY(var(--hover-yaw, 0deg));
+  }
+  .bot-main[data-pointer] .avatar-hover .avatar-gaze {
+    transform: translate(var(--eye-x, 0px), var(--eye-y, 0px));
+  }
+  .bot-main[data-pointer] .avatar-hover .avatar-depth-back path {
+    fill-opacity: 0.78;
+    stroke-opacity: 0.78;
+  }
+  .bot-main[data-pointer] .avatar-hover .avatar-depth-mid path {
+    fill-opacity: 0.95;
+    stroke-opacity: 0.95;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar-breathing,
+  .avatar-breathe,
+  .avatar-pose,
+  .avatar-gaze,
+  .avatar-pulse {
+    animation: none !important;
+  }
+  .avatar-depth {
+    display: none;
+  }
+  .avatar-pulse {
+    transform: scale(1.22);
+    opacity: 0.3;
+  }
+  .avatar-breathe,
+  .avatar-pose,
+  .avatar-gaze {
+    transform: none;
+  }
+}
+[data-gateway="offline"] .bot-avatar {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+[data-gateway="offline"] .avatar-halo {
+  visibility: hidden;
+}
+[data-gateway="offline"] .bot-avatar *,
+html[data-avatars-paused] .bot-avatar * {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+[data-gateway="offline"] .avatar-breathe,
+[data-gateway="offline"] .avatar-pose,
+[data-gateway="offline"] .avatar-gaze {
+  transform: none !important;
+}
+[data-gateway="offline"] .bots small,
+[data-gateway="offline"] .live-status .state-line,
+[data-gateway="offline"] .live-phrase > span {
+  color: #686b73 !important;
+  font-weight: 500;
+  animation: none !important;
+  background: none !important;
+  -webkit-text-fill-color: #686b73;
+}
+.gateway-warning {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 14px;
+  background: #f7eddc;
+  color: #6b4b1c;
+  font-size: 13px;
+}
+.shell:has(> .gateway-warning) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.shell:has(> .gateway-warning) > .gateway-warning {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.shell:has(> .gateway-warning) > :not(.gateway-warning) {
+  grid-row: 2;
+  min-height: 0;
+}
+:root[data-theme="dark"] .bot-main[data-state="working"] small,
+:root[data-theme="dark"] .live-status[data-state="working"] .state-line {
+  color: #c4b8f5;
+}
+:root[data-theme="dark"] .bot-main[data-state="waiting"] small,
+:root[data-theme="dark"] .live-status[data-state="waiting"] .state-line {
+  color: #e6c27a;
+}
+:root[data-theme="dark"] .bot-main[data-state="error"] small,
+:root[data-theme="dark"] .live-status[data-state="error"] .state-line {
+  color: #f0a8b0;
+}
+:root[data-theme="dark"] .gateway-warning {
+  background: #3a2e1c;
+  color: #f0d7a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bot-main[data-state="working"] small {
+    color: #c4b8f5;
+  }
+  :root:not([data-theme="light"]) .bot-main[data-state="waiting"] small {
+    color: #e6c27a;
+  }
+  :root:not([data-theme="light"]) .bot-main[data-state="error"] small {
+    color: #f0a8b0;
+  }
+  :root:not([data-theme="light"]) .gateway-warning {
+    background: #3a2e1c;
+    color: #f0d7a8;
+  }
+}

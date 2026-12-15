@@ -2,6 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,13 @@ import { translate } from "../i18n";
 import { avatarClock } from "./avatar-motion";
 import { BotAvatar } from "./bot-avatar";
 import { CHAT_AVATAR_GAP_PX, CHAT_AVATAR_PX, LiveStatus } from "./live-status";
+
+/** styles.css with its @import lines replaced by the files they name, in order. */
+function readStyles(file = "src/ui/styles.css"): string {
+  return readFileSync(file, "utf8").replace(/^@import "([^"]+)";$/gm, (_, path: string) =>
+    readStyles(join(dirname(file), path)),
+  );
+}
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -104,7 +112,7 @@ describe("chat avatar motion", () => {
   });
 
   it("does not paint a transformed square behind the shape", () => {
-    const css = readFileSync("src/ui/styles.css", "utf8");
+    const css = readStyles();
     const row = css.match(/\.live-status p \{[^}]+\}/)?.[0] ?? "";
     expect(row).toContain("overflow: visible");
     expect(row).not.toContain("overflow: hidden");
@@ -151,7 +159,7 @@ describe("chat avatar motion", () => {
     expect((room as HTMLElement).style.width).toBe("24px");
     expect((room as HTMLElement).style.height).toBe("24px");
 
-    const css = readFileSync("src/ui/styles.css", "utf8");
+    const css = readStyles();
     expect(css).toContain("--chat-avatar: 24px");
     expect(css).toContain("--chat-avatar-gap: 8px");
     const row = css.match(/\.live-status p \{[^}]+\}/)?.[0] ?? "";
