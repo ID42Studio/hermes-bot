@@ -250,6 +250,30 @@ describe("ci workflow for a public repository", () => {
     expect(release).not.toMatch(/pull_request/);
     expect(job("attach-macos", null)).not.toMatch(/ANDROID_KEYSTORE/);
   });
+
+  it("runs only the check job on a pull request and builds installers elsewhere", () => {
+    expect(job("check", "linux")).not.toMatch(/^\s{4}if:/m);
+    for (const [name, next] of [
+      ["linux", "android"],
+      ["android", "windows"],
+      ["windows", "macos"],
+      ["macos", "release"],
+    ]) {
+      expect(job(name, next)).toMatch(/^\s{4}if: github\.event_name != 'pull_request'$/m);
+    }
+    // A cancelled run must never be a release: only pull request runs share a group.
+    expect(yaml).toMatch(/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  });
+
+  it("keeps the release waiting on every installer but macOS", () => {
+    const release = job("release", "attach-macos");
+    expect(release).toMatch(/needs: \[check, linux, windows, android\]/);
+    expect(release).not.toMatch(/needs:.*macos/);
+    expect(release).toMatch(/--require "\$require"/);
+    expect(job("attach-macos", null)).toMatch(/needs: \[check, macos, release\]/);
+    expect(job("attach-macos", null)).toMatch(/--require dmg/);
+    expect(job("check", "linux")).toMatch(/release-version\.mjs --tag/);
+  });
 });
 
 describe("publish-github-release.sh", () => {

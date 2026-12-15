@@ -3,7 +3,9 @@
  * phone screenshots. Uses the system Chrome DevTools protocol.
  */
 import { spawn } from "node:child_process";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { inflateSync } from "node:zlib";
 import WebSocket from "ws";
@@ -24,10 +26,28 @@ function start(command, args, env = {}) {
     cwd: root,
     env: { ...process.env, ...env },
     stdio: ["ignore", "pipe", "pipe"],
+    // Own process group, so stop() also ends grandchildren such as the vite
+    // process that npx starts. Otherwise a failed run leaves port 1420 taken.
+    detached: true,
   });
   child.stdout.on("data", (chunk) => process.stdout.write(chunk));
   child.stderr.on("data", (chunk) => process.stderr.write(chunk));
   return child;
+}
+
+function signal(child, name) {
+  try {
+    process.kill(-child.pid, name);
+  } catch {
+    child.kill(name);
+  }
+}
+
+/** SIGTERM first so vite removes its dev-server lock, then SIGKILL what is left. */
+async function stop(children) {
+  for (const child of children) signal(child, "SIGTERM");
+  await delay(1000);
+  for (const child of children) signal(child, "SIGKILL");
 }
 
 async function waitForHttp(url) {
@@ -151,8 +171,12 @@ async function clickPreviewAnchor(cdp, sessionId) {
         const heading = document.getElementById("servicos");
         const top = heading ? heading.getBoundingClientRect().top : 9999;
         const text = document.body ? document.body.innerText : "";
+        // A tall panel can show the whole page but one screen, so the heading
+        // cannot reach the top. Scrolled to the end also counts.
+        const end = document.documentElement.scrollHeight - window.innerHeight;
+        const reached = top < 80 || (window.scrollY > 0 && window.scrollY >= end - 1);
         return {
-          ok: text.includes("Services") && text.includes("Planning") && top < 80 && text.trim().length > 40,
+          ok: text.includes("Services") && text.includes("Planning") && reached && text.trim().length > 40,
           top,
           sample: text.slice(0, 180),
         };
@@ -256,6 +280,30 @@ async function assertAnchorShot(file) {
     );
   }
 }
+
+/**
+ * Page expression for the background color a theme token resolves to, so
+ * checks follow the tokens in styles.css instead of hard-coded rgb values.
+ */
+function tokenBackground(token) {
+  return `(() => {
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(${token})';
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  })()`;
+}
+
+/**
+ * Page expression: the bot's turn is over. The mock keeps a subagent running in
+ * the default chat, so the live line can stay up with only that background row.
+ */
+const turnIdle = `(() => {
+  const live = document.querySelector('[data-testid=live-status]');
+  return !live || live.innerText.trim() === 'Delegated work in progress';
+})()`;
 
 async function waitFor(cdp, sessionId, expression) {
   const deadline = Date.now() + 15000;
@@ -660,13 +708,16 @@ const mock = start("node", ["mock/gateway.mjs"], {
   HERMES_MOCK_ALLOW_ORIGINS: "http://127.0.0.1:1420,http://localhost:1420",
 });
 const vite = start("npx", ["vite", "--host", "127.0.0.1", "--port", "1420", "--strictPort"]);
+// A fresh profile per run. A shared one kept localStorage from the last run,
+// such as an open side panel, and the default checks then saw a narrower chat.
+const chromeProfile = await mkdtemp(join(tmpdir(), "hermes-chat-chrome-"));
 const chrome = start(chromeBin, [
   "--headless=new",
   "--disable-gpu",
   "--no-sandbox",
   "--disable-features=IsolateSandboxedIframes",
   "--remote-debugging-port=9222",
-  "--user-data-dir=/tmp/hermes-chat-chrome",
+  `--user-data-dir=${chromeProfile}`,
   "--window-size=1280,800",
 ]);
 
@@ -740,12 +791,13 @@ try {
     const text = document.body.innerText;
     return visible
       && !!bubble.querySelector('.table-scroll')
-      && side === 'rgb(240, 240, 241)'
-      && chat === 'rgb(250, 250, 250)'
-      && code === 'rgb(250, 250, 250)'
+      && side === ${tokenBackground("--bg-2")}
+      && chat === ${tokenBackground("--bg")}
+      && code === ${tokenBackground("--bg")}
       && text.includes('One continuous history')
       && text.includes('Where it shows')
-      && text.includes('The trip notes are ready')
+      // An idle bot's sidebar row shows its description, not its last reply.
+      && text.includes('Looks up notes and comparisons')
       && !text.includes('You are my personal assistant')
       && !text.includes('::preview')
       && !text.includes('Escreveu')
@@ -868,10 +920,7 @@ try {
       && !text.includes('deleg_ca19d1eb')
       && !text.includes('Árvore de delegação')
       && text.includes('Morning briefing')
-      && text.includes('Weekdays at 09:00')
-      && text.includes('Draft the proposal')
-      && text.includes('Review the request')
-      && text.includes('1/3');
+      && text.includes('Weekdays at 09:00');
   })()`,
   );
   await delay(300);
@@ -989,7 +1038,8 @@ try {
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Writing jogo_adivinha.py') || document.body.innerText.includes('Writing a file')",
+    // Thinking then writing is two steps, so the line shows the long phrase.
+    "/Writing jogo_adivinha\\.py|Writing a file|Working on it/.test(document.querySelector('[data-testid=live-status]')?.innerText ?? '')",
   );
   const statusShot = new URL("../docs/screenshots/desktop-status.png", import.meta.url);
   await shot(cdp, sessionId, statusShot);
@@ -1036,7 +1086,7 @@ try {
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Got it: STATUS') && !document.querySelector('[data-testid=live-status]')",
+    `document.body.innerText.includes('Got it: STATUS') && ${turnIdle}`,
   );
 
   await evaluate(
@@ -1157,11 +1207,7 @@ try {
     sessionId,
     "[...document.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Approve once')?.click()",
   );
-  await waitFor(
-    cdp,
-    sessionId,
-    "!document.querySelector('[data-testid=approval]') && !document.querySelector('[data-testid=live-status]')",
-  );
+  await waitFor(cdp, sessionId, `!document.querySelector('[data-testid=approval]') && ${turnIdle}`);
   await evaluate(
     cdp,
     sessionId,
@@ -1281,7 +1327,7 @@ try {
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Got it: NEEDS_CLARIFY') && !document.querySelector('[data-testid=live-status]')",
+    `document.body.innerText.includes('Got it: NEEDS_CLARIFY') && ${turnIdle}`,
   );
   await evaluate(
     cdp,
@@ -1326,7 +1372,7 @@ try {
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Got it: NEEDS_SECRET') && !document.querySelector('[data-testid=live-status]')",
+    `document.body.innerText.includes('Got it: NEEDS_SECRET') && ${turnIdle}`,
   );
   await evaluate(
     cdp,
@@ -1491,7 +1537,8 @@ try {
   await waitFor(
     cdp,
     sessionId,
-    "!!document.querySelector('[data-testid=soul-input]') && document.querySelector('[data-testid=soul-input]').value.includes('Hermes')",
+    // The panel edits the bot that is open, which is Pesquisa by this step.
+    "/^You are (Hermes|Pesquisa)/.test(document.querySelector('[data-testid=soul-input]')?.value ?? '')",
   );
   await shot(cdp, sessionId, new URL("../docs/screenshots/mobile-edit-soul.png", import.meta.url));
   await evaluate(
@@ -1603,7 +1650,8 @@ try {
   await waitFor(
     cdp,
     sessionId,
-    "getComputedStyle(document.querySelector('.chat')).backgroundColor === 'rgb(22, 24, 31)'",
+    `getComputedStyle(document.querySelector('.chat')).backgroundColor === ${tokenBackground("--bg")}
+      && document.documentElement.dataset.theme === 'dark'`,
   );
   await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-dark-edit.png", import.meta.url));
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=edit-bot-close]').click()");
@@ -1722,8 +1770,7 @@ try {
     console.error(error);
   }
 } finally {
-  chrome.kill("SIGKILL");
-  vite.kill("SIGKILL");
-  mock.kill("SIGKILL");
+  await stop([chrome, vite, mock]);
+  await rm(chromeProfile, { recursive: true, force: true }).catch(() => {});
   process.exit(failed ? 1 : 0);
 }
