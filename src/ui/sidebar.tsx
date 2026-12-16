@@ -6,6 +6,8 @@ import {
   type AvatarVisual,
 } from "../bots/avatar-state";
 import type { ColorBook } from "../bots/colors";
+import { gatewayColor, type HostGateways } from "../gateways";
+import { allGateways, named } from "./gateways-ui";
 import { BotAvatar } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
 import { GROUP_MAX_LENGTH, botGroup, groupRoster } from "../bots/groups";
@@ -104,6 +106,11 @@ export function Sidebar(props: {
   onSettings: () => void;
   onAbout: () => void;
   onLogout: () => Promise<void> | void;
+  /** The host's gateways; null until read, or on a host without a list. */
+  gateways: HostGateways | null;
+  /** The open gateway on the host; empty is the host's own. */
+  gatewayRoute: string;
+  onSwitchGateway: (id: string) => void;
   onDeleteBot: (name: string) => Promise<void>;
   attention: Attention;
   waitingByBot: Record<string, number>;
@@ -126,6 +133,12 @@ export function Sidebar(props: {
     return row ? labelFor(row) : bot;
   };
   const initial = (props.username || props.t("app.name")).slice(0, 1).toUpperCase();
+  const multiGateway = Boolean(props.gateways && props.gateways.others.length > 0);
+  const gatewayRows = props.gateways ? allGateways(props.gateways) : [];
+  const openGateway = gatewayRows.find((item) => item.id === props.gatewayRoute) ?? null;
+  const switchable = multiGateway
+    ? gatewayRows.filter((item) => item.id !== props.gatewayRoute)
+    : [];
   return (
     <aside className={props.open ? "sidebar open" : "sidebar"} data-testid="sidebar">
       <div className="brand" data-tauri-drag-region>
@@ -359,11 +372,23 @@ export function Sidebar(props: {
         ) : null}
       </div>
       <footer className="account">
-        <div className="account-id">
-          <i aria-hidden="true">{initial}</i>
+        <div className="account-id" data-testid="account-id" title={hostOf(props.serverUrl)}>
+          {multiGateway ? (
+            <i
+              aria-hidden="true"
+              className="gateway-mark"
+              style={{ background: gatewayColor(props.gatewayRoute, props.gateways?.others) }}
+            >
+              {initial}
+            </i>
+          ) : (
+            <i aria-hidden="true">{initial}</i>
+          )}
           <span>
             <strong>{props.username || props.t("app.name")}</strong>
-            <small>{hostOf(props.serverUrl)}</small>
+            <small data-testid="account-gateway">
+              {multiGateway && openGateway ? openGateway.label : hostOf(props.serverUrl)}
+            </small>
           </span>
         </div>
         <div className="account-actions">
@@ -381,9 +406,16 @@ export function Sidebar(props: {
             testId="account-menu"
             popClassName="account-menu"
             items={[
+              ...switchable.map((gateway) => ({
+                label: named(props.t("gateways.switchTo"), gateway.label),
+                testId: `account-gateway-${gateway.id || "own"}`,
+                swatch: gatewayColor(gateway.id, props.gateways?.others),
+                onSelect: () => props.onSwitchGateway(gateway.id),
+              })),
               {
                 label: props.t("nav.settings"),
                 testId: "account-settings",
+                separated: switchable.length > 0,
                 onSelect: props.onSettings,
               },
               {

@@ -1,10 +1,12 @@
+import { apiBase } from "../protocol/relay";
 import { avatarColor } from "../bots/avatar";
 import { storedAvatarColor, type ColorBook } from "../bots/colors";
 import type { MessageKey } from "../i18n";
 import type { ProfileRow } from "./useChat";
 
+/** Avatar colors are kept per gateway: the host, or the host's relay to another one. */
 export function colorFor(profile: ProfileRow, server: string, book: ColorBook): string {
-  return avatarColor(profile, storedAvatarColor(book, server, profile.name));
+  return avatarColor(profile, storedAvatarColor(book, apiBase(server), profile.name));
 }
 
 export function labelFor(profile: ProfileRow): string {

@@ -1,3 +1,4 @@
+import { apiBase } from "../protocol/relay";
 import { isTauri } from "../bridge/link";
 import { logRequestFailure } from "../debug";
 import type { HermesClient } from "../protocol/client";
@@ -26,7 +27,8 @@ export async function fetchCronJobs(base: string, profile: string): Promise<unkn
       const { invoke } = await import("@tauri-apps/api/core");
       return await invoke("gateway_list_cron", { profile });
     }
-    const url = new URL("/api/cron/jobs", base.endsWith("/") ? base : `${base}/`);
+    const root = apiBase(base);
+    const url = new URL("api/cron/jobs", root.endsWith("/") ? root : `${root}/`);
     if (profile) url.searchParams.set("profile", profile);
     const response = await fetch(url, { credentials: "include" });
     if (!response.ok) return null;

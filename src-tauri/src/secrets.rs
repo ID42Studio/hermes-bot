@@ -23,6 +23,11 @@ pub struct Login {
     pub expires_at: i64,
     #[serde(default)]
     pub provider: String,
+    /// Runtime only, never stored: the id of a gateway saved on this Hermes
+    /// host, reached through its relay (`/api/relay/<id>`). Empty for the
+    /// host's own gateway.
+    #[serde(skip)]
+    pub relay: String,
 }
 
 impl Login {
@@ -36,6 +41,28 @@ impl Login {
             Some(self.access_token.clone())
         } else {
             None
+        }
+    }
+
+    /// Base URL for gateway REST and the socket: the host itself, or the host's
+    /// relay to another gateway it saved. Sign-in and tickets always use the host.
+    pub fn api_base(&self) -> String {
+        let host = self.server_url.trim_end_matches('/');
+        if self.relay.is_empty() {
+            host.to_string()
+        } else {
+            let id: String = self
+                .relay
+                .bytes()
+                .flat_map(|byte| {
+                    if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                        vec![byte as char]
+                    } else {
+                        format!("%{byte:02X}").chars().collect()
+                    }
+                })
+                .collect();
+            format!("{host}/api/relay/{id}")
         }
     }
 
@@ -60,6 +87,7 @@ impl std::fmt::Debug for Login {
             .field("refresh_token", &"<redacted>")
             .field("expires_at", &self.expires_at)
             .field("provider", &self.provider)
+            .field("relay", &self.relay)
             .finish()
     }
 }
@@ -374,6 +402,26 @@ mod tests {
             None => unsafe { std::env::remove_var("HERMES_CHAT_SECRET_BACKEND") },
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relay_is_never_stored_and_only_moves_the_api_base() {
+        let mut login = Login {
+            server_url: "https://hermes.example/".into(),
+            username: "ada".into(),
+            password: "pw".into(),
+            ..Login::default()
+        };
+        assert_eq!(login.api_base(), "https://hermes.example");
+        login.relay = "home lab".into();
+        assert_eq!(
+            login.api_base(),
+            "https://hermes.example/api/relay/home%20lab"
+        );
+        let stored = serde_json::to_string(&login).unwrap();
+        assert!(!stored.contains("relay"));
+        let back: Login = serde_json::from_str(&stored).unwrap();
+        assert!(back.relay.is_empty());
     }
 
     #[test]

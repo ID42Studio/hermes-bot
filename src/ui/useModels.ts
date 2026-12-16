@@ -1,3 +1,4 @@
+import { apiBase } from "../protocol/relay";
 import { useCallback, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { modelOptions, type ModelOption } from "../chat/native";
 import { changeSessionPolicy, selectionAfter, type PolicyFences } from "../chat/session-policy";
@@ -52,7 +53,8 @@ export function useModels(deps: ModelDeps) {
         }
       }
       const base = credentialsRef.current?.serverUrl || serverUrl;
-      const url = new URL("/api/model/options", base.endsWith("/") ? base : `${base}/`);
+      const root = apiBase(base);
+      const url = new URL("api/model/options", root.endsWith("/") ? root : `${root}/`);
       url.searchParams.set("profile", profileName);
       const response = await fetch(url, { credentials: "include" });
       if (!response.ok) throw new Error(`http|HTTP ${response.status}`);
@@ -79,7 +81,8 @@ export function useModels(deps: ModelDeps) {
       } catch (error) {
         try {
           const base = credentialsRef.current?.serverUrl || serverUrl;
-          const url = new URL("/api/model/options", base.endsWith("/") ? base : `${base}/`);
+          const root = apiBase(base);
+          const url = new URL("api/model/options", root.endsWith("/") ? root : `${root}/`);
           url.searchParams.set("profile", profileRef.current);
           const response = await fetch(url, { credentials: "include" });
           if (!response.ok) throw error;

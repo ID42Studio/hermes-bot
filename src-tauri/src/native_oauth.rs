@@ -60,6 +60,7 @@ impl OAuthSession {
             refresh_token: self.refresh_token,
             expires_at: self.expires_at,
             provider: self.provider,
+            relay: String::new(),
         }
     }
 }

@@ -4,6 +4,11 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Gateways registered on the Hermes host (Settings > Gateways in Hermes Desktop) show up in Hermes Bot after one sign-in. The account menu and Settings list them, and choosing one reopens the app on that gateway through the host relay (`/api/relay/<id>`, websocket with a one-use `relay_ticket`). The list lives on the host, so Hermes Bot stores only which gateway was last chosen. If bots are still working, Hermes Bot asks before switching.
+- The account footer, Settings > Provider and About name the gateway in use.
+
 ### Changed
 
 - Sign-ins are stored as saved gateway connections, one keychain entry (`conn:<id>` under `dev.hermes.bot`) or Android Keystore file per connection, listed in `connections.json` without secrets. The first launch moves the existing sign-in, password or Hermes Cloud, into a connection named "Padrão" and removes the old entry only after the new one reads back. Nothing changes on screen yet; switching between connections comes next.

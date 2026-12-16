@@ -40,6 +40,9 @@ struct CredentialStatus {
     /// Active saved connection; empty when none. The webview scopes its
     /// per-gateway preferences by this id.
     connection_id: String,
+    /// Gateway on the host the socket opens: an id from the host's list, or
+    /// empty for the host's own gateway.
+    route: String,
 }
 
 #[derive(Serialize)]
@@ -51,7 +54,7 @@ struct DebugStatus {
 #[tauri::command]
 fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, String> {
     match connections::active_login(&state.dir)? {
-        Some((connection, Some(login))) => Ok(status_of(&login, connection.id)),
+        Some((connection, Some(login))) => Ok(status_of(&login, connection.id, connection.route)),
         // Signed out of a saved connection: keep its address and user so the
         // form starts there, without a secret.
         Some((connection, None)) => Ok(CredentialStatus {
@@ -61,6 +64,7 @@ fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, St
             auth: connection.auth,
             has_session: false,
             connection_id: connection.id,
+            route: connection.route,
         }),
         // No saved login. Leave the address blank so the sign-in field asks
         // for one. The example URL is placeholder text in the webview, not a
@@ -72,11 +76,12 @@ fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, St
             auth: "password".into(),
             has_session: false,
             connection_id: String::new(),
+            route: String::new(),
         }),
     }
 }
 
-fn status_of(login: &Login, connection_id: String) -> CredentialStatus {
+fn status_of(login: &Login, connection_id: String, route: String) -> CredentialStatus {
     CredentialStatus {
         server_url: login.server_url.clone(),
         username: login.username.clone(),
@@ -88,6 +93,7 @@ fn status_of(login: &Login, connection_id: String) -> CredentialStatus {
         },
         has_session: login.has_session(),
         connection_id,
+        route,
     }
 }
 
@@ -141,6 +147,20 @@ fn connections_list(state: State<'_, AppState>) -> Result<ConnectionList, String
 #[tauri::command]
 fn connections_activate(state: State<'_, AppState>, id: String) -> Result<(), String> {
     connections::activate(&state.dir, &id)
+}
+
+/// The gateways saved on the signed-in Hermes host, as Desktop and the
+/// Webapp list them. Secrets never come back from the host.
+#[tauri::command]
+async fn host_gateways(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    state.gateway.host_gateways().await
+}
+
+/// Choose which of the host's gateways to open next (empty = the host's own).
+/// The webview disconnects first and calls `gateway_connect` after.
+#[tauri::command]
+fn gateway_select(state: State<'_, AppState>, route: String) -> Result<(), String> {
+    connections::set_route(&state.dir, &route)
 }
 
 #[tauri::command]
@@ -215,7 +235,10 @@ async fn gateway_connect(app: AppHandle, state: State<'_, AppState>) -> Result<(
     let (connection, login) = connections::active_login(&state.dir)?
         .ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
     let login = login.ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
-    state.gateway.connect(app, connection.id, login).await?;
+    state
+        .gateway
+        .connect(app, connection.id, login, connection.route)
+        .await?;
     // After the socket is up, not before: a service for a link that never opened
     // would be a notification that lies. A failure is logged and does not drop
     // the connection. It must also not escape as a pending JNI exception: that
@@ -485,6 +508,8 @@ macro_rules! hermes_handler {
             connections_activate,
             connections_update,
             connections_remove,
+            host_gateways,
+            gateway_select,
             cloud_sign_in,
             debug_status,
             debug_set,

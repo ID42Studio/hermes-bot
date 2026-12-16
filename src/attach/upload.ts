@@ -1,3 +1,4 @@
+import { apiBase } from "../protocol/relay";
 import { isTauri } from "../bridge/link";
 import { bytesToBase64 } from "./bytes";
 import { mimeFor, type StagedUpload } from "./model";
@@ -16,7 +17,8 @@ export interface UploadedImage {
 }
 
 function endpoint(base: string, path: string, profile: string): string {
-  const url = new URL(path, base.endsWith("/") ? base : `${base}/`);
+  const root = apiBase(base);
+  const url = new URL(path.replace(/^\//, ""), root.endsWith("/") ? root : `${root}/`);
   if (profile) url.searchParams.set("profile", profile);
   return url.toString();
 }

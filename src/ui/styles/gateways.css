@@ -1,0 +1,83 @@
+/* Gateways of the Hermes host: the colored mark, the Settings list and the
+   account menu entries. */
+.gateway-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.gateway-dot.md {
+  width: 12px;
+  height: 12px;
+}
+.gateway-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.gateway-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.gateway-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.gateway-text strong,
+.gateway-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gateway-text strong {
+  font-weight: 500;
+}
+.gateway-text small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.gateway-row button.small {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: var(--fs-sm);
+}
+.gateway-badge {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  white-space: nowrap;
+}
+
+/* Account footer: the open gateway's color behind the initial. */
+.account-id i.gateway-mark {
+  color: #fff;
+}
+.menu-pop button.connection-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-pop button.connection-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-pop .connection-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}

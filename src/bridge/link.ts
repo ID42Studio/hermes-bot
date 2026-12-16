@@ -1,6 +1,7 @@
 import {
   gatewayWebSocketUrl,
   mintGatewayTicket,
+  mintRelayTicket,
   passwordLogin,
   patchProfileName,
   websocketProtocols,
@@ -10,6 +11,8 @@ import {
 } from "../protocol/auth";
 import type { FrameHandlers, FrameSocket } from "../protocol/socket";
 import { openBrowserSocket } from "../protocol/socket";
+import { apiBase, relayRoute } from "../protocol/relay";
+import { GATEWAY_PROTOCOL } from "../config";
 
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -30,6 +33,15 @@ export async function openBrowserGateway(
 ): Promise<FrameSocket> {
   const jar = await passwordLogin(baseUrl, username, password);
   rememberSession(baseUrl, jar);
+  const route = relayRoute();
+  if (route) {
+    // Another gateway on this host: the host admits the socket with its own
+    // relay ticket in the query and adds that gateway's credential itself.
+    const { ticket } = await mintRelayTicket(baseUrl, jar);
+    const url = new URL(gatewayWebSocketUrl(apiBase(baseUrl, route)));
+    url.searchParams.set("relay_ticket", ticket);
+    return openBrowserSocket(url.toString(), [GATEWAY_PROTOCOL]);
+  }
   const { ticket } = await mintGatewayTicket(baseUrl, jar);
   return openBrowserSocket(gatewayWebSocketUrl(baseUrl), websocketProtocols(ticket));
 }
@@ -60,7 +72,7 @@ export async function renameProfileOnServer(
     }
   }
   if (!sessionJar || !sessionBase) throw new ProtocolError("unauthorized", "Sign in first.");
-  return patchProfileName(sessionBase, sessionJar, name, newName);
+  return patchProfileName(apiBase(sessionBase), sessionJar, name, newName);
 }
 
 /**

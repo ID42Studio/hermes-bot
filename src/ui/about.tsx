@@ -102,6 +102,8 @@ export function About(props: {
   t: (key: MessageKey) => string;
   locale: string;
   serverUrl: string;
+  /** The open gateway on a multi-gateway host. */
+  gatewayName?: string;
   connected: boolean;
   onClose: () => void;
 }) {
@@ -187,6 +189,12 @@ export function About(props: {
                   : t("about.gatewayUnknown")}
             </dd>
           </div>
+          {props.gatewayName ? (
+            <div>
+              <dt>{t("about.openGateway")}</dt>
+              <dd data-testid="about-open-gateway">{props.gatewayName}</dd>
+            </div>
+          ) : null}
           {host ? (
             <div>
               <dt>{t("about.server")}</dt>

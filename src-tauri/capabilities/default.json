@@ -22,6 +22,8 @@
     "allow-connections-activate",
     "allow-connections-update",
     "allow-connections-remove",
+    "allow-host-gateways",
+    "allow-gateway-select",
     "allow-cloud-sign-in",
     "allow-gateway-connect",
     "allow-gateway-disconnect",

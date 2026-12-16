@@ -13,7 +13,9 @@ import { disconnectTauri, isTauri, openBrowserGateway, openTauriGateway } from "
 import { planRetry, radioOnline, sleepUnlessStopped } from "../bridge/retry";
 import {
   classifySlash,
+  declinedValue,
   followUp,
+  isVaultRequest,
   redactValue,
   rpcResult,
   sensitiveText,
@@ -147,6 +149,19 @@ import {
   type ShownPrompt,
 } from "../chat/clarify";
 import { setActiveConnection } from "../connection-scope";
+import { hostOf as hostOfUrl } from "./app-shared";
+import {
+  carriedPreviewSignIn,
+  carryPreviewSignIn,
+  chooseGateway,
+  findGateway,
+  gatewayColor,
+  loadHostGateways,
+  previewGateway,
+  restartApp,
+  type HostGateways,
+} from "../gateways";
+import { setRelayRoute } from "../protocol/relay";
 import { openEventStore } from "../chat/store";
 import type { FrameSocket } from "../protocol/socket";
 
@@ -214,6 +229,7 @@ async function readTauriStatus(): Promise<{
   auth?: string;
   has_session?: boolean;
   connection_id?: string;
+  route?: string;
 } | null> {
   if (!isTauri()) return null;
   const { invoke } = await import("@tauri-apps/api/core");
@@ -256,6 +272,19 @@ export function useChat() {
   const [serverUrl, setServerUrl] = useState("");
   const [username, setUsername] = useState("");
   const [authMode, setAuthMode] = useState<"password" | "oauth">("password");
+  /** Gateway on the host this mount works with; empty is the host's own. */
+  const [gatewayRoute, setGatewayRoute] = useState("");
+  const [hostGateways, setHostGateways] = useState<HostGateways | null>(null);
+  /**
+   * Point everything kept per gateway at the saved connection and the host
+   * gateway in use: browser REST URLs, avatar colors and local preferences.
+   */
+  const applyScope = (connection: string, route: string) => {
+    setRelayRoute(route);
+    setGatewayRoute(route);
+    const owner = connection || (route ? "preview" : "");
+    setActiveConnection(route ? `${owner}@${route}` : owner);
+  };
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [avatarColors, setAvatarColors] = useState<ColorBook>(() => readAvatarColors());
   const [profile, setProfile] = useState("default");
@@ -1127,7 +1156,8 @@ export function useChat() {
             username: credentials.username,
             password: credentials.password,
           });
-          setActiveConnection(connection);
+          const status = await readTauriStatus();
+          applyScope(status?.connection_id ?? connection, status?.route ?? "");
         }
         const socket = await openSocket(credentials);
         await attachClient(socket);
@@ -1175,7 +1205,8 @@ export function useChat() {
         const saved = await invoke<{ server_url: string; connection_id: string }>("cloud_sign_in", {
           serverUrl,
         });
-        setActiveConnection(saved.connection_id ?? "");
+        const status = await readTauriStatus();
+        applyScope(status?.connection_id ?? saved.connection_id ?? "", status?.route ?? "");
         setAuthMode("oauth");
         setServerUrl(saved.server_url);
         setUsername("");
@@ -1245,7 +1276,7 @@ export function useChat() {
     void (async () => {
       const saved = await readTauriStatus();
       if (cancelled) return;
-      setActiveConnection(saved?.connection_id ?? "");
+      applyScope(saved?.connection_id ?? "", isTauri() ? (saved?.route ?? "") : previewGateway());
       if (saved?.server_url) setServerUrl(saved.server_url);
       if (saved?.username) setUsername(saved.username);
       if (saved?.auth === "oauth") setAuthMode("oauth");
@@ -1263,7 +1294,12 @@ export function useChat() {
         }
       }
       if (cancelled) return;
-      if (saved?.has_session ?? saved?.has_password) {
+      const carried = isTauri() ? null : carriedPreviewSignIn();
+      if (carried) {
+        setServerUrl(carried.serverUrl);
+        setUsername(carried.username);
+        await connectWith(carried);
+      } else if (saved?.has_session ?? saved?.has_password) {
         await connectWith();
       } else {
         setPhase("onboarding");
@@ -1725,9 +1761,53 @@ export function useChat() {
     [noteAction],
   );
 
+  // The host's gateway list, read once the socket is up.
+  useEffect(() => {
+    if (status !== "open") return;
+    let cancelled = false;
+    void loadHostGateways(serverUrl, hostOfUrl(serverUrl))
+      .then((list) => {
+        if (!cancelled) setHostGateways(list);
+      })
+      .catch((error) => logRequestFailure("gateway-connections", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [status, serverUrl]);
+
+  /**
+   * Leave this gateway and start the app over on another one of the host.
+   * An open vault or secret window is declined so the gateway is not left
+   * waiting; a reply in progress goes on on the gateway.
+   */
+  const switchGateway = useCallback(async (id: string) => {
+    for (const prompt of promptsRef.current) {
+      const method = prompt.request.method;
+      if (prompt.status === "open" && (isVaultRequest(method) || method === "secret")) {
+        try {
+          clientRef.current?.answer(prompt.request.id, rpcResult(declinedValue()));
+        } catch {
+          // The socket is going away anyway.
+        }
+      }
+    }
+    stoppedRef.current = true;
+    if (!isTauri()) carryPreviewSignIn(credentialsRef.current);
+    clientRef.current?.close();
+    socketRef.current?.close();
+    try {
+      await disconnectTauri();
+      await chooseGateway(id);
+    } finally {
+      // On failure the app starts over on the gateway that is still chosen.
+      restartApp();
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     stoppedRef.current = true;
     credentialsRef.current = null;
+    carryPreviewSignIn(null);
     setStatus("closed");
     setPhase("onboarding");
     setProfiles([]);
@@ -1981,6 +2061,11 @@ export function useChat() {
     lockClarify,
     ackPrompt,
     logout,
+    gatewayRoute,
+    hostGateways,
+    activeGateway: hostGateways ? findGateway(hostGateways, gatewayRoute) : null,
+    gatewayColor: gatewayColor(gatewayRoute, hostGateways?.others ?? []),
+    switchGateway,
     debugEnabled,
     debugPath,
     setDebug,

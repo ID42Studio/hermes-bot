@@ -9,6 +9,8 @@ export type MenuItem = {
   /** Draw a rule above this item, to set it apart (a destructive action last). */
   separated?: boolean;
   testId?: string;
+  /** A colored dot before the label (a saved gateway connection). */
+  swatch?: string;
 };
 
 /**
@@ -108,14 +110,25 @@ export function Menu(props: {
               <button
                 type="button"
                 role="menuitem"
-                className={item.danger ? "danger" : undefined}
+                className={item.danger ? "danger" : item.swatch ? "connection-item" : undefined}
                 data-testid={item.testId}
                 onClick={() => {
                   setOpen(false);
                   item.onSelect();
                 }}
               >
-                {item.label}
+                {item.swatch ? (
+                  <>
+                    <i
+                      aria-hidden="true"
+                      className="connection-dot"
+                      style={{ background: item.swatch }}
+                    />
+                    <span>{item.label}</span>
+                  </>
+                ) : (
+                  item.label
+                )}
               </button>
             </Fragment>
           ))}
