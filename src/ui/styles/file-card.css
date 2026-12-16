@@ -13,6 +13,13 @@
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
+/* The library track is the panel width. Fill it, and do not let the 420px cap
+   widen the card past that track. The name ellipsizes inside the card. */
+.library-pane .file-card {
+  width: 100%;
+  max-width: min(420px, 100%);
+  min-width: 0;
+}
 .file-card:hover {
   border-color: var(--border-strong, var(--border));
   box-shadow: 0 1px 3px var(--shadow-1);
