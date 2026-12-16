@@ -1,3 +1,4 @@
+mod connections;
 mod debug_log;
 mod gateway;
 mod headers;
@@ -20,7 +21,7 @@ use tauri::{AppHandle, Manager, State};
 
 use debug_log::DebugLog;
 use gateway::Gateway;
-use secrets::{clear, load, normalize_server, save, Login};
+use secrets::{normalize_server, Login};
 
 struct AppState {
     dir: PathBuf,
@@ -36,6 +37,9 @@ struct CredentialStatus {
     /// `"password"` or `"oauth"`.
     auth: String,
     has_session: bool,
+    /// Active saved connection; empty when none. The webview scopes its
+    /// per-gateway preferences by this id.
+    connection_id: String,
 }
 
 #[derive(Serialize)]
@@ -46,8 +50,18 @@ struct DebugStatus {
 
 #[tauri::command]
 fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, String> {
-    match load(&state.dir)? {
-        Some(login) => Ok(status_of(&login)),
+    match connections::active_login(&state.dir)? {
+        Some((connection, Some(login))) => Ok(status_of(&login, connection.id)),
+        // Signed out of a saved connection: keep its address and user so the
+        // form starts there, without a secret.
+        Some((connection, None)) => Ok(CredentialStatus {
+            server_url: connection.server_url,
+            username: connection.username,
+            has_password: false,
+            auth: connection.auth,
+            has_session: false,
+            connection_id: connection.id,
+        }),
         // No saved login. Leave the address blank so the sign-in field asks
         // for one. The example URL is placeholder text in the webview, not a
         // host this process will open. A saved login is returned unchanged.
@@ -57,11 +71,12 @@ fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, St
             has_password: false,
             auth: "password".into(),
             has_session: false,
+            connection_id: String::new(),
         }),
     }
 }
 
-fn status_of(login: &Login) -> CredentialStatus {
+fn status_of(login: &Login, connection_id: String) -> CredentialStatus {
     CredentialStatus {
         server_url: login.server_url.clone(),
         username: login.username.clone(),
@@ -72,16 +87,19 @@ fn status_of(login: &Login) -> CredentialStatus {
             "password".into()
         },
         has_session: login.has_session(),
+        connection_id,
     }
 }
 
+/// Save a password sign-in into the matching saved connection (or a new one)
+/// and make it active. Returns the connection id.
 #[tauri::command]
 fn credentials_save(
     state: State<'_, AppState>,
     server_url: String,
     username: String,
     password: String,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let login = Login {
         server_url: normalize_server(&server_url)?,
         username: username.trim().to_string(),
@@ -91,17 +109,59 @@ fn credentials_save(
     if login.username.is_empty() || login.password.is_empty() {
         return Err("invalid_credentials|Username and password are required".into());
     }
-    save(&state.dir, &login)
+    connections::remember(&state.dir, &login)
+}
+
+/// Sign out of the active connection. The connection stays saved.
+#[tauri::command]
+fn credentials_clear(state: State<'_, AppState>) -> Result<(), String> {
+    connections::forget_active(&state.dir)
+}
+
+#[derive(Serialize)]
+struct ConnectionList {
+    active: String,
+    connections: Vec<connections::Connection>,
+    palette: Vec<&'static str>,
+}
+
+/// Saved connections, without secrets.
+#[tauri::command]
+fn connections_list(state: State<'_, AppState>) -> Result<ConnectionList, String> {
+    let book = connections::open(&state.dir)?;
+    Ok(ConnectionList {
+        active: book.active.unwrap_or_default(),
+        connections: book.connections,
+        palette: connections::PALETTE.to_vec(),
+    })
+}
+
+/// Make a saved connection the active one. The socket is not touched here:
+/// the webview disconnects first and calls `gateway_connect` after.
+#[tauri::command]
+fn connections_activate(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    connections::activate(&state.dir, &id)
 }
 
 #[tauri::command]
-fn credentials_clear(state: State<'_, AppState>) -> Result<(), String> {
-    clear(&state.dir)
+fn connections_update(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    color: String,
+) -> Result<(), String> {
+    connections::update(&state.dir, &id, &name, &color)
+}
+
+#[tauri::command]
+fn connections_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    connections::remove(&state.dir, &id)
 }
 
 #[derive(Serialize)]
 struct CloudSignIn {
     server_url: String,
+    connection_id: String,
 }
 
 /// Open the system browser and finish native PKCE against the pasted dashboard.
@@ -126,8 +186,11 @@ async fn cloud_sign_in(
     .await?;
     let login = tokens.into_login(server_url);
     let saved = login.server_url.clone();
-    save(&dir, &login)?;
-    Ok(CloudSignIn { server_url: saved })
+    let connection_id = connections::remember(&dir, &login)?;
+    Ok(CloudSignIn {
+        server_url: saved,
+        connection_id,
+    })
 }
 
 #[tauri::command]
@@ -149,8 +212,10 @@ fn debug_set(state: State<'_, AppState>, enabled: bool) -> Result<DebugStatus, S
 
 #[tauri::command]
 async fn gateway_connect(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let login = load(&state.dir)?.ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
-    state.gateway.connect(app, login).await?;
+    let (connection, login) = connections::active_login(&state.dir)?
+        .ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
+    let login = login.ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
+    state.gateway.connect(app, connection.id, login).await?;
     // After the socket is up, not before: a service for a link that never opened
     // would be a notification that lies. A failure is logged and does not drop
     // the connection. It must also not escape as a pending JNI exception: that
@@ -416,6 +481,10 @@ macro_rules! hermes_handler {
             credentials_status,
             credentials_save,
             credentials_clear,
+            connections_list,
+            connections_activate,
+            connections_update,
+            connections_remove,
             cloud_sign_in,
             debug_status,
             debug_set,

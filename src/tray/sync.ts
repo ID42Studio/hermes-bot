@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "../bridge/link";
+import { useActiveConnection } from "../connection-scope";
 import type { AvatarVisual } from "../bots/avatar-state";
 import { AVATAR_LABEL_KEY } from "../bots/avatar-state";
 import { translate, type Locale } from "../i18n";
@@ -106,6 +107,13 @@ export function useDesktopTray(input: {
   onAbout.current = input.onOpenAbout;
 
   const [order, setOrder] = useState(readRecentOrder);
+  // The recent list belongs to one gateway: reload it when the connection changes.
+  const connection = useActiveConnection();
+  const [orderFor, setOrderFor] = useState(connection);
+  if (orderFor !== connection) {
+    setOrderFor(connection);
+    setOrder(readRecentOrder());
+  }
   const nextOrder = useMemo(
     () =>
       input.conversations.length === 0

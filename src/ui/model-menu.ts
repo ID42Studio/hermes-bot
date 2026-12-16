@@ -1,7 +1,7 @@
 import { REASONING_EFFORTS } from "../chat/session-policy";
 import type { ModelOption } from "../chat/native";
+import { scopedKey } from "../connection-scope";
 
-const RECENT_KEY = "hermes-bot.recent-models";
 const RECENT_LIMIT = 4;
 
 /** Names the gateway slug does not title-case cleanly. */
@@ -59,7 +59,7 @@ export function providerLabel(slug: string): string {
 export function readRecentModelIds(storage: Pick<Storage, "getItem"> | null): string[] {
   if (!storage) return [];
   try {
-    const raw = storage.getItem(RECENT_KEY);
+    const raw = storage.getItem(scopedKey("recent-models"));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -76,7 +76,7 @@ export function rememberRecentModel(storage: StorageLike | null, id: string): st
     RECENT_LIMIT,
   );
   try {
-    storage?.setItem(RECENT_KEY, JSON.stringify(next));
+    storage?.setItem(scopedKey("recent-models"), JSON.stringify(next));
   } catch {
     // Private mode can reject localStorage. The in-memory list still updates.
   }

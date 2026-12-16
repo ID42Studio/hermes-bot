@@ -146,6 +146,7 @@ import {
   upsertPrompt,
   type ShownPrompt,
 } from "../chat/clarify";
+import { setActiveConnection } from "../connection-scope";
 import { openEventStore } from "../chat/store";
 import type { FrameSocket } from "../protocol/socket";
 
@@ -212,6 +213,7 @@ async function readTauriStatus(): Promise<{
   has_password: boolean;
   auth?: string;
   has_session?: boolean;
+  connection_id?: string;
 } | null> {
   if (!isTauri()) return null;
   const { invoke } = await import("@tauri-apps/api/core");
@@ -1120,11 +1122,12 @@ export function useChat() {
       try {
         if (isTauri() && credentials) {
           const { invoke } = await import("@tauri-apps/api/core");
-          await invoke("credentials_save", {
+          const connection = await invoke<string>("credentials_save", {
             serverUrl: credentials.serverUrl,
             username: credentials.username,
             password: credentials.password,
           });
+          setActiveConnection(connection);
         }
         const socket = await openSocket(credentials);
         await attachClient(socket);
@@ -1169,7 +1172,10 @@ export function useChat() {
       setFailure(null);
       try {
         const { invoke } = await import("@tauri-apps/api/core");
-        const saved = await invoke<{ server_url: string }>("cloud_sign_in", { serverUrl });
+        const saved = await invoke<{ server_url: string; connection_id: string }>("cloud_sign_in", {
+          serverUrl,
+        });
+        setActiveConnection(saved.connection_id ?? "");
         setAuthMode("oauth");
         setServerUrl(saved.server_url);
         setUsername("");
@@ -1239,6 +1245,7 @@ export function useChat() {
     void (async () => {
       const saved = await readTauriStatus();
       if (cancelled) return;
+      setActiveConnection(saved?.connection_id ?? "");
       if (saved?.server_url) setServerUrl(saved.server_url);
       if (saved?.username) setUsername(saved.username);
       if (saved?.auth === "oauth") setAuthMode("oauth");

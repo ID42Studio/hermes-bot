@@ -9,16 +9,15 @@ import {
 } from "../chat/attention";
 import type { PreviewEntry } from "../chat/preview";
 import type { CronJob } from "../tasks/model";
+import { scopedKey, useActiveConnection } from "../connection-scope";
 import { Modal } from "./modal";
 import { notify, setWindowTitle } from "./notify";
 
 type T = (key: MessageKey) => string;
 
-const SEEN_KEY = "hermes-bot.failed-seen";
-
 function readSeen(): Set<string> {
   try {
-    const raw = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as unknown;
+    const raw = JSON.parse(localStorage.getItem(scopedKey("failed-seen")) ?? "[]") as unknown;
     return new Set(Array.isArray(raw) ? raw.filter((item) => typeof item === "string") : []);
   } catch {
     return new Set();
@@ -27,7 +26,7 @@ function readSeen(): Set<string> {
 
 function storeSeen(seen: Set<string>): void {
   try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-200)));
+    localStorage.setItem(scopedKey("failed-seen"), JSON.stringify([...seen].slice(-200)));
   } catch {
     // Dismissals still hold for this session.
   }
@@ -56,6 +55,13 @@ export function useAttention(input: {
   notifyEnabled: boolean;
 }): Attention {
   const [seen, setSeen] = useState(readSeen);
+  // Dismissals belong to one gateway: reload them when the connection changes.
+  const connection = useActiveConnection();
+  const [seenFor, setSeenFor] = useState(connection);
+  if (seenFor !== connection) {
+    setSeenFor(connection);
+    setSeen(readSeen());
+  }
   const notified = useRef(new Set<string>());
   const waiting = useMemo(
     () =>

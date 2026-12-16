@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connections-update"
+description = "Enables the connections_update command without any pre-configured scope."
+commands.allow = ["connections_update"]
+
+[[permission]]
+identifier = "deny-connections-update"
+description = "Denies the connections_update command without any pre-configured scope."
+commands.deny = ["connections_update"]

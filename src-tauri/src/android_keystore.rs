@@ -12,7 +12,6 @@ use jni::JNIEnv;
 use crate::secrets::Login;
 
 const ALIAS: &str = "dev.hermes.bot.credentials";
-const FILE_NAME: &str = "credentials.bin";
 
 /// Turn a local JNI reference into a global one.
 ///
@@ -28,16 +27,18 @@ macro_rules! keep {
     }};
 }
 
-pub fn save(dir: &Path, login: &Login) -> Result<(), String> {
+/// `path` is the ciphertext file, one per saved connection (see `secrets.rs`).
+pub fn save(path: &Path, login: &Login) -> Result<(), String> {
     let plain = serde_json::to_vec(login).map_err(|error| format!("locked|{error}"))?;
     let sealed = with_env(|env| crypt(env, &plain, true))?;
-    std::fs::create_dir_all(dir).map_err(|error| format!("locked|{error}"))?;
-    std::fs::write(dir.join(FILE_NAME), sealed).map_err(|error| format!("locked|{error}"))?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("locked|{error}"))?;
+    }
+    std::fs::write(path, sealed).map_err(|error| format!("locked|{error}"))?;
     Ok(())
 }
 
-pub fn load(dir: &Path) -> Result<Option<Login>, String> {
-    let path = dir.join(FILE_NAME);
+pub fn load(path: &Path) -> Result<Option<Login>, String> {
     if !path.exists() {
         return Ok(None);
     }
@@ -47,8 +48,7 @@ pub fn load(dir: &Path) -> Result<Option<Login>, String> {
     Ok(Some(login))
 }
 
-pub fn clear(dir: &Path) -> Result<(), String> {
-    let path = dir.join(FILE_NAME);
+pub fn clear(path: &Path) -> Result<(), String> {
     if path.exists() {
         std::fs::remove_file(path).map_err(|error| format!("locked|{error}"))?;
     }
