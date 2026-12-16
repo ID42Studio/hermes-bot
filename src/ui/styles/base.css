@@ -323,6 +323,15 @@ fieldset.plain:disabled {
   width: 48px;
   padding: 0;
 }
+/* Read by screen readers, not drawn. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .menu-pop .menu-sep {
   height: 1px;
   margin: 4px 6px;

@@ -369,3 +369,22 @@
   background: var(--inverse);
   color: var(--on-inverse);
 }
+/* In the panel, Edit bot is named by the header's pressed button. The row
+   under it only offers the way back, as a labeled button. */
+.side-panel .panel-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding: 0 10px 0 4px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.side-panel .panel-back svg {
+  width: 16px;
+  height: 16px;
+}
+.side-panel .edit-head {
+  padding-top: 10px;
+  padding-bottom: 6px;
+}

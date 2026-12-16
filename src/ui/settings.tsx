@@ -63,45 +63,43 @@ export function Settings(props: {
         />
         <LockedFields locked={action.pending}>
           <h3 className="form-section">{props.t("settings.preferences")}</h3>
-          <label>
-            {props.t("onboarding.language")}
-            <select
+          <div className="field">
+            <span id="settings-language">{props.t("onboarding.language")}</span>
+            <Segmented
+              labelledBy="settings-language"
               value={props.locale}
-              onChange={(event) => props.setLocale(event.target.value as "pt-BR" | "en")}
-            >
-              <option value="en">{props.t("settings.langEn")}</option>
-              <option value="pt-BR">{props.t("settings.langPt")}</option>
-            </select>
-          </label>
-          <label>
-            {props.t("settings.theme")}
-            <select
+              options={[
+                { value: "pt-BR", label: props.t("settings.langPt") },
+                { value: "en", label: props.t("settings.langEn") },
+              ]}
+              onChange={(value) => props.setLocale(value as "pt-BR" | "en")}
+            />
+          </div>
+          <div className="field">
+            <span id="settings-theme-label">{props.t("settings.theme")}</span>
+            <Segmented
+              labelledBy="settings-theme-label"
+              testId="settings-theme"
               value={theme}
-              data-testid="settings-theme"
-              onChange={(event) => setTheme(event.target.value as Theme)}
-            >
-              <option value="system">{props.t("settings.themeSystem")}</option>
-              <option value="light">{props.t("settings.themeLight")}</option>
-              <option value="dark">{props.t("settings.themeDark")}</option>
-            </select>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={props.notifyEnabled}
-              data-testid="settings-notify"
-              onChange={(event) => props.onNotify(event.target.checked)}
+              options={[
+                { value: "system", label: props.t("settings.themeSystem") },
+                { value: "light", label: props.t("settings.themeLight") },
+                { value: "dark", label: props.t("settings.themeDark") },
+              ]}
+              onChange={(value) => setTheme(value as Theme)}
             />
-            {props.t("settings.notify")}
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={props.debugEnabled}
-              onChange={(event) => props.onDebug(event.target.checked)}
-            />
-            {props.t("debug.enable")}
-          </label>
+          </div>
+          <SwitchRow
+            label={props.t("settings.notify")}
+            checked={props.notifyEnabled}
+            testId="settings-notify"
+            onChange={props.onNotify}
+          />
+          <SwitchRow
+            label={props.t("debug.enable")}
+            checked={props.debugEnabled}
+            onChange={props.onDebug}
+          />
           {props.debugEnabled ? (
             <p className="note">
               {props.t("debug.hint")} {props.debugPath}
@@ -147,7 +145,7 @@ export function Settings(props: {
         <PendingNote show={action.slow} text={props.t("pending.slowSaveSettings")} />
         <div className="choices">
           <button className="quiet" type="button" disabled={action.pending} onClick={close}>
-            {props.t("nav.cancel")}
+            {password ? props.t("nav.cancel") : props.t("nav.close")}
           </button>
           <PendingButton
             pending={action.pending}
@@ -159,5 +157,59 @@ export function Settings(props: {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** A small set of choices in the segmented control the side panel uses for its tabs. */
+function Segmented(props: {
+  labelledBy: string;
+  value: string;
+  options: { value: string; label: string }[];
+  testId?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div
+      className="segmented pick"
+      role="radiogroup"
+      aria-labelledby={props.labelledBy}
+      data-testid={props.testId}
+    >
+      {props.options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={props.value === option.value}
+          data-value={option.value}
+          onClick={() => props.onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A setting that is on or off, with the same switch as the bot's tools. */
+function SwitchRow(props: {
+  label: string;
+  checked: boolean;
+  testId?: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="switch-row">
+      <span>{props.label}</span>
+      <button
+        type="button"
+        role="switch"
+        className={props.checked ? "switch on" : "switch"}
+        aria-checked={props.checked}
+        aria-label={props.label}
+        data-testid={props.testId}
+        onClick={() => props.onChange(!props.checked)}
+      />
+    </div>
   );
 }
