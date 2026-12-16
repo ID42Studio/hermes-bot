@@ -1,3 +1,4 @@
+import { apiBase } from "../protocol/relay";
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { hermesBotMeta } from "../bots/avatar";
 import { saveHermesColor, type ColorSaveOutcome } from "../bots/avatar-sync";
@@ -94,7 +95,7 @@ export function useBotActions(deps: BotActionDeps) {
         if (/^#[0-9a-f]{6}$/i.test(input.color)) {
           await pushAvatarColor(
             client,
-            credentialsRef.current?.serverUrl || serverUrl,
+            apiBase(credentialsRef.current?.serverUrl || serverUrl),
             name,
             input.color,
           );
@@ -125,7 +126,8 @@ export function useBotActions(deps: BotActionDeps) {
       const description = input.description.trim();
       const current = profilesRef.current.find((row) => row.name === name);
       const requested = input.name.trim();
-      const server = credentialsRef.current?.serverUrl || serverUrl;
+      // Colors are kept per gateway (see colorFor).
+      const server = apiBase(credentialsRef.current?.serverUrl || serverUrl);
       const shown = (current?.display_name || current?.name || name).trim();
       const renaming = name === "default" ? requested !== shown : requested !== name;
       if (renaming && name !== "default" && profileIdProblem(requested)) {

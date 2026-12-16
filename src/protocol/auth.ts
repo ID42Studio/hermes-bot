@@ -300,6 +300,17 @@ export async function patchProfileName(
   };
 }
 
+/** The host's one-use ticket for a socket on its relay to another saved gateway. */
+export async function mintRelayTicket(
+  base: string,
+  jar: CookieJar,
+  fetchImpl: FetchLike = fetch,
+): Promise<TicketResponse> {
+  const url = new URL(joinServer(base, SOCKET_TICKET_PATH));
+  url.searchParams.set("socket", "relay");
+  return postTicket(url.toString(), jar, fetchImpl);
+}
+
 export async function mintGatewayTicket(
   base: string,
   jar: CookieJar,

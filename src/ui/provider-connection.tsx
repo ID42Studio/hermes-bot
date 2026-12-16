@@ -29,6 +29,8 @@ export function ProviderConnection(props: {
   serverUrl: string;
   profile: string;
   onBusy: (busy: boolean) => void;
+  /** Name of the gateway the provider settings are written to, on a multi-gateway host. */
+  gatewayName?: string;
 }) {
   const { pending, slow, error, setError, run, finish } = usePendingAction();
   const tRef = useRef(props.t);
@@ -216,6 +218,11 @@ export function ProviderConnection(props: {
     >
       <h3 className="form-section">{props.t("settings.provider")}</h3>
       <p className="note">{props.t("settings.providerNote")}</p>
+      {props.gatewayName ? (
+        <p className="note" data-testid="provider-target">
+          {props.t("gateways.providerFor").replace("{name}", props.gatewayName)}
+        </p>
+      ) : null}
       {loading ? <p className="note">{props.t("settings.providerLoading")}</p> : null}
       {catalog ? (
         <>

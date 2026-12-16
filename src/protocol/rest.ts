@@ -1,3 +1,4 @@
+import { apiBase } from "./relay";
 import { isTauri } from "../bridge/link";
 import { formatHttpDetail } from "./http-error";
 
@@ -22,7 +23,8 @@ export async function gatewayRest(
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke("gateway_http", { method, path, body: body ?? null });
   }
-  const url = new URL(path, base.endsWith("/") ? base : `${base}/`);
+  const root = apiBase(base);
+  const url = new URL(path.slice(1), root.endsWith("/") ? root : `${root}/`);
   const response = await fetch(url, {
     method,
     credentials: "include",

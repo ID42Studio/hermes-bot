@@ -1,0 +1,137 @@
+/**
+ * @vitest-environment happy-dom
+ * @vitest-environment-options {"url": "http://127.0.0.1:18751/"}
+ */
+import { act } from "react";
+import { createRoot, type Root as ReactRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { startMock } from "../../mock/gateway.mjs";
+import { Root } from "./root";
+
+// The demo button signs in to window.location.origin, so the page origin and
+// the mock port match.
+const PORT = 18751;
+
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+let host: HTMLDivElement;
+
+function find(testId: string): HTMLElement | null {
+  return host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+}
+
+function get(testId: string): HTMLElement {
+  const node = find(testId);
+  if (!node) throw new Error(`missing [data-testid="${testId}"]`);
+  return node;
+}
+
+async function waitFor(check: () => boolean, label: string, timeoutMs = 5000) {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting for ${label}`);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+  }
+}
+
+async function click(node: HTMLElement) {
+  await act(async () => {
+    node.click();
+  });
+}
+
+const text = () => host.textContent ?? "";
+const page = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+async function submitForm(form: HTMLElement) {
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+const botName = () => find("bot-default")?.textContent ?? "";
+
+describe("switching gateways on the Hermes host", () => {
+  let mock: Awaited<ReturnType<typeof startMock>>;
+  let root: ReactRoot;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    mock = await startMock({ port: PORT });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root.render(<Root />));
+    await waitFor(() => find("demo-login") !== null, "the sign-in form");
+    await click(get("demo-login"));
+    await waitFor(() => botName().includes("Hermes"), "the host's bots");
+  });
+
+  afterEach(async () => {
+    const account = find("account-menu");
+    if (account) {
+      await click(account);
+      await click(get("logout"));
+      const confirm = find("confirm-logout");
+      if (confirm) {
+        await act(async () => {
+          confirm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        });
+      }
+      await waitFor(() => find("demo-login") !== null, "sign-out");
+    }
+    await act(async () => root.unmount());
+    host.remove();
+    document.body.innerHTML = "";
+    await mock.close();
+  });
+
+  it("lists the host's gateways and opens another one through the relay", async () => {
+    await waitFor(() => find("account-gateway") !== null, "the account line");
+    await click(get("account-menu"));
+    await waitFor(() => find("account-gateway-homelab") !== null, "the gateway in the menu");
+    expect(get("account-gateway").textContent).toBe("Este computador");
+    await click(get("account-gateway-homelab"));
+
+    // The mock's default bot has delegated work running, so the switch asks first.
+    await waitFor(() => page("confirm-switch-gateway") !== null, "the busy confirmation");
+    expect(page("confirm-switch-gateway")?.textContent).toContain("busy");
+    await submitForm(page("confirm-switch-gateway")!);
+
+    await waitFor(() => botName().includes("Atlas"), "the relayed gateway's bots");
+    expect(text()).not.toContain("Pesquisa");
+    await waitFor(() => get("account-gateway").textContent === "Homelab", "the open gateway");
+    expect(localStorage.getItem("hermes-bot.preview-gateway")).toBe("homelab");
+
+    await click(get("account-menu"));
+    await waitFor(() => find("account-gateway-own") !== null, "the way back");
+    await click(get("account-gateway-own"));
+    await waitFor(() => page("confirm-switch-gateway") !== null, "the busy confirmation");
+    await submitForm(page("confirm-switch-gateway")!);
+    await waitFor(() => botName().includes("Hermes"), "the host's bots again");
+    expect(localStorage.getItem("hermes-bot.preview-gateway")).toBeNull();
+  });
+
+  it("shows the gateways in Settings and names the provider's gateway", async () => {
+    await click(get("account-menu"));
+    await click(get("account-settings"));
+    await waitFor(
+      () => document.querySelector('[data-testid="gateways-section"]') !== null,
+      "the section",
+    );
+    const section = document.querySelector<HTMLElement>('[data-testid="gateways-section"]')!;
+    expect(section.textContent).toContain("Este computador");
+    expect(section.textContent).toContain("Homelab");
+    expect(section.querySelector('[data-testid="gateway-current"]')).not.toBeNull();
+    expect(section.querySelector('[data-testid="gateway-switch-homelab"]')).not.toBeNull();
+    await waitFor(
+      () => document.querySelector('[data-testid="provider-target"]') !== null,
+      "the provider's gateway",
+    );
+    expect(document.querySelector('[data-testid="provider-target"]')?.textContent).toContain(
+      "Este computador",
+    );
+    await click(document.querySelector<HTMLElement>('[data-testid="settings-close"]')!);
+  });
+});

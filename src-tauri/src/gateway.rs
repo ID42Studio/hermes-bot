@@ -9,12 +9,19 @@ use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::debug_log::DebugLog;
-use crate::headers::{auth_headers, native_headers, redact, websocket_request, GATEWAY_PROTOCOL};
+use crate::headers::{
+    auth_headers, native_headers, redact, relay_websocket_request, websocket_request,
+    GATEWAY_PROTOCOL,
+};
 use crate::native_oauth;
 use crate::secrets::{self, Login, Slot};
 
 const SOCKET_PATH: &str = "/api/webapp/socket-ticket?socket=gateway";
 const FALLBACK_PATH: &str = "/api/auth/ws-ticket";
+/// One-use ticket that admits a socket on the host's relay to another gateway.
+const RELAY_TICKET_PATH: &str = "/api/webapp/socket-ticket?socket=relay";
+/// The host's list of saved gateways, shared with Hermes Desktop and the Webapp.
+const HOST_GATEWAYS_PATH: &str = "/api/gateway-connections";
 
 pub struct Gateway {
     /// `(oauth, client)`. OAuth uses a jar with no cookies so a leftover
@@ -51,8 +58,10 @@ impl Gateway {
         &self,
         app: AppHandle,
         connection: String,
-        login: Login,
+        mut login: Login,
+        relay: String,
     ) -> Result<(), String> {
+        login.relay = relay;
         install_crypto();
         self.disconnect().await;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -107,8 +116,12 @@ impl Gateway {
         };
 
         let login = self.signed_in().await.unwrap_or(login);
-        let url = websocket_url(&login.server_url)?;
-        let request = websocket_request(&url, &ticket)?;
+        let url = websocket_url(&login.api_base())?;
+        let request = if login.relay.is_empty() {
+            websocket_request(&url, &ticket)?
+        } else {
+            relay_websocket_request(&url, &ticket, &login.server_url)?
+        };
         let hidden = vec![
             ticket.clone(),
             login.password.clone(),
@@ -129,7 +142,10 @@ impl Gateway {
             .get("sec-websocket-protocol")
             .and_then(|value| value.to_str().ok())
             .unwrap_or("");
-        if selected != GATEWAY_PROTOCOL {
+        // The relay accepts with whatever the other gateway chose; a gateway
+        // that admits a query ticket may choose none.
+        let relayed_plain = !login.relay.is_empty() && selected.is_empty();
+        if selected != GATEWAY_PROTOCOL && !relayed_plain {
             let message = "protocol|server did not select hermes-gateway-v1";
             let _ = app.emit("gateway://state", format!("error:{message}"));
             return Err(message.into());
@@ -333,6 +349,43 @@ impl Gateway {
         json_body(response).await
     }
 
+    /// The gateways saved on the signed-in Hermes host (`GET /api/gateway-connections`),
+    /// always asked of the host itself, whichever gateway the socket is on.
+    pub async fn host_gateways(&self) -> Result<serde_json::Value, String> {
+        let mut login = self.signed_in().await?;
+        login.relay.clear();
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = send_api(
+            &client,
+            &login,
+            reqwest::Method::GET,
+            HOST_GATEWAYS_PATH,
+            None,
+        )
+        .await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |mut fresh| {
+                let client = client.clone();
+                fresh.relay.clear();
+                async move {
+                    send_api(
+                        &client,
+                        &fresh,
+                        reqwest::Method::GET,
+                        HOST_GATEWAYS_PATH,
+                        None,
+                    )
+                    .await
+                }
+            })
+            .await?;
+        if response.status().as_u16() == 404 {
+            // An older host has no shared list: only its own gateway.
+            return Ok(serde_json::json!({ "connections": [] }));
+        }
+        json_body(response).await
+    }
+
     /// `POST /api/chat/file-upload` multipart field `file`. Cap is 16 MiB.
     pub async fn upload_file(
         &self,
@@ -479,7 +532,8 @@ impl Gateway {
         current: &Login,
     ) -> Result<Login, String> {
         match native_oauth::refresh(current).await {
-            Ok(next) => {
+            Ok(mut next) => {
+                next.relay = current.relay.clone();
                 self.store_refreshed(&connection, &next).await?;
                 Ok(next)
             }
@@ -598,7 +652,7 @@ async fn patch_profile(
     name: &str,
     new_name: &str,
 ) -> Result<reqwest::Response, String> {
-    let (method, url, body) = profile_patch_parts(&login.server_url, name, new_name)?;
+    let (method, url, body) = profile_patch_parts(&login.api_base(), name, new_name)?;
     client
         .request(method, url)
         .headers(session_headers(login))
@@ -651,12 +705,8 @@ async fn send_api(
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<reqwest::Response, String> {
-    let url = reqwest::Url::parse(&format!(
-        "{}{}",
-        login.server_url.trim_end_matches('/'),
-        path
-    ))
-    .map_err(|error| format!("invalid_url|{error}"))?;
+    let url = reqwest::Url::parse(&format!("{}{}", login.api_base(), path))
+        .map_err(|error| format!("invalid_url|{error}"))?;
     let mut request = client.request(method, url).headers(session_headers(login));
     if let Some(body) = body {
         request = request.json(&body);
@@ -797,11 +847,8 @@ async fn get_cron(
     login: &Login,
     profile: &str,
 ) -> Result<reqwest::Response, String> {
-    let mut url = reqwest::Url::parse(&format!(
-        "{}/api/cron/jobs",
-        login.server_url.trim_end_matches('/')
-    ))
-    .map_err(|error| format!("invalid_url|{error}"))?;
+    let mut url = reqwest::Url::parse(&format!("{}/api/cron/jobs", login.api_base()))
+        .map_err(|error| format!("invalid_url|{error}"))?;
     if !profile.is_empty() {
         url.query_pairs_mut().append_pair("profile", profile);
     }
@@ -820,11 +867,8 @@ async fn post_file(
     name: &str,
     bytes: &[u8],
 ) -> Result<reqwest::Response, String> {
-    let mut url = reqwest::Url::parse(&format!(
-        "{}/api/chat/file-upload",
-        login.server_url.trim_end_matches('/')
-    ))
-    .map_err(|error| format!("invalid_url|{error}"))?;
+    let mut url = reqwest::Url::parse(&format!("{}/api/chat/file-upload", login.api_base()))
+        .map_err(|error| format!("invalid_url|{error}"))?;
     if !profile.is_empty() {
         url.query_pairs_mut().append_pair("profile", profile);
     }
@@ -860,11 +904,8 @@ async fn post_image(
     filename: &str,
     data_url: &str,
 ) -> Result<reqwest::Response, String> {
-    let mut url = reqwest::Url::parse(&format!(
-        "{}/api/chat/image-upload",
-        login.server_url.trim_end_matches('/')
-    ))
-    .map_err(|error| format!("invalid_url|{error}"))?;
+    let mut url = reqwest::Url::parse(&format!("{}/api/chat/image-upload", login.api_base()))
+        .map_err(|error| format!("invalid_url|{error}"))?;
     if !profile.is_empty() {
         url.query_pairs_mut().append_pair("profile", profile);
     }
@@ -892,11 +933,8 @@ async fn download_file(
     path: &str,
     profile: &str,
 ) -> Result<reqwest::Response, String> {
-    let mut url = reqwest::Url::parse(&format!(
-        "{}/api/files/download",
-        login.server_url.trim_end_matches('/')
-    ))
-    .map_err(|error| format!("invalid_url|{error}"))?;
+    let mut url = reqwest::Url::parse(&format!("{}/api/files/download", login.api_base()))
+        .map_err(|error| format!("invalid_url|{error}"))?;
     {
         let mut query = url.query_pairs_mut();
         query.append_pair("path", path);
@@ -952,6 +990,20 @@ async fn login_password(client: &reqwest::Client, login: &Login) -> Result<(), S
 async fn mint_ticket(client: &reqwest::Client, login: &Login) -> Result<String, String> {
     let base = login.server_url.trim_end_matches('/');
     let headers = session_headers(login);
+    if !login.relay.is_empty() {
+        let response = client
+            .post(format!("{base}{RELAY_TICKET_PATH}"))
+            .headers(headers)
+            .send()
+            .await
+            .map_err(|error| format!("network|{error}"))?;
+        if response.status().as_u16() == 404 {
+            return Err(
+                "relay_unsupported|This Hermes host does not relay to other gateways".into(),
+            );
+        }
+        return read_ticket(response).await;
+    }
     // A bearer session uses the auth ticket. The webapp socket ticket is the
     // cookie path, and a session-token ticket does not open the signed-in socket.
     let (primary, fallback) = if login.access_bearer().is_some() {

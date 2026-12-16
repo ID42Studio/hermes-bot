@@ -13,6 +13,9 @@ import {
 import { useTheme, type Theme } from "./theme";
 import { InsecureServerNote } from "./insecure-server-note";
 import { useAppVersion } from "./about";
+import type { HostGateways } from "../gateways";
+import { findGateway } from "../gateways";
+import { GatewaysSection } from "./gateways-ui";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -31,6 +34,10 @@ export function Settings(props: {
   onAbout: () => void;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
+  /** The host's gateways; the section shows only when there is more than one. */
+  gateways?: HostGateways | null;
+  gatewayRoute?: string;
+  onSwitchGateway?: (id: string) => void;
 }) {
   const [password, setPassword] = useState("");
   const [server, setServer] = useState(props.serverUrl);
@@ -42,6 +49,11 @@ export function Settings(props: {
   const dirty = cloud ? server.trim() !== props.serverUrl.trim() : Boolean(password);
   const busy = action.pending || providerBusy;
   const version = useAppVersion();
+  const multiGateway = Boolean(props.gateways && props.gateways.others.length > 0);
+  const gatewayName =
+    multiGateway && props.gateways
+      ? findGateway(props.gateways, props.gatewayRoute ?? "")?.label
+      : undefined;
   const close = () => {
     if (busy) return;
     props.onClose();
@@ -130,7 +142,17 @@ export function Settings(props: {
             serverUrl={props.serverUrl}
             profile={props.profile}
             onBusy={setProviderBusy}
+            gatewayName={gatewayName}
           />
+          {multiGateway && props.gateways ? (
+            <GatewaysSection
+              t={props.t}
+              list={props.gateways}
+              current={props.gatewayRoute ?? ""}
+              disabled={busy}
+              onSwitch={(id) => props.onSwitchGateway?.(id)}
+            />
+          ) : null}
           <h3 className="form-section">{props.t("settings.account")}</h3>
           {cloud ? (
             <>

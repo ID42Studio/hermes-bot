@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./ui/App";
+import { Root } from "./ui/root";
 import { installViewportHeight } from "./ui/modal";
 import { installOverlayEscape } from "./ui/overlays";
 import { installRotationBlur, markAndroidDevice } from "./ui/pointer";
@@ -20,7 +20,7 @@ const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <Root />
     </StrictMode>,
   );
 }

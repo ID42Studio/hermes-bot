@@ -1,3 +1,4 @@
+import { apiBase } from "../protocol/relay";
 import { isTauri } from "../bridge/link";
 import { fileNameOf } from "./refs";
 
@@ -49,7 +50,8 @@ export async function fetchGatewayFile(
       bytes,
     };
   }
-  const url = new URL("/api/files/download", base.endsWith("/") ? base : `${base}/`);
+  const root = apiBase(base);
+  const url = new URL("api/files/download", root.endsWith("/") ? root : `${root}/`);
   url.searchParams.set("path", path);
   if (profile) url.searchParams.set("profile", profile);
   const response = await fetch(url, { credentials: "include" });

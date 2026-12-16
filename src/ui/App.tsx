@@ -28,12 +28,12 @@ import { ensureNotifyPermission, readNotifyEnabled, storeNotifyEnabled } from ".
 import { useChat } from "./useChat";
 import { parseTrayTarget, type TrayCandidate } from "../tray/recent";
 import { useDesktopTray } from "../tray/sync";
-import { colorFor, labelFor, bannerText, Wing } from "./app-shared";
+import { colorFor, labelFor, bannerText, hostOf, Wing } from "./app-shared";
 import { Onboarding } from "./onboarding";
 import { Sidebar } from "./sidebar";
 import { RoomActions } from "./room-actions";
 import { RoomTranscript, Transcript } from "./transcript";
-import { NewBotDialog, NewRoomDialog } from "./dialogs";
+import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
 import { About } from "./about";
 import { IndicatorGallery } from "./indicator-gallery";
@@ -61,6 +61,18 @@ export function App() {
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  /** A switch that waits for the user to confirm, because a bot is busy. */
+  const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const multiGateway = Boolean(chat.hostGateways && chat.hostGateways.others.length > 0);
+  const requestSwitch = (id: string) => {
+    chat.setSettingsOpen(false);
+    const busy =
+      chat.streaming ||
+      chat.workingBots.length > 0 ||
+      chat.prompts.some((prompt) => prompt.status === "open");
+    if (busy) setSwitchTarget(id);
+    else void chat.switchGateway(id);
+  };
   const leaveGuard = useRef<() => boolean>(() => true);
   const bindLeave = useRef((ask: () => boolean) => {
     leaveGuard.current = ask;
@@ -272,6 +284,14 @@ export function App() {
           onDebug={(enabled) => void chat.setDebug(enabled)}
           busy={chat.status === "connecting"}
           showDemo={!chat.tauri}
+          backToHost={
+            chat.gatewayRoute
+              ? {
+                  label: chat.hostGateways?.own.label || hostOf(chat.serverUrl),
+                  onBack: () => void chat.switchGateway(""),
+                }
+              : null
+          }
           authMode={chat.authMode}
           onSubmit={(password) =>
             void chat.connectWith({ serverUrl: chat.serverUrl, username: chat.username, password })
@@ -394,6 +414,9 @@ export function App() {
         onSettings={() => chat.setSettingsOpen(true)}
         onAbout={() => setAboutOpen(true)}
         onLogout={() => chat.logout()}
+        gateways={chat.hostGateways}
+        gatewayRoute={chat.gatewayRoute}
+        onSwitchGateway={requestSwitch}
         onDeleteBot={(name) => chat.deleteBot(name)}
       />
       {/* The library opens a file through this session, so the panel is a child of it. */}
@@ -902,6 +925,28 @@ export function App() {
             if (failure) throw new Error(bannerText(t, failure.code, failure.detail));
             chat.setSettingsOpen(false);
           }}
+          gateways={chat.hostGateways}
+          gatewayRoute={chat.gatewayRoute}
+          onSwitchGateway={requestSwitch}
+        />
+      ) : null}
+      {switchTarget !== null ? (
+        <ConfirmDialog
+          title={t("gateways.busyTitle").replace(
+            "{name}",
+            chat.activeGateway?.label ?? t("app.name"),
+          )}
+          body={t("gateways.busyBody")}
+          confirmLabel={t("gateways.switch")}
+          cancelLabel={t("nav.cancel")}
+          pendingLabel={t("gateways.switching")}
+          slowText={t("gateways.switching")}
+          errorFallback={t("gateways.failed")}
+          testId="confirm-switch-gateway"
+          onCancel={() => setSwitchTarget(null)}
+          onConfirm={async () => {
+            await chat.switchGateway(switchTarget);
+          }}
         />
       ) : null}
       {aboutOpen ? (
@@ -909,6 +954,7 @@ export function App() {
           t={t}
           locale={chat.locale}
           serverUrl={chat.serverUrl}
+          gatewayName={multiGateway ? chat.activeGateway?.label : undefined}
           connected={chat.status === "open"}
           onClose={() => setAboutOpen(false)}
         />

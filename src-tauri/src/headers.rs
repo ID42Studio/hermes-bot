@@ -62,6 +62,36 @@ pub fn websocket_request(url: &str, ticket: &str) -> Result<Request<()>, String>
     Ok(request)
 }
 
+/// Socket on a Hermes host's relay to another gateway it saved. The host admits
+/// it with its own one-use `relay_ticket`, which the relay only reads from the
+/// query, and checks that the Origin names the host. Only the public protocol
+/// is offered: the relay passes it on, and the other gateway's credential is
+/// added by the host for this dial.
+pub fn relay_websocket_request(url: &str, ticket: &str, host: &str) -> Result<Request<()>, String> {
+    if ticket.is_empty() || ticket.chars().any(|ch| ch.is_whitespace()) {
+        return Err("ticket|refusing an empty ticket".into());
+    }
+    let mut target = reqwest::Url::parse(url).map_err(|error| format!("network|{error}"))?;
+    target.query_pairs_mut().append_pair("relay_ticket", ticket);
+    let origin = reqwest::Url::parse(host)
+        .map_err(|error| format!("invalid_url|{error}"))?
+        .origin()
+        .ascii_serialization();
+    let mut request = target
+        .as_str()
+        .into_client_request()
+        .map_err(|error| format!("network|{error}"))?;
+    request.headers_mut().insert(
+        "sec-websocket-protocol",
+        HeaderValue::from_static(GATEWAY_PROTOCOL),
+    );
+    request.headers_mut().insert(
+        header::ORIGIN,
+        HeaderValue::from_str(&origin).map_err(|error| format!("invalid_url|{error}"))?,
+    );
+    Ok(request)
+}
+
 pub fn redact(message: &str, secrets: &[&str]) -> String {
     let mut output = message.to_string();
     for secret in secrets {
@@ -75,6 +105,26 @@ pub fn redact(message: &str, secrets: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relay_socket_carries_the_ticket_in_the_query_and_names_the_host() {
+        let request = relay_websocket_request(
+            "wss://hermes.example/api/relay/homelab/api/ws",
+            "tick-et_1",
+            "https://hermes.example/base",
+        )
+        .unwrap();
+        assert_eq!(
+            request.uri().to_string(),
+            "wss://hermes.example/api/relay/homelab/api/ws?relay_ticket=tick-et_1"
+        );
+        assert_eq!(request.headers()["origin"], "https://hermes.example");
+        assert_eq!(
+            request.headers()["sec-websocket-protocol"],
+            GATEWAY_PROTOCOL
+        );
+        assert!(relay_websocket_request("wss://h/api/ws", "", "https://h").is_err());
+    }
 
     #[test]
     fn native_login_omits_origin_and_fetch_metadata() {

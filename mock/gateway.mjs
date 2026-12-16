@@ -444,8 +444,9 @@ function canonicalSession(state, profileName) {
   };
 }
 
-export function startMock(options = {}) {
-  const state = {
+/** Every field one gateway keeps. A relayed gateway gets its own copy. */
+function freshState(options) {
+  return {
     publicUrl: "",
     username: options.username ?? "demo",
     password: options.password ?? "demo",
@@ -540,6 +541,46 @@ export function startMock(options = {}) {
     heldReplies: [],
     requestCounter: 0,
   };
+}
+
+/**
+ * The second gateway the mock host has saved (`/api/gateway-connections`),
+ * reached through `/api/relay/homelab`. It has its own bots and chats; the
+ * host's sign-in, cookies and tickets admit it, as the real relay does.
+ */
+const RELAYED = {
+  id: "homelab",
+  label: "Homelab",
+  url: "https://homelab.example",
+  profiles: [
+    {
+      ...PROFILES[0],
+      display_name: "Atlas",
+      description: "Homelab assistant",
+      ui_meta: { "hermes-bots": { color: "#1aa6a6", title: "Atlas" } },
+    },
+  ],
+};
+
+function relayedState(host, options) {
+  const relayed = freshState(options);
+  relayed.profiles = RELAYED.profiles.map((profile) => ({
+    ...profile,
+    ui_meta: { ...profile.ui_meta },
+  }));
+  relayed.sessions = { default: seedSessions().default ?? [] };
+  // The host's sign-in admits relayed calls.
+  relayed.tokens = host.tokens;
+  relayed.allowOrigins = host.allowOrigins;
+  relayed.host = host;
+  return relayed;
+}
+
+export function startMock(options = {}) {
+  const state = freshState(options);
+  state.relayTickets = new Map();
+  state.relays = new Map();
+  if (options.gateways !== false) state.relays.set(RELAYED.id, relayedState(state, options));
 
   const server = createServer(async (req, res) => {
     try {
@@ -564,6 +605,29 @@ export function startMock(options = {}) {
       socket.destroy();
       return;
     }
+    const relayed = url.pathname.match(/^\/api\/relay\/([^/]+)\/api\/ws$/);
+    if (relayed) {
+      // The host admits a relayed socket with its own one-use relay ticket in
+      // the query, and only with an Origin header that names the host.
+      const target = state.relays.get(decodeURIComponent(relayed[1]));
+      const ticket = url.searchParams.get("relay_ticket") ?? "";
+      const expiry = state.relayTickets.get(ticket);
+      state.relayTickets.delete(ticket);
+      if (
+        !target ||
+        !req.headers.origin ||
+        !wsOriginAllowed(req, state) ||
+        !ticket ||
+        !expiry ||
+        expiry < Date.now()
+      ) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => acceptSocket(ws, target));
+      return;
+    }
     if (url.pathname !== "/api/ws") {
       socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       socket.destroy();
@@ -586,12 +650,16 @@ export function startMock(options = {}) {
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
       state.publicUrl = `http://127.0.0.1:${port}`;
+      for (const relayed of state.relays.values()) relayed.publicUrl = state.publicUrl;
       resolve({
         url: state.publicUrl,
         port,
         close: () =>
           new Promise((done) => {
             for (const ws of state.sockets) ws.close();
+            for (const relayed of state.relays.values()) {
+              for (const ws of relayed.sockets) ws.close();
+            }
             server.close(() => done());
           }),
       });
@@ -1346,6 +1414,47 @@ async function route(req, res, state) {
   const url = new URL(req.url ?? "/", state.publicUrl || "http://127.0.0.1");
   const path = url.pathname;
 
+  const relayed = path.match(/^\/api\/relay\/([^/]+)(\/.*)$/);
+  if (relayed && state.relays) {
+    const target = state.relays.get(decodeURIComponent(relayed[1]));
+    if (!target) {
+      sendJson(res, 404, { error: "no_such_connection", detail: "No such gateway" });
+      return;
+    }
+    if (!requireSession(req, res, state)) return;
+    req.url = `${relayed[2]}${url.search}`;
+    await route(req, res, target);
+    return;
+  }
+
+  if (req.method === "GET" && path === "/api/gateway-connections" && state.relays) {
+    if (!requireSession(req, res, state)) return;
+    sendJson(res, 200, {
+      version: 1,
+      primary: "local",
+      secureTokenStorage: true,
+      connections: [
+        {
+          id: "local",
+          kind: "local",
+          label: "Este computador",
+          tokenSet: false,
+          tokenPreview: null,
+        },
+        ...[...state.relays.keys()].map((id) => ({
+          id,
+          kind: "remote",
+          label: RELAYED.label,
+          url: RELAYED.url,
+          authMode: "token",
+          tokenSet: true,
+          tokenPreview: "hx_…a1",
+        })),
+      ],
+    });
+    return;
+  }
+
   if (await handleAdmin(req, res, state, url, path)) return;
 
   if (path === "/api/host-terminal" || path.startsWith("/api/host-terminal/")) {
@@ -1754,6 +1863,17 @@ async function route(req, res, state) {
       return;
     }
     if (!requireSession(req, res, state)) return;
+    if (
+      path === "/api/webapp/socket-ticket" &&
+      url.searchParams.get("socket") === "relay" &&
+      state.relayTickets
+    ) {
+      const minted = mintTicket(state);
+      state.tickets.delete(minted.ticket);
+      state.relayTickets.set(minted.ticket, Date.now() + 30_000);
+      sendJson(res, 200, minted);
+      return;
+    }
     if (path === "/api/webapp/socket-ticket" && url.searchParams.get("socket") !== "gateway") {
       sendJson(res, 400, { detail: "Unknown socket" });
       return;

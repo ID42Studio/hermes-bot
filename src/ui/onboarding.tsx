@@ -24,6 +24,8 @@ export function Onboarding(props: {
   onSubmit: (password: string) => void;
   onCloud: () => void;
   onDemo: () => void;
+  /** Set when a gateway on the host failed to open: the way back to the host's own. */
+  backToHost?: { label: string; onBack: () => void } | null;
 }) {
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"password" | "cloud">(
@@ -163,6 +165,17 @@ export function Onboarding(props: {
           label={props.t("onboarding.submit")}
           pendingLabel={props.t("pending.signingIn")}
         />
+        {props.backToHost ? (
+          <button
+            className="quiet"
+            type="button"
+            data-testid="gateway-back"
+            disabled={props.busy}
+            onClick={props.backToHost.onBack}
+          >
+            {props.t("gateways.backTo").replace("{name}", props.backToHost.label)}
+          </button>
+        ) : null}
         {props.showDemo && !cloud ? (
           <button
             className="quiet"

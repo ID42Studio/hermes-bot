@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-host-gateways"
+description = "Enables the host_gateways command without any pre-configured scope."
+commands.allow = ["host_gateways"]
+
+[[permission]]
+identifier = "deny-host-gateways"
+description = "Denies the host_gateways command without any pre-configured scope."
+commands.deny = ["host_gateways"]

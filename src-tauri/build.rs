@@ -8,6 +8,8 @@ fn main() {
             "connections_activate",
             "connections_update",
             "connections_remove",
+            "host_gateways",
+            "gateway_select",
             "cloud_sign_in",
             "gateway_connect",
             "gateway_disconnect",

@@ -46,6 +46,11 @@ pub struct Connection {
     /// Unix seconds of the last activation; 0 when never used.
     #[serde(default)]
     pub last_used: i64,
+    /// Gateway on this host the app works with: an id from the host's own
+    /// list (`/api/gateway-connections`), reached through its relay. Empty
+    /// for the host's own gateway.
+    #[serde(default)]
+    pub route: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -208,6 +213,7 @@ fn migrate(dir: &Path) -> Result<Book, String> {
         username: login.username.clone(),
         color: book.next_color(),
         last_used: now(),
+        route: String::new(),
     });
     book.active = Some(id);
     write(dir, &book)?;
@@ -273,6 +279,7 @@ pub fn remember(dir: &Path, login: &Login) -> Result<String, String> {
                     username: login.username.clone(),
                     color,
                     last_used: 0,
+                    route: String::new(),
                 });
                 id
             }
@@ -306,6 +313,25 @@ pub fn activate(dir: &Path, id: &str) -> Result<(), String> {
             .ok_or_else(|| "invalid_connection|Unknown connection".to_string())?;
         entry.last_used = now();
         book.active = Some(id.to_string());
+        Ok(())
+    })
+}
+
+/// Pick which of the host's gateways the active connection opens.
+pub fn set_route(dir: &Path, route: &str) -> Result<(), String> {
+    let route = route.trim();
+    if route.len() > 200 || route.chars().any(|ch| ch.is_control() || ch == '/') {
+        return Err("invalid_connection|Gateway id is not valid".into());
+    }
+    with_book(dir, |book| {
+        let id = book
+            .active
+            .clone()
+            .ok_or_else(|| "invalid_credentials|Sign in first".to_string())?;
+        let entry = book
+            .get_mut(&id)
+            .expect("the active connection is in the book");
+        entry.route = route.to_string();
         Ok(())
     })
 }
@@ -582,6 +608,31 @@ pub(crate) mod tests {
             .is_some());
         assert!(activate(&sandbox.dir, &a).is_err());
         assert!(remove(&sandbox.dir, &a).is_err());
+    }
+
+    #[test]
+    fn route_is_kept_per_connection_and_defaults_to_the_host() {
+        let sandbox = sandbox("route");
+        let a = remember(&sandbox.dir, &password("https://a.example", "ada", "pa")).unwrap();
+        assert_eq!(open(&sandbox.dir).unwrap().active().unwrap().route, "");
+        set_route(&sandbox.dir, "homelab").unwrap();
+        let b = remember(&sandbox.dir, &password("https://b.example", "bob", "pb")).unwrap();
+        assert_eq!(open(&sandbox.dir).unwrap().active().unwrap().route, "");
+        activate(&sandbox.dir, &a).unwrap();
+        assert_eq!(
+            open(&sandbox.dir).unwrap().active().unwrap().route,
+            "homelab"
+        );
+        // Signing in again to the same host keeps the gateway picked there.
+        remember(&sandbox.dir, &password("https://a.example", "ada", "pa2")).unwrap();
+        assert_eq!(
+            open(&sandbox.dir).unwrap().active().unwrap().route,
+            "homelab"
+        );
+        set_route(&sandbox.dir, "").unwrap();
+        assert_eq!(open(&sandbox.dir).unwrap().active().unwrap().route, "");
+        assert!(set_route(&sandbox.dir, "a/b").is_err());
+        let _ = b;
     }
 
     #[test]
