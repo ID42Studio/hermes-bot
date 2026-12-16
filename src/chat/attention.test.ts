@@ -30,10 +30,19 @@ describe("attention", () => {
     let list = addWaiting([], request("1", "approval"), 10);
     list = addWaiting(list, request("2", "clarify", "s2"), 11);
     list = addWaiting(list, request("3", "widget.mystery"), 12);
-    expect(list.map((item) => item.kind)).toEqual(["approval", "clarify"]);
+    list = addWaiting(list, request("4", "vault.save_login"), 13);
+    list = addWaiting(list, request("5", "vault.unlock_prompt"), 14);
+    list = addWaiting(list, request("6", "vault.code"), 15);
+    expect(list.map((item) => item.kind)).toEqual([
+      "approval",
+      "clarify",
+      "secret",
+      "secret",
+      "secret",
+    ]);
     list = addWaiting(list, request("1", "approval"), 20);
     expect(list.find((item) => item.id === "1")?.at).toBe(10);
-    expect(removeWaiting(list, 2).map((item) => item.id)).toEqual(["1"]);
+    expect(removeWaiting(list, 2).map((item) => item.id)).toEqual(["4", "5", "6", "1"]);
   });
 
   it("counts waiting requests per bot through its continuous chat session", () => {

@@ -2,7 +2,17 @@
 
 import { REASONING_EFFORTS } from "./session-policy";
 
-export const SERVER_REQUESTS = ["approval", "clarify", "sudo", "secret"] as const;
+export const SERVER_REQUESTS = [
+  "approval",
+  "clarify",
+  "sudo",
+  "secret",
+  "vault.save_login",
+  "vault.unlock_prompt",
+  "vault.code",
+] as const;
+
+const VAULT_REQUESTS = ["vault.save_login", "vault.unlock_prompt", "vault.code"] as const;
 
 export const APPROVAL_CHOICES = ["once", "session", "always", "deny"] as const;
 
@@ -28,6 +38,24 @@ export interface ModelOption {
 
 export function acceptsServerRequest(method: string): boolean {
   return (SERVER_REQUESTS as readonly string[]).includes(method);
+}
+
+export function isVaultRequest(method: string): boolean {
+  return (VAULT_REQUESTS as readonly string[]).includes(method);
+}
+
+/**
+ * `vault.save_login` is answered like the Desktop client: `{value}` is a JSON
+ * string `{identifier, password}`. The gateway stores that pair and does not
+ * show it to the model. An empty `value` is a refusal.
+ */
+export function saveLoginAnswer(identifier: string, password: string): { value: string } {
+  return { value: JSON.stringify({ identifier: identifier.trim(), password }) };
+}
+
+/** `''` is how the gateway records a skipped or declined one-string prompt. */
+export function declinedValue(): { value: "" } {
+  return { value: "" };
 }
 
 /** The four approval decisions, plus any extra choice the gateway offered. */
@@ -61,6 +89,8 @@ export interface FollowUp {
  * named follow-ups the gateway also accepts (`approval.respond`,
  * `clarify.respond`, `request.answer`). Quiet follow-ups carry a secret
  * and must not be written into a banner or a log line.
+ * Vault prompts are not followed up: the JSON-RPC result is the whole answer,
+ * and a second call would send the password again.
  */
 export function followUp(
   requestMethod: string,
@@ -92,6 +122,7 @@ export function followUp(
       quiet: true,
     };
   }
+  if (isVaultRequest(requestMethod)) return null;
   return null;
 }
 
@@ -99,6 +130,27 @@ export function secretText(result: unknown): string {
   if (!result || typeof result !== "object") return "";
   const value = (result as { value?: unknown }).value;
   return typeof value === "string" ? value : "";
+}
+
+/** Every secret-shaped piece of an answer, including a password nested in save-login JSON. */
+export function sensitiveText(result: unknown): string[] {
+  const value = secretText(result);
+  if (!value) return [];
+  const pieces = [value];
+  const password = passwordIn(value);
+  if (password && !pieces.includes(password)) pieces.push(password);
+  return pieces;
+}
+
+function passwordIn(value: string): string {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
+    const password = (parsed as { password?: unknown }).password;
+    return typeof password === "string" ? password : "";
+  } catch {
+    return "";
+  }
 }
 
 /** Remove a secret from a diagnostic line. The characters themselves never stay in the log. */

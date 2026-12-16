@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { clarifyCancel, clarifyQuestions, clarifySubmit, type ShownPrompt } from "../chat/clarify";
-import { approvalChoices } from "../chat/native";
+import { approvalChoices, declinedValue, isVaultRequest } from "../chat/native";
 import type { MessageKey } from "../i18n";
+import { SecurePrompt } from "./secure-prompt";
 
 export function PromptCard(props: {
   t: (key: MessageKey) => string;
@@ -20,8 +21,11 @@ export function PromptCard(props: {
     props.onAck?.(request.id);
   }, [props.onAck, props.prompt.status, request.id, request.method]);
 
-  if (request.method === "sudo" || request.method === "secret") {
-    return <SecretCard {...props} />;
+  if (request.method === "secret" || isVaultRequest(request.method)) {
+    return <SecurePrompt {...props} />;
+  }
+  if (request.method === "sudo") {
+    return <SudoCard {...props} />;
   }
   if (request.method === "approval") {
     const choices = approvalChoices(params.choices);
@@ -51,7 +55,7 @@ export function PromptCard(props: {
   return <ClarifyCard {...props} />;
 }
 
-function SecretCard(props: {
+function SudoCard(props: {
   t: (key: MessageKey) => string;
   prompt: ShownPrompt;
   onAnswer: (id: string | number, result: unknown) => void;
@@ -59,10 +63,9 @@ function SecretCard(props: {
   const [text, setText] = useState("");
   const request = props.prompt.request;
   const params = request.params;
-  const secret = request.method === "secret";
   return (
-    <article className="prompt" data-testid={request.method}>
-      <h3>{props.t(secret ? "secret.title" : "sudo.title")}</h3>
+    <article className="prompt" data-testid="sudo">
+      <h3>{props.t("sudo.title")}</h3>
       {typeof params.prompt === "string" ? <p>{params.prompt}</p> : null}
       {typeof params.description === "string" ? <p>{params.description}</p> : null}
       <form
@@ -76,10 +79,10 @@ function SecretCard(props: {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          data-testid={secret ? "secret-input" : "sudo-input"}
+          data-testid="sudo-input"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={props.t(secret ? "secret.placeholder" : "sudo.placeholder")}
+          placeholder={props.t("sudo.placeholder")}
         />
         <div className="prompt-actions">
           <button className="primary" type="submit">
@@ -88,7 +91,7 @@ function SecretCard(props: {
           <button
             type="button"
             className="quiet"
-            onClick={() => props.onAnswer(request.id, { value: "" })}
+            onClick={() => props.onAnswer(request.id, declinedValue())}
           >
             {props.t("secret.decline")}
           </button>

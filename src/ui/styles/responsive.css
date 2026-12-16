@@ -408,3 +408,16 @@ html.phone-app .sidebar .bots > li > button strong {
     height: auto;
   }
 }
+
+/* Secure prompts use the same bottom sheet as other dialogs, with full-width actions. */
+@media (max-width: 800px) {
+  .secure-form .choices {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .secure-form .choices button,
+  .secure-form input {
+    width: 100%;
+    min-height: 44px;
+  }
+}

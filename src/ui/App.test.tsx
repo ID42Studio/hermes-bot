@@ -28,6 +28,12 @@ function get(testId: string): HTMLElement {
   return node;
 }
 
+function page(testId: string): HTMLElement {
+  const node = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  if (!node) throw new Error(`missing [data-testid="${testId}"]`);
+  return node;
+}
+
 function byLabel(label: string): HTMLElement {
   const node = host.querySelector<HTMLElement>(`[aria-label="${label}"]`);
   if (!node) throw new Error(`missing [aria-label="${label}"]`);
@@ -500,6 +506,105 @@ describe("App against the mock gateway", () => {
     await submit(get("confirm-logout"));
     await waitFor(() => find("onboarding-server") !== null, "the sign-in form");
     expect(find("sidebar")).toBeNull();
+  });
+
+  async function sendChat(value: string) {
+    await waitFor(() => get("send").getAttribute("aria-label") === "Send", "the send button");
+    await type(get("composer"), value);
+    await click(get("send"));
+  }
+
+  it("answers a vault login and a secret in secure windows", async () => {
+    await demoSignIn();
+    await sendChat("NEEDS_VAULT_SAVE");
+    await waitFor(() => document.querySelector("[data-testid=vault-save]") !== null, "save login");
+    expect(document.body.textContent).toContain("notes");
+    expect(document.body.textContent).toContain("http://127.0.0.1:9");
+    expect((page("vault-save-password") as HTMLInputElement).type).toBe("password");
+    expect((page("vault-save-submit") as HTMLButtonElement).disabled).toBe(true);
+    await type(page("vault-save-identifier"), "ada@example.test");
+    await type(page("vault-save-password"), "fixture-pw");
+    expect(document.body.textContent).not.toContain("fixture-pw");
+    await click(page("vault-save-submit"));
+    await waitFor(
+      () =>
+        document.querySelector("[data-testid=vault-save]") === null &&
+        text().includes("Got it: NEEDS_VAULT_SAVE"),
+      "the reply after saving",
+    );
+    expect(document.body.textContent).not.toContain("fixture-pw");
+    expect(text()).not.toContain("fixture-pw");
+    const replies = (await fetch(`${ORIGIN}/mock/replies`).then((response) =>
+      response.json(),
+    )) as Array<{ result?: { value?: string } }>;
+    const saved = replies.find(
+      (reply) =>
+        typeof reply.result?.value === "string" && reply.result.value.includes("fixture-pw"),
+    );
+    expect(JSON.parse(saved?.result?.value ?? "{}")).toEqual({
+      identifier: "ada@example.test",
+      password: "fixture-pw",
+    });
+    const calls = JSON.stringify(
+      await fetch(`${ORIGIN}/mock/calls`).then((response) => response.json()),
+    );
+    expect(calls).not.toContain("fixture-pw");
+
+    await sendChat("NEEDS_SECRET");
+    await waitFor(() => document.querySelector("[data-testid=secret-env]") !== null, "the secret");
+    expect(page("secret-env").textContent).toBe("SERVICE_TOKEN");
+    expect(document.body.textContent).toContain("Enter the service token.");
+    expect(host.querySelector("[data-testid=secret]")).toBeNull();
+    await type(page("secret-input"), "fixture-token");
+    expect(document.body.textContent).not.toContain("fixture-token");
+    await click(page("secret-input").closest("form")!.querySelector("button.primary")!);
+    await waitFor(
+      () =>
+        document.querySelector("[data-testid=secret]") === null &&
+        text().includes("Got it: NEEDS_SECRET"),
+      "the reply after the secret",
+    );
+    expect(document.body.textContent).not.toContain("fixture-token");
+  });
+
+  it("keeps a sudo prompt inline and can leave a vault locked", async () => {
+    await demoSignIn();
+    await sendChat("NEEDS_SUDO");
+    await waitFor(() => find("sudo") !== null, "the sudo card");
+    expect(get("sudo").tagName).toBe("ARTICLE");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    await type(get("sudo-input"), "fixture-sudo");
+    await click(get("sudo").querySelector("button.primary")!);
+    await waitFor(() => text().includes("Got it: NEEDS_SUDO"), "the reply after sudo");
+    expect(text()).not.toContain("fixture-sudo");
+
+    await sendChat("NEEDS_VAULT_UNLOCK");
+    await waitFor(() => document.querySelector("[data-testid=vault-unlock]") !== null, "unlock");
+    expect(document.body.textContent).toContain("Unlock Notes");
+    const keep = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Keep locked",
+    );
+    if (!(keep instanceof HTMLButtonElement)) throw new Error("missing keep locked");
+    await click(keep);
+    await waitFor(
+      () => document.querySelector("[data-testid=vault-unlock]") === null,
+      "unlock closed",
+    );
+    const replies = (await fetch(`${ORIGIN}/mock/replies`).then((response) =>
+      response.json(),
+    )) as Array<{ result?: { value?: string } }>;
+    expect(replies.some((reply) => reply.result?.value === "")).toBe(true);
+
+    await sendChat("NEEDS_VAULT_CODE");
+    await waitFor(() => document.querySelector("[data-testid=vault-code]") !== null, "the code");
+    expect(document.body.textContent).toContain("Code from the sign-in message.");
+    expect((page("vault-code-input") as HTMLInputElement).type).toBe("password");
+    await type(page("vault-code-input"), "123456");
+    expect(document.body.textContent).not.toContain("123456");
+    await click(page("vault-code-submit"));
+    await waitFor(() => text().includes("Got it: NEEDS_VAULT_CODE"), "the reply after the code");
+    expect(document.body.textContent).not.toContain("123456");
+    expect(text()).not.toContain("123456");
   });
 
   it("lands on the bots list after a phone cold start and returns there from a chat", async () => {

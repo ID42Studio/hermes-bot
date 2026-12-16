@@ -54,7 +54,7 @@ The screen is meant to stay quiet. You talk to one bot in a continuous chat. Whi
 - One continuous Bot Chat per profile. The history stays with that bot.
 - The thread follows the latest message until you scroll away.
 - Rooms, when the gateway advertises the `groups` methods. A room is a shared thread for two to six bots.
-- Approvals, clarifying questions, and secret prompts, answered in the thread.
+- Approvals and clarifying questions, answered in the thread. A secret, a saved login, a password-manager unlock, and a verification code open in a secure window.
 - Replies, file attachments, and slash commands.
 - While a turn is running: Steer the reply, Queue, or Stop and send.
 

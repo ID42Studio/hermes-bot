@@ -1,4 +1,5 @@
 import type { GatewayEvent } from "../protocol/frames";
+import { isVaultRequest } from "./native";
 
 /** Ephemeral "what is happening now". Never written into the transcript. */
 export type StatusPhase =
@@ -424,10 +425,10 @@ export function applyLive(
   return applyWork(applyTurn(base, event, actor, now), event);
 }
 
-/** Approval and sudo wait for a decision. Clarify and secret wait for an answer. */
+/** Approval and sudo wait for a decision. Clarify, secret and vault prompts wait for an answer. */
 export function phaseForRequest(method: string): "waiting" | "answer" | null {
   if (method === "approval" || method === "sudo") return "waiting";
-  if (method === "clarify" || method === "secret") return "answer";
+  if (method === "clarify" || method === "secret" || isVaultRequest(method)) return "answer";
   return null;
 }
 
