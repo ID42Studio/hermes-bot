@@ -138,9 +138,16 @@
   padding: 0;
   opacity: 0;
 }
-.bot-line:hover .bot-more,
-.bot-line:focus-within .bot-more,
-.bot-line.menu-open .bot-more {
+/* With a mouse, a right click on the row opens this menu, so the button stays
+   out of sight and out of the pointer's way. It shows for keyboard focus, and
+   always on touch screens (see responsive.css), where a long press is hard to
+   discover. */
+@media (hover: hover) {
+  .bots .bot-more {
+    pointer-events: none;
+  }
+}
+.bots .bot-more:focus-visible {
   opacity: 1;
 }
 .bot-menu {
