@@ -4,6 +4,16 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The composer puts the text on top across the full width, with the + and the send button in one row under it. The placeholder no longer starts after an empty column.
+- The model chip shows the model's name as soon as a bot conversation opens, instead of "Model" until the menu was opened once.
+- On the phone the header shows the open conversation under the bot name. Connected is the green dot only, and the word comes back when the connection is not open. The model chip keeps room for a short name instead of "Mo…".
+
+### Fixed
+
+- A long transcript scrolls instead of squeezing its rows, so the working status line no longer sits on top of a question card.
+
 ## [0.7.1] - 2026-12-15
 
 ### Changed

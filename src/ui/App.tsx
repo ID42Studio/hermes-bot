@@ -194,6 +194,14 @@ export function App() {
     },
   });
 
+  // The model chip shows the model's name as soon as a bot conversation opens,
+  // not only after the menu was opened once.
+  const loadModels = chat.loadModels;
+  const modelsWanted = chat.status === "open" && chat.surface === "bot" && !!chat.profile;
+  useEffect(() => {
+    if (modelsWanted) void loadModels({ quiet: true });
+  }, [modelsWanted, loadModels, chat.profile, chat.sessionId]);
+
   const chrome = frame === "system" ? null : <WindowChrome mode={frame} t={t} dragStrip />;
 
   if (showAvatars) return <AvatarGallery />;

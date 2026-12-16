@@ -86,6 +86,11 @@
   flex-direction: column;
   gap: 6px;
 }
+/* Rows keep their height. A long transcript scrolls instead of squeezing a
+   bubble, the status line or a question card on top of the next row. */
+.transcript > * {
+  flex-shrink: 0;
+}
 .transcript > .assistant-wrap,
 .transcript > .msg-wrap,
 .transcript > .bubble.user {

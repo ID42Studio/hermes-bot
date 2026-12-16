@@ -47,16 +47,19 @@ button.quiet.danger-text {
     flex: 1 1 auto;
     min-width: 4.75rem;
   }
+  /* The open conversation stays under the bot name, one size smaller. */
   .topbar .titles span {
-    display: none;
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
   }
   .topbar .titles strong {
     font-size: var(--fs-base);
   }
+  /* The model name gets room for a short name before the title gives way. */
   .topbar .model-picker {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-width: 0;
-    max-width: 28%;
+    max-width: 6.5rem;
   }
   .topbar-tools {
     gap: 2px;
@@ -65,6 +68,16 @@ button.quiet.danger-text {
     max-width: 5.5rem;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Connected is the normal case: the green dot says it, and the word only
+     comes back when the connection is not open. The word stays for screen readers. */
+  .status-open .status-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
   .topbar .model-picker .text-btn {

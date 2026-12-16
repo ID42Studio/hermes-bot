@@ -2,7 +2,7 @@
 .composer {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 10px;
+  gap: 4px 10px;
   /* Safe-area margin sits outside the border. Android insets the webview instead. */
   margin: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   padding: 10px;
@@ -13,11 +13,23 @@
 html.android .composer {
   margin-bottom: 16px;
 }
+/* The text spans the full width on top. The + and the send controls share one
+   toolbar row under it, so neither sits beside an empty column. */
 .composer textarea {
+  grid-column: 1 / -1;
   border: 0;
-  padding: 8px;
+  padding: 6px 8px 0;
   min-width: 0;
+  min-height: 48px;
   resize: none;
+}
+.composer .attach-open {
+  grid-column: 1;
+  order: 1;
+}
+.composer .composer-actions {
+  grid-column: 3;
+  order: 1;
 }
 .composer textarea:focus-visible {
   outline: none;
