@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreIcon } from "./icons";
 import { useOverlay } from "./overlays";
 
@@ -103,19 +103,21 @@ export function Menu(props: {
           role="menu"
         >
           {props.items.map((item) => (
-            <button
-              key={item.testId ?? item.label}
-              type="button"
-              role="menuitem"
-              className={item.danger ? "danger" : undefined}
-              data-testid={item.testId}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-            >
-              {item.label}
-            </button>
+            <Fragment key={item.testId ?? item.label}>
+              {item.separated ? <hr className="menu-sep" /> : null}
+              <button
+                type="button"
+                role="menuitem"
+                className={item.danger ? "danger" : undefined}
+                data-testid={item.testId}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+              >
+                {item.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       ) : null}

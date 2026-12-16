@@ -6,6 +6,7 @@ export const en = {
   "nav.rooms": "Rooms",
   "nav.settings": "Settings",
   "nav.logout": "Sign out",
+  "nav.account": "Account",
   "nav.newBot": "New bot",
   "nav.newRoom": "New room",
   "nav.menu": "Open the bot list",
@@ -18,8 +19,7 @@ export const en = {
   "status.reconnecting": "Reconnecting",
   "status.closed": "Offline",
   "onboarding.title": "Sign in to Hermes",
-  "onboarding.lead":
-    "The app keeps the password in the system keychain and signs in to the gateway outside the webview.",
+  "onboarding.lead": "Your password stays in this device's keychain.",
   "onboarding.server": "Server address",
   "onboarding.username": "Username",
   "onboarding.password": "Password",
@@ -27,8 +27,7 @@ export const en = {
   "onboarding.demo": "Use the demo server",
   "onboarding.insecure":
     "This address is not https. Your password and messages will travel unencrypted, so anyone on the network can read them. Use https unless the gateway runs on this device or on a network you trust.",
-  "onboarding.browserNote":
-    "In this browser preview, sign-in only works against the local demo gateway. The installed app asks for your gateway address. The sample URL is only a hint.",
+  "onboarding.browserNote": "This browser preview signs in only to the local demo server.",
   "onboarding.language": "Language",
   "settings.langEn": "English",
   "settings.langPt": "Português (Brasil)",
