@@ -4,6 +4,14 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- A scheduled task card keeps its switch beside the title. Run now, now labeled, and the ⋯ menu sit in a row under the text, so the text gets the card's width.
+- The next run reads "qua. 09:00" within a week and "24/12 09:00" later in the year, instead of the full date.
+- Activity rows no longer repeat the bot name, which the panel header already shows.
+- A delegation group draws its guide line from its label down its cards. The + in New schedule sits on the text line.
+- Conversations rows have inner padding, so the open row's highlight no longer touches the text. Archived is a small caps label.
+
 ### Added
 
 - The tray icon shows the busiest bot's avatar while it works. On Windows and macOS it looks around with bouncing bars, background work moves slower, and waiting pulses a halo. Linux shows four frames at a slower pace. An error is a still icon, reduced motion shows one still frame of the state, and when every bot is idle the app icon comes back and no timer runs. The tooltip names the bot and its state.
