@@ -316,9 +316,13 @@ export function EditBotDialog(props: {
             onClick={requestClose}
           >
             <ChevronLeftIcon />
+            <span>{t("panel.back")}</span>
           </button>
         ) : null}
-        <h2 id="edit-bot-title">{t("bot.editTitle")}</h2>
+        {/* In the panel the header's pressed Edit bot button already names this view. */}
+        <h2 id="edit-bot-title" className={props.embedded ? "sr-only" : undefined}>
+          {t("bot.editTitle")}
+        </h2>
         <button
           type="button"
           className="ghost modal-close"
@@ -526,6 +530,7 @@ export function EditBotDialog(props: {
             ) : null}
             {tab === "tools" ? (
               <div data-testid="settings-tools-panel">
+                <p className="note tools-instant">{t("bot.toolsInstant")}</p>
                 {!settings ? <p className="note">{t("bot.modelLoading")}</p> : null}
                 {manyTools ? (
                   <label>
@@ -800,19 +805,15 @@ export function EditBotDialog(props: {
               disabled={phase === "saving"}
               onClick={requestClose}
             >
-              {tab === "tools" && !dirty ? t("nav.close") : t("nav.cancel")}
+              {dirty ? t("nav.cancel") : t("nav.close")}
             </button>
-            {tab === "tools" && !dirty ? (
-              <p className="note footer-note">{t("bot.toolsInstant")}</p>
-            ) : (
-              <PendingButton
-                pending={phase === "saving" && busy === "save"}
-                disabled={!canSave && !(phase === "saving" && busy === "save")}
-                label={phase === "saved" && !dirty ? t("bot.saved") : t("bot.save")}
-                pendingLabel={t("pending.saving")}
-                testId="save-bot"
-              />
-            )}
+            <PendingButton
+              pending={phase === "saving" && busy === "save"}
+              disabled={!canSave && !(phase === "saving" && busy === "save")}
+              label={phase === "saved" && !dirty ? t("bot.saved") : t("bot.save")}
+              pendingLabel={t("pending.saving")}
+              testId="save-bot"
+            />
           </>
         )}
       </footer>

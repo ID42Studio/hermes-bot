@@ -655,7 +655,7 @@ async function shotRightPanel(cdp, sessionId) {
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Editar bot') && document.body.innerText.includes('Salvar') && document.body.innerText.includes('Cancelar') && !!document.querySelector('[data-testid=panel-back]')",
+    "document.body.innerText.includes('Editar bot') && document.body.innerText.includes('Salvar') && document.body.innerText.includes('Fechar') && !!document.querySelector('[data-testid=panel-back]')",
   );
   await delay(250);
   await shot(cdp, sessionId, file("light-config"));
@@ -860,7 +860,7 @@ try {
       && !!document.querySelector('.swatch.selected')
       && !!avatar
       && document.body.innerText.includes('Lowercase letters')
-      && document.body.innerText.includes('Cancel')
+      && document.body.innerText.includes('Close')
       && document.body.innerText.includes('Save');
   })()`,
   );
@@ -1623,13 +1623,7 @@ try {
   await evaluate(
     cdp,
     sessionId,
-    `(() => {
-    const select = [...document.querySelectorAll('select')].find((node) => [...node.options].some((option) => option.value === 'pt-BR'));
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
-    setter.call(select, 'pt-BR');
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    return select.value;
-  })()`,
+    "document.querySelector('.modal .segmented button[data-value=\"pt-BR\"]').click()",
   );
   await waitFor(
     cdp,

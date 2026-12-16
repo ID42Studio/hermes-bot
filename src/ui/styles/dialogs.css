@@ -306,3 +306,27 @@ button.quiet.danger-text {
 .advanced > label {
   margin-top: 10px;
 }
+/* Settings: the same segmented control as the panel's Activity and Library
+   tabs, and switch rows like the bot's tools, instead of native controls. */
+.segmented.pick {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+}
+.segmented.pick button[aria-checked="true"] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px var(--shadow-1);
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+}
+.switch-row .switch {
+  flex: none;
+}

@@ -252,9 +252,9 @@
 .side-panel .edit-head .modal-close {
   display: none;
 }
+/* Tabs size to their words, so "Modelo e persona" stays on one line. */
 .edit-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 2px;
   padding: 3px;
   background: var(--bg-2);
@@ -269,9 +269,11 @@
   color: var(--text-2);
   border-radius: var(--r-md);
   min-height: 36px;
-  padding: 8px 10px;
+  padding: 8px;
   font-size: var(--fs-sm);
   font-weight: 500;
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 .edit-tabs .tab-dirty {
   display: inline-block;
@@ -498,4 +500,8 @@
 .account-actions {
   display: flex;
   gap: 2px;
+}
+
+.tools-instant {
+  margin: 0 0 8px;
 }

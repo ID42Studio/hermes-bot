@@ -4,6 +4,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- Edit bot in the side panel no longer repeats its title under the header's pressed Edit bot button. The row under it is a labeled Back button. The tabs size to their words, so Model and persona stays on one line.
+- Every Edit bot tab has the same footer: Close, or Cancel once something changed, and Save. The Tools tab says at its top that its switches save right away.
+- Settings uses the app's own controls: the side panel's segmented control for language and theme, and switches for notifications and the diagnostic log. Its first button reads Close until a password is typed, and the preferences note covers every preference.
+- The Portuguese tray menu says Ajustes…, the same word as the app.
+
 ### Added
 
 - The tray icon shows the busiest bot's avatar while it works. On Windows and macOS it looks around with bouncing bars, background work moves slower, and waiting pulses a halo. Linux shows four frames at a slower pace. An error is a still icon, reduced motion shows one still frame of the state, and when every bot is idle the app icon comes back and no timer runs. The tooltip names the bot and its state.
