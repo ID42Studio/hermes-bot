@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addWaiting, removeWaiting, type Waiting } from "../chat/attention";
 import { openBotChat } from "../bots/bot-chat";
+import { listProfiles, sameProfileRows } from "../bots/create";
 import { readAvatarColors, type ColorBook } from "../bots/colors";
 import {
   mergeRoomEvents,
@@ -212,6 +213,8 @@ export interface NewBotInput {
 }
 
 const DEBUG_KEY = "hermes-bot.debug";
+/** Least time between two quiet re-reads of the bot list (on focus or visibility). */
+const PROFILE_SYNC_GAP_MS = 5_000;
 
 function readDebugFlag(): boolean {
   try {
@@ -1362,6 +1365,32 @@ export function useChat() {
     // Boot once. connectWith identity changes must not loop the effect.
   }, []);
 
+  const lastProfileSyncRef = useRef(0);
+  /**
+   * Read the bot list again, quietly. A bot made elsewhere, or one whose create
+   * reply was lost, shows up without restarting the app.
+   */
+  const syncProfileList = useCallback(
+    async (client: HermesClient) => {
+      const now = Date.now();
+      if (now - lastProfileSyncRef.current < PROFILE_SYNC_GAP_MS) return;
+      lastProfileSyncRef.current = now;
+      let rows: ProfileRow[];
+      try {
+        rows = await listProfiles<ProfileRow>(client);
+      } catch (error) {
+        logRequestFailure("profiles.list", error);
+        return;
+      }
+      if (rows.length === 0 || sameProfileRows(profilesRef.current, rows)) return;
+      const known = new Set(profilesRef.current.map((row) => row.name));
+      setProfiles(rows);
+      const added = rows.filter((row) => !known.has(row.name));
+      if (added.length > 0) void refreshBotPreviews(client, added);
+    },
+    [refreshBotPreviews],
+  );
+
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== "visible" || phase !== "chat" || stoppedRef.current) return;
@@ -1369,8 +1398,16 @@ export function useChat() {
       if (client && status === "open") {
         void refreshBotPreviews(client, profilesRef.current);
         void refreshRoomPreviews(client, roomsRef.current);
+        void syncProfileList(client);
       }
       if (shouldRedial({ phase, stopped: stoppedRef.current, status })) void reconnect();
+    };
+    // A desktop window that regains focus stays "visible" the whole time, so
+    // focus is its cue to read the bot list again.
+    const onFocus = () => {
+      if (phase !== "chat" || stoppedRef.current || status !== "open") return;
+      const client = clientRef.current;
+      if (client) void syncProfileList(client);
     };
     // The retry loop stops dialing while `navigator.onLine` is false, so the radio
     // coming back is the signal to try again instead of waiting out the offline
@@ -1379,12 +1416,14 @@ export function useChat() {
       if (shouldRedial({ phase, stopped: stoppedRef.current, status })) void reconnect();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
     window.addEventListener("online", onOnline);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
     };
-  }, [phase, reconnect, refreshBotPreviews, refreshRoomPreviews, status]);
+  }, [phase, reconnect, refreshBotPreviews, refreshRoomPreviews, status, syncProfileList]);
 
   useEffect(() => {
     if (viewingStoredRef.current) return;
