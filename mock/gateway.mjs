@@ -455,6 +455,8 @@ function freshState(options) {
     tickets: new Map(),
     // Credential values stay in this map. HTTP responses only report whether a name is set.
     envSecrets: new Map(),
+    // Test-only write log. The app never reads it. /api/env stays redacted.
+    envLog: [],
     mainModel: { provider: "mock", model: "mock-model" },
     customBase: "",
     nativeCodes: new Map(),
@@ -1517,6 +1519,11 @@ async function route(req, res, state) {
     sendJson(res, 200, { ok: true, session_authority: true });
     return;
   }
+  if (req.method === "GET" && path === "/mock/env-log") {
+    if (!requireSession(req, res, state)) return;
+    sendJson(res, 200, state.envLog);
+    return;
+  }
   if (req.method === "GET" && path === "/mock/provider") {
     if (!requireSession(req, res, state)) return;
     const keys = {};
@@ -1700,6 +1707,7 @@ async function route(req, res, state) {
       return;
     }
     state.envSecrets.set(key, value);
+    state.envLog.push({ op: "set", key, value });
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -1713,6 +1721,7 @@ async function route(req, res, state) {
       return;
     }
     state.envSecrets.delete(key);
+    state.envLog.push({ op: "delete", key });
     sendJson(res, 200, { found: true, key });
     return;
   }

@@ -229,18 +229,35 @@ export function primaryEnvKey(env: EnvVarStatus[], providerSlug: string): string
   );
 }
 
+/**
+ * Env name for one catalog provider. An authenticated options row often omits
+ * `key_env`. The env listing is used when it names the slug or an alias. When
+ * it names no provider, the only saved password is that key. Several unnamed
+ * saved passwords stay unresolved, so a save cannot overwrite the wrong one.
+ */
+function providerEnvKey(provider: CatalogProvider, env: EnvVarStatus[]): string {
+  if (provider.keyEnv) return provider.keyEnv;
+  const named = primaryEnvKey(env, provider.slug);
+  if (named) return named;
+  for (const alias of provider.aliases) {
+    const key = primaryEnvKey(env, alias);
+    if (key) return key;
+  }
+  const unnamed = env.filter((item) => item.password && item.set && item.provider.length === 0);
+  if (unnamed.length !== 1) return "";
+  return unnamed[0]?.key ?? "";
+}
+
 export function providerKeyState(
   provider: CatalogProvider | null,
   env: EnvVarStatus[],
 ): { key: string; set: boolean } {
   if (!provider) return { key: "", set: false };
-  if (provider.keyEnv) {
-    const row = env.find((item) => item.key === provider.keyEnv);
-    return { key: provider.keyEnv, set: row ? row.set : provider.authenticated };
-  }
-  const key = primaryEnvKey(env, provider.slug);
+  const key = providerEnvKey(provider, env);
   if (!key) return { key: "", set: provider.authenticated };
-  return { key, set: env.some((item) => item.key === key && item.set) };
+  const row = env.find((item) => item.key === key);
+  if (!row) return { key, set: provider.authenticated };
+  return { key, set: row.set };
 }
 
 export function acceptsApiKey(provider: CatalogProvider | null, custom: boolean): boolean {
@@ -302,7 +319,7 @@ export function planProviderSave(
   const secret = acceptsApiKey(row, custom) ? draft.apiKey.trim() : "";
   if (looksRedacted(secret)) throw new ProviderPlanError("masked");
   if (!custom && row && row.models.length === 0 && secret) {
-    const envKey = row.keyEnv || primaryEnvKey(env, row.slug);
+    const envKey = providerEnvKey(row, env);
     if (envKey) return { envKey, envValue: secret };
   }
   const model = cleanModel(draft.model);
@@ -313,7 +330,7 @@ export function planProviderSave(
       draft.confirmExpensive,
     );
     if (!secret) return { assignment };
-    const envKey = row!.keyEnv || primaryEnvKey(env, row!.slug);
+    const envKey = providerEnvKey(row!, env);
     if (!envKey) throw new ProviderPlanError("key");
     return { envKey, envValue: secret, assignment };
   }

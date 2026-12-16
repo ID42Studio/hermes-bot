@@ -540,6 +540,92 @@ describe("App against the mock gateway", () => {
     expect(JSON.stringify(stored)).not.toContain("fixture-key");
   });
 
+  it("replaces a saved provider key from the field and can remove it", async () => {
+    const nextKey = "fixture-key-next";
+    async function envLog(): Promise<Array<{ op: string; key: string; value?: string }>> {
+      return fetch(`${ORIGIN}/mock/env-log`, { credentials: "include" }).then((response) =>
+        response.json(),
+      );
+    }
+
+    await demoSignIn();
+    await click(byLabel("Settings"));
+    await waitFor(() => {
+      const select = find("provider-select");
+      return (
+        select instanceof HTMLSelectElement &&
+        Array.from(select.options).some((option) => option.value === "openai-api")
+      );
+    }, "the provider list");
+    await type(get("provider-select"), "openai-api");
+    await waitFor(() => find("provider-model") instanceof HTMLInputElement, "the model name field");
+    await type(get("provider-key"), "fixture-key");
+    await click(get("provider-save"));
+    await waitFor(
+      () => find("provider-model") instanceof HTMLSelectElement,
+      "the model list after the key",
+    );
+    expect(find("provider-key")).not.toBeNull();
+    expect(text()).not.toContain("This provider signs in on the gateway.");
+    expect(get("provider-key-status").textContent).toContain("A key is saved on the gateway.");
+    expect(get("provider-key-status").textContent).toContain("Leave blank to keep the saved key.");
+    expect(find("provider-remove")).not.toBeNull();
+    expect((get("provider-key") as HTMLInputElement).value).toBe("");
+    expect(text()).not.toContain("fixture-key");
+
+    await type(get("provider-key"), nextKey);
+    await click(get("provider-save"));
+    const started = Date.now();
+    let log = await envLog();
+    const replaced = () =>
+      log.some(
+        (entry) => entry.op === "set" && entry.key === "OPENAI_API_KEY" && entry.value === nextKey,
+      ) && (get("provider-key") as HTMLInputElement).value === "";
+    while (!replaced()) {
+      if (Date.now() - started > 4000) throw new Error("timed out waiting for the replacement key");
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      });
+      log = await envLog();
+    }
+    expect((get("provider-key") as HTMLInputElement).value).toBe("");
+    expect(text()).not.toContain(nextKey);
+    expect(text()).not.toContain("fixture-key");
+    expect(get("provider-key-status").textContent).toContain("A key is saved on the gateway.");
+    expect(find("provider-remove")).not.toBeNull();
+    const stored = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then(
+      (response) => response.json(),
+    );
+    expect(stored).toMatchObject({
+      provider: "openai-api",
+      model: "example-small",
+      keys: { OPENAI_API_KEY: true },
+    });
+    expect(JSON.stringify(stored)).not.toContain(nextKey);
+
+    const beforeBlank = await envLog();
+    await click(get("provider-save"));
+    await waitFor(() => get("provider-save").textContent === "Save provider", "the blank save");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(await envLog()).toEqual(beforeBlank);
+
+    await click(get("provider-remove"));
+    await click(get("provider-remove-yes"));
+    await waitFor(
+      () => (find("provider-key-status")?.textContent ?? "").includes("No key saved yet."),
+      "the removed key",
+    );
+    const removed = await envLog();
+    expect(removed.at(-1)).toEqual({ op: "delete", key: "OPENAI_API_KEY" });
+    expect(find("provider-remove")).toBeNull();
+    expect(text()).not.toContain(nextKey);
+
+    await click(get("settings-close"));
+    expect(find("settings")).toBeNull();
+  });
+
   it("shows the app and gateway versions in About, from the account menu and Settings", async () => {
     await demoSignIn();
     await click(get("account-menu"));

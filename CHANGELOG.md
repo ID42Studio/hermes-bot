@@ -7,6 +7,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 ### Fixed
 
 - The first time a provider is chosen, Settings can save the key on the gateway before any model is picked. The model list is loaded after that save. If the key is stored and the model save fails, the list and the key status still appear. An authenticated provider that omits its auth fields stays an API-key provider.
+- A saved provider key can be replaced from Settings. Paste the new key and save. Leaving the field blank keeps the saved key, and Remove saved key stays available. An authenticated catalog row that omits the key name still updates the env entry the listing names for that provider, or the only saved password when the listing names no provider. Several unnamed saved passwords are left as they are.
 
 ### Added
 
