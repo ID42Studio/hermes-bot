@@ -14,6 +14,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - The account footer, Settings > Provider and About name the gateway in use.
 - Ctrl+Shift+1 to 9 switch to the host's gateways in list order, own first. The account menu shows each shortcut on desktop.
 - When a gateway of the host does not answer, Hermes Bot says so by name, keeps the host sign-in, and offers "Try again" and "Back to <host>" instead of the sign-in form. A refused relayed socket reads as `relay_unreachable` (403 or 5xx) or `relay_missing` (404), not as a wrong password.
+- Coming back to a gateway of the host shows what moved while another one was open: the bot chats and rooms with new messages get the unread dot, and a dismissible note at the top of the list names them. Hermes Bot writes down each chat's message count, last line and room log position when it leaves a gateway, and compares them once on return. A plain restart shows no news.
 
 ### Changed
 

@@ -162,6 +162,38 @@ describe("switching gateways on the Hermes host", () => {
     expect(localStorage.getItem("hermes-bot.preview-gateway")).toBe("homelab");
   });
 
+  it("names the chats that moved on a gateway while another one was open", async () => {
+    await waitFor(() => find("account-gateway") !== null, "the account line");
+    expect(find("gateway-news")).toBeNull();
+    await click(get("account-menu"));
+    await waitFor(() => find("account-gateway-homelab") !== null, "the gateway list");
+    await click(get("account-gateway-homelab"));
+    await waitFor(() => page("confirm-switch-gateway") !== null, "the busy confirmation");
+    await submitForm(page("confirm-switch-gateway")!);
+    await waitFor(() => botName().includes("Atlas"), "the relayed gateway's bots");
+    // Atlas has no marks from an earlier visit, so nothing is news yet.
+    expect(find("gateway-news")).toBeNull();
+
+    // Meanwhile, on the host, Pesquisa answers.
+    const chat = mock.state.sessions.pesquisa?.find((row) => row.title === "Bot Chat");
+    if (!chat) throw new Error("the mock has no Pesquisa chat");
+    chat.messages.push({ role: "assistant", text: "Found three sources while you were away." });
+
+    await click(get("account-menu"));
+    await waitFor(() => find("account-gateway-own") !== null, "the way back");
+    await click(get("account-gateway-own"));
+    const confirm = page("confirm-switch-gateway");
+    if (confirm) await submitForm(confirm);
+    await waitFor(() => botName().includes("Hermes"), "the host's bots again");
+    await waitFor(() => find("gateway-news") !== null, "the news");
+    expect(get("gateway-news").textContent).toContain("Pesquisa");
+    expect(get("gateway-news").textContent).not.toContain("Hermes");
+    expect(find("unread-pesquisa")).not.toBeNull();
+
+    await click(get("gateway-news-dismiss"));
+    expect(find("gateway-news")).toBeNull();
+  });
+
   it("shows the gateways in Settings and names the provider's gateway", async () => {
     await click(get("account-menu"));
     await click(get("account-settings"));

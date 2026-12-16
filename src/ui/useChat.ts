@@ -148,7 +148,15 @@ import {
   upsertPrompt,
   type ShownPrompt,
 } from "../chat/clarify";
-import { setActiveConnection } from "../connection-scope";
+import { activeConnection, setActiveConnection } from "../connection-scope";
+import {
+  botMark,
+  changedSince,
+  roomMark,
+  saveLeftMarks,
+  takeLeftMarks,
+  type GatewayMarks,
+} from "../gateway-news";
 import { hostOf as hostOfUrl } from "./app-shared";
 import {
   carriedPreviewSignIn,
@@ -284,7 +292,19 @@ export function useChat() {
     setGatewayRoute(route);
     const owner = connection || (route ? "preview" : "");
     setActiveConnection(route ? `${owner}@${route}` : owner);
+    // Boot and a sign-in both set the scope; only the first finds the marks.
+    const left = takeLeftMarks(activeConnection());
+    if (left) pendingNews.current = { ...left };
   };
+  /** Marks of the gateway as it was left, until the first previews are compared. */
+  const pendingNews = useRef<Partial<GatewayMarks> | null>(null);
+  /** The latest mark of each bot chat and room, written down when leaving. */
+  const liveMarks = useRef<GatewayMarks>({ bots: {}, rooms: {} });
+  /** Chats that moved while another gateway was open. */
+  const [gatewayNews, setGatewayNews] = useState<{ bots: string[]; rooms: string[] }>({
+    bots: [],
+    rooms: [],
+  });
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [avatarColors, setAvatarColors] = useState<ColorBook>(() => readAvatarColors());
   const [profile, setProfile] = useState("default");
@@ -695,6 +715,7 @@ export function useChat() {
   }, [phase, tasksOpen, taskProfile, profiles.length, loadPanel, loadRoster, sessionForProfile]);
 
   const rememberRoomLine = useCallback((id: string, events: RoomLogEvent[]) => {
+    liveMarks.current.rooms[id] = roomMark(events.at(-1)?.seq);
     const line = roomPreview(events);
     if (!line) return;
     const viewing = surfaceRef.current === "room" && roomRef.current === id;
@@ -705,6 +726,35 @@ export function useChat() {
       if (prev && !changed && prev.unread === unread) return current;
       return { ...current, [id]: { ...line, unread } };
     });
+  }, []);
+
+  /** Compare the first previews after a switch with the marks left behind. */
+  const settleNews = useCallback((kind: "bots" | "rooms") => {
+    const before = pendingNews.current?.[kind];
+    if (!pendingNews.current || !before) return;
+    delete pendingNews.current[kind];
+    const ids = changedSince(before, liveMarks.current[kind]);
+    if (ids.length === 0) return;
+    setGatewayNews((current) => ({ ...current, [kind]: ids }));
+    if (kind === "bots") {
+      setBotPreviews((current) => {
+        const next = { ...current };
+        for (const id of ids) {
+          const viewing = surfaceRef.current === "bot" && profileRef.current === id;
+          if (next[id] && !viewing) next[id] = { ...next[id], unread: true };
+        }
+        return next;
+      });
+    } else {
+      setRoomPreviews((current) => {
+        const next = { ...current };
+        for (const id of ids) {
+          const viewing = surfaceRef.current === "room" && roomRef.current === id;
+          if (next[id] && !viewing) next[id] = { ...next[id], unread: true };
+        }
+        return next;
+      });
+    }
   }, []);
 
   const refreshBotPreviews = useCallback(async (client: HermesClient, rows: ProfileRow[]) => {
@@ -778,6 +828,7 @@ export function useChat() {
             }
           }
           if (!sessionId && !incoming) return;
+          liveMarks.current.bots[row.name] = botMark(listed.messageCount ?? null, incoming || "");
           setBotPreviews((current) => {
             const prev = current[row.name];
             const viewing = surfaceRef.current === "bot" && profileRef.current === row.name;
@@ -923,12 +974,12 @@ export function useChat() {
       }
       const rows = result.profiles ?? [];
       setProfiles(rows);
-      void refreshBotPreviews(client, rows);
+      void refreshBotPreviews(client, rows).then(() => settleNews("bots"));
       const next =
         rows.find((row) => row.name === profileRef.current)?.name ?? rows[0]?.name ?? "default";
       await openProfileChat(client, next);
     },
-    [openProfileChat, refreshBotPreviews],
+    [openProfileChat, refreshBotPreviews, settleNews],
   );
 
   const loadRoomsCapability = useCallback(
@@ -941,7 +992,7 @@ export function useChat() {
         setRoomsEnabledFlag(enabled);
         if (enabled) {
           const listed = await refreshRoomList(client);
-          void refreshRoomPreviews(client, listed);
+          void refreshRoomPreviews(client, listed).then(() => settleNews("rooms"));
         } else setRooms([]);
       } catch (error) {
         logRequestFailure("groups.capabilities", error);
@@ -1794,6 +1845,7 @@ export function useChat() {
       }
     }
     stoppedRef.current = true;
+    saveLeftMarks(activeConnection(), liveMarks.current);
     if (!isTauri()) carryPreviewSignIn(credentialsRef.current);
     clientRef.current?.close();
     socketRef.current?.close();
@@ -2106,6 +2158,8 @@ export function useChat() {
     }, []),
     botPreviews,
     roomPreviews,
+    gatewayNews,
+    dismissGatewayNews: () => setGatewayNews({ bots: [], rooms: [] }),
     tauri: isTauri(),
   };
 }

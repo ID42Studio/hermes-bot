@@ -665,6 +665,8 @@ export function startMock(options = {}) {
       for (const relayed of state.relays.values()) relayed.publicUrl = state.publicUrl;
       resolve({
         url: state.publicUrl,
+        // Tests reach in to change a gateway while another one is open.
+        state,
         port,
         close: () =>
           new Promise((done) => {

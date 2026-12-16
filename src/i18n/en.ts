@@ -558,6 +558,8 @@ export const en = {
     "Your sign-in to the Hermes host still works. The other gateway may be off or out of reach of the host.",
   "gateways.retry": "Try again",
   "gateways.retrying": "Trying…",
+  "gateways.newsTitle": "New since you were last here",
+  "gateways.newsDismiss": "Dismiss",
   "gateways.busyTitle": "Switch while {name} is busy?",
   "gateways.busyBody":
     "A reply or a request is still in progress. The reply goes on on the gateway and shows up when you come back. An open vault window is declined.",

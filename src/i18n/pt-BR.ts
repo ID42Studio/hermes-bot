@@ -562,6 +562,8 @@ export const ptBR = {
     "Seu login no host Hermes continua valendo. O outro gateway pode estar desligado ou fora do alcance do host.",
   "gateways.retry": "Tentar de novo",
   "gateways.retrying": "Tentando…",
+  "gateways.newsTitle": "Novidades desde a última vez aqui",
+  "gateways.newsDismiss": "Dispensar",
   "gateways.busyTitle": "Trocar com {name} ocupado?",
   "gateways.busyBody":
     "Há uma resposta ou um pedido em andamento. A resposta continua no gateway e aparece quando você voltar. Uma janela do cofre aberta é recusada.",
