@@ -6,6 +6,17 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Added
 
+- A bot's sidebar menu ends with Delete bot, in red under a rule. It asks for the bot's name before deleting, like the Danger zone. The default bot has no Delete.
+- A right click on a bot or room row opens its menu. On a phone a long press does the same. The ⋯ button stays.
+
+### Changed
+
+- Sign out moved from its own icon beside Settings into an account ⋯ menu, in red under a rule.
+- On the phone the ⋯ of bot and room rows are centered on the row, and the room circle matches the size of a bot shape.
+- The sign-in text is shorter, and on a phone the card is tighter, so both buttons fit on the first screen.
+
+### Added
+
 - The tray icon shows the busiest bot's avatar while it works. On Windows and macOS it looks around with bouncing bars, background work moves slower, and waiting pulses a halo. Linux shows four frames at a slower pace. An error is a still icon, reduced motion shows one still frame of the state, and when every bot is idle the app icon comes back and no timer runs. The tooltip names the bot and its state.
 - Each bot in the tray's Recent bots menu carries its state symbol: bars while working, a branch for background work, `!` while waiting, and a grey `×` on error.
 

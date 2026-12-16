@@ -10,7 +10,7 @@ import { BotAvatar } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
 import { GROUP_MAX_LENGTH, botGroup, groupRoster } from "../bots/groups";
 import type { MessageKey } from "../i18n";
-import { GearIcon, LogoutIcon, PlusIcon } from "./icons";
+import { GearIcon, PlusIcon } from "./icons";
 import { Modal, ModalHead } from "./modal";
 import {
   FormError,
@@ -21,6 +21,8 @@ import {
   usePendingAction,
 } from "./pending-action";
 import { Menu } from "./menu";
+import { useRowMenuGestures } from "./row-menu";
+import { canDeleteProfile } from "../bots/edit-dialog";
 import { PendingBox, type Attention } from "./attention-ui";
 import type { ProfileRow } from "./useChat";
 import { colorFor, labelFor, roomSubtitle, Wing, hostOf } from "./app-shared";
@@ -101,6 +103,7 @@ export function Sidebar(props: {
   onNewRoom: () => void;
   onSettings: () => void;
   onLogout: () => Promise<void> | void;
+  onDeleteBot: (name: string) => Promise<void>;
   attention: Attention;
   waitingByBot: Record<string, number>;
   onOpenTasks: (name: string) => void;
@@ -113,6 +116,8 @@ export function Sidebar(props: {
   const [disbandId, setDisbandId] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [groupFor, setGroupFor] = useState<ProfileRow | null>(null);
+  const [deleteFor, setDeleteFor] = useState<ProfileRow | null>(null);
+  const rowMenu = useRowMenuGestures();
   const grouped = groupRoster(props.profiles, botGroup);
   const knownGroups = grouped.sections.map((section) => section.name);
   const nameOf = (bot: string) => {
@@ -153,7 +158,10 @@ export function Sidebar(props: {
         {(() => {
           const botLine = (profile: ProfileRow) => (
             <li key={profile.name}>
-              <div className={menuFor === profile.name ? "bot-line menu-open" : "bot-line"}>
+              <div
+                className={menuFor === profile.name ? "bot-line menu-open" : "bot-line"}
+                {...rowMenu}
+              >
                 <button
                   type="button"
                   data-testid={`bot-${profile.name}`}
@@ -248,6 +256,17 @@ export function Sidebar(props: {
                       testId: `edit-bot-action-${profile.name}`,
                       onSelect: () => props.onEditBot(profile),
                     },
+                    ...(canDeleteProfile(profile.name)
+                      ? [
+                          {
+                            label: props.t("bot.delete"),
+                            testId: `bot-delete-${profile.name}`,
+                            danger: true,
+                            separated: true,
+                            onSelect: () => setDeleteFor(profile),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </div>
@@ -289,7 +308,7 @@ export function Sidebar(props: {
             </div>
             <ul className="bots">
               {props.rooms.map((room) => (
-                <li key={room.room_id} className="bot-line">
+                <li key={room.room_id} className="bot-line" {...rowMenu}>
                   <button
                     type="button"
                     data-testid={`room-${room.room_id}`}
@@ -327,6 +346,7 @@ export function Sidebar(props: {
                         label: props.t("room.disband"),
                         testId: `room-disband-${room.room_id}`,
                         danger: true,
+                        separated: true,
                         onSelect: () => setDisbandId(room.room_id),
                       },
                     ]}
@@ -355,16 +375,25 @@ export function Sidebar(props: {
           >
             <GearIcon />
           </button>
-          <button
-            className="ghost"
-            type="button"
-            data-testid="logout"
-            aria-label={props.t("nav.logout")}
-            title={props.t("nav.logout")}
-            onClick={() => setConfirmLogout(true)}
-          >
-            <LogoutIcon />
-          </button>
+          <Menu
+            label={props.t("nav.account")}
+            testId="account-menu"
+            popClassName="account-menu"
+            items={[
+              {
+                label: props.t("nav.settings"),
+                testId: "account-settings",
+                onSelect: props.onSettings,
+              },
+              {
+                label: props.t("nav.logout"),
+                testId: "logout",
+                danger: true,
+                separated: true,
+                onSelect: () => setConfirmLogout(true),
+              },
+            ]}
+          />
         </div>
       </footer>
       {confirmLogout ? (
@@ -400,6 +429,29 @@ export function Sidebar(props: {
           onConfirm={async () => {
             await props.onDisbandRoom(disbandId);
             setDisbandId(null);
+          }}
+        />
+      ) : null}
+      {deleteFor ? (
+        <ConfirmDialog
+          title={props.t("bot.deleteConfirm")}
+          body={props.t("bot.deleteBody")}
+          confirmLabel={props.t("bot.delete")}
+          cancelLabel={props.t("nav.cancel")}
+          danger
+          testId="confirm-delete-bot-sidebar"
+          typeToConfirm={{
+            label: props.t("bot.deleteType").replace("{name}", deleteFor.name),
+            value: deleteFor.name,
+            testId: "delete-confirm-name-sidebar",
+          }}
+          pendingLabel={props.t("pending.deleting")}
+          slowText={props.t("pending.slowDeleteBot")}
+          errorFallback={props.t("error.http")}
+          onCancel={() => setDeleteFor(null)}
+          onConfirm={async () => {
+            await props.onDeleteBot(deleteFor.name);
+            setDeleteFor(null);
           }}
         />
       ) : null}

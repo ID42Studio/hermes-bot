@@ -246,9 +246,11 @@
     min-width: 56px !important;
     max-width: 56px !important;
   }
+  /* Same drawn size as a bot shape, which fills 84% of its 56px stage. */
   .sidebar .room-mark {
-    width: 56px;
-    height: 56px;
+    width: 48px;
+    height: 48px;
+    margin: 0 4px;
     font-size: var(--fs-phone-mark);
   }
   .sidebar .bots .bot-main,
@@ -353,8 +355,9 @@ html.phone-app .sidebar .bots button > span.avatar-stage {
   max-width: 56px !important;
 }
 html.phone-app .sidebar .room-mark {
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
+  margin: 0 4px;
   font-size: var(--fs-phone-mark);
 }
 html.phone-app .sidebar .bots .bot-main,
@@ -367,4 +370,21 @@ html.phone-app .sidebar .bots > li > button {
 html.phone-app .sidebar .bots .bot-main strong,
 html.phone-app .sidebar .bots > li > button strong {
   font-size: var(--fs-phone-title);
+}
+
+/* Sign-in on a phone: a smaller mark and tighter card, so the buttons fit on
+   the first screen. */
+@media (max-width: 800px) {
+  .onboarding {
+    padding: 12px;
+    place-items: start center;
+  }
+  .onboarding form {
+    --modal-pad: 20px;
+    gap: 12px;
+  }
+  .onboarding .wing {
+    width: 72px;
+    height: auto;
+  }
 }

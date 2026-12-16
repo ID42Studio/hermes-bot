@@ -128,7 +128,9 @@
 }
 .bots .bot-more {
   position: absolute;
-  top: 8px;
+  /* Centered on the row, so bot rows and room rows line up whatever their height. */
+  top: 50%;
+  transform: translateY(-50%);
   right: 4px;
   width: 28px;
   height: 28px;
@@ -142,7 +144,7 @@
   opacity: 1;
 }
 .bot-menu {
-  top: 36px;
+  top: calc(50% + 18px);
 }
 .edit-preview {
   display: flex;
@@ -498,4 +500,17 @@
 .account-actions {
   display: flex;
   gap: 2px;
+}
+
+/* A long press opens the row menu on touch: no text selection or callout. */
+.bot-line {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.account-actions {
+  position: relative;
+}
+.account-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
