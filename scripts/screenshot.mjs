@@ -697,6 +697,54 @@ async function shotRightPanel(cdp, sessionId) {
   await shot(cdp, sessionId, file("mobile"));
 }
 
+/** Settings > Passwords & Logins: the list, the add form, dark, and a phone. */
+async function shotPasswords(cdp, sessionId) {
+  await mkdir(new URL("../docs/screenshots/passwords/", import.meta.url), { recursive: true });
+  const file = (name) => new URL(`../docs/screenshots/passwords/${name}.png`, import.meta.url);
+  const click = (id) =>
+    evaluate(cdp, sessionId, `document.querySelector('[data-testid=${id}]').click()`);
+  const open = async () => {
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=account-menu]')");
+    await click("account-menu");
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=account-settings]')");
+    await click("account-settings");
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=settings-passwords]')");
+    await click("settings-passwords");
+    await waitFor(
+      cdp,
+      sessionId,
+      "!!document.querySelector('[data-testid=passwords-list]') && document.body.innerText.includes('GitHub') && !!document.querySelector('[data-testid=passwords-managers]')",
+    );
+    await delay(300);
+  };
+  const size = (width, height, mobile) =>
+    cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile },
+      sessionId,
+    );
+  await size(1280, 860, false);
+  await open();
+  await shot(cdp, sessionId, file("desktop-light-list"));
+  await click("passwords-add");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=passwords-form]')");
+  await delay(200);
+  await shot(cdp, sessionId, file("desktop-light-add"));
+  await click("passwords-form-close");
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
+  await delay(300);
+  await shot(cdp, sessionId, file("desktop-dark-list"));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'light'");
+  await click("passwords-close");
+  await delay(200);
+  await shot(cdp, sessionId, file("desktop-light-settings-row"));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-close]').click()");
+  await size(390, 844, true);
+  await delay(400);
+  await open();
+  await shot(cdp, sessionId, file("mobile-light-list"));
+}
+
 let failed = false;
 const shotMode = process.env.HERMES_SHOTS ?? "";
 const pageUrl =
@@ -739,7 +787,9 @@ try {
       source:
         shotMode === "right-panel"
           ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light');localStorage.setItem('hermes.sidePanel.open','0');localStorage.setItem('hermes.sidePanel.tab','activity')}catch(e){}"
-          : "try{localStorage.setItem('hermes-bot.locale','en')}catch(e){}",
+          : shotMode === "passwords"
+            ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light')}catch(e){}"
+            : "try{localStorage.setItem('hermes-bot.locale','en')}catch(e){}",
     },
     sessionId,
   );
@@ -750,7 +800,7 @@ try {
     sessionId,
   );
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=demo-login]')");
-  if (shotMode !== "rounded-frame" && shotMode !== "right-panel") {
+  if (shotMode !== "rounded-frame" && shotMode !== "right-panel" && shotMode !== "passwords") {
     await shot(cdp, sessionId, new URL("../docs/readme/signin.png", import.meta.url));
   }
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=demo-login]').click()");
@@ -764,6 +814,12 @@ try {
     await shotRightPanel(cdp, sessionId);
     cdp.close();
     console.log("right panel screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  if (shotMode === "passwords") {
+    await shotPasswords(cdp, sessionId);
+    cdp.close();
+    console.log("passwords screenshots written");
     throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
   }
   if (shotMode === "file-viewer") {

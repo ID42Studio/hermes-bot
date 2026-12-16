@@ -535,6 +535,50 @@ function freshState(options) {
         ],
       },
     },
+    // Passwords & Logins, per profile. Only metadata goes out; secrets stay in vaultSecrets.
+    vault: {
+      default: [
+        {
+          id: "vault_github",
+          kind: "login",
+          label: "GitHub",
+          origin: "https://github.com",
+          created_at: "2026-12-01T10:00:00Z",
+          identifier: "demo@example.com",
+          identifier_type: "email",
+          has_otp: true,
+        },
+        {
+          id: "vault_mercado",
+          kind: "login",
+          label: "Mercado Livre",
+          origin: "https://www.mercadolivre.com.br",
+          created_at: "2026-12-03T14:20:00Z",
+          identifier: "demo",
+          identifier_type: "username",
+        },
+      ],
+    },
+    vaultSecrets: new Map(),
+    vaultSources: [
+      {
+        name: "onepassword",
+        display_name: "1Password",
+        enabled: true,
+        needs_unlock: true,
+        unlocked: false,
+        installed: true,
+      },
+      {
+        name: "bitwarden",
+        display_name: "Bitwarden",
+        enabled: false,
+        needs_unlock: true,
+        unlocked: false,
+        installed: false,
+      },
+    ],
+    vaultCounter: 0,
     broadcasts: 0,
     sockets: new Set(),
     calls: [],
@@ -578,6 +622,9 @@ function relayedState(host, options) {
     ui_meta: { ...profile.ui_meta },
   }));
   relayed.sessions = { default: seedSessions().default ?? [] };
+  // Each gateway keeps its own saved logins.
+  relayed.vault = { default: [] };
+  relayed.vaultSources = [];
   // The host's sign-in admits relayed calls.
   relayed.tokens = host.tokens;
   relayed.allowOrigins = host.allowOrigins;
@@ -2224,6 +2271,128 @@ function validMember(member, profiles) {
   return profiles.some((profile) => profile.name === member.profile);
 }
 
+const VAULT_METHODS = new Set([
+  "vault.list",
+  "vault.sources",
+  "vault.source.set",
+  "vault.unlock",
+  "vault.lock",
+  "vault.add",
+  "vault.update",
+  "vault.remove",
+]);
+
+/** The vault of one profile, as `tui_gateway/methods_vault.py` serves it: metadata only. */
+function handleVault(ws, id, method, params, state, profile) {
+  if (process.env.HERMES_MOCK_NO_VAULT) {
+    fail(ws, id, -32601, `unknown method: ${method}`);
+    return;
+  }
+  const items = (state.vault[profile] ??= []);
+  const sources = state.vaultSources;
+  if (method === "vault.list") {
+    const managed = sources.some((row) => row.name === "onepassword" && row.enabled && row.unlocked)
+      ? [
+          {
+            id: "op_netflix",
+            kind: "login",
+            label: "Netflix",
+            origin: "https://www.netflix.com",
+            created_at: "",
+            identifier: "demo@example.com",
+            identifier_type: "email",
+            backend: "onepassword",
+          },
+        ]
+      : [];
+    ok(ws, id, { items: [...items.map((item) => ({ ...item, backend: "local" })), ...managed] });
+    return;
+  }
+  if (method === "vault.sources") {
+    ok(ws, id, {
+      sources: [
+        {
+          name: "local",
+          display_name: "Hermes vault",
+          enabled: true,
+          needs_unlock: false,
+          unlocked: true,
+          installed: true,
+        },
+        ...sources,
+      ],
+    });
+    return;
+  }
+  const source = sources.find((row) => row.name === params.name);
+  if (method === "vault.source.set") {
+    if (!source) return fail(ws, id, 5095, `unknown vault source: ${params.name}`);
+    source.enabled = Boolean(params.enabled);
+    if (!source.enabled) source.unlocked = false;
+    ok(ws, id, { name: source.name, enabled: source.enabled });
+    return;
+  }
+  if (method === "vault.unlock") {
+    if (!source || !source.enabled)
+      return fail(ws, id, 5095, `${params.name} is not an enabled password manager`);
+    if (!params.password) return fail(ws, id, 5095, "master password is required");
+    if (params.password !== "demo") return fail(ws, id, 5095, "Wrong master password.");
+    source.unlocked = true;
+    ok(ws, id, { name: source.name, unlocked: true });
+    return;
+  }
+  if (method === "vault.lock") {
+    for (const row of sources) if (!params.name || row.name === params.name) row.unlocked = false;
+    ok(ws, id, { locked: true });
+    return;
+  }
+  const secret = params.secret && typeof params.secret === "object" ? params.secret : null;
+  if (method === "vault.add") {
+    if (!secret) return fail(ws, id, 5095, "secret payload is required");
+    if (params.kind === "login" && (!params.origin || !secret.identifier || !secret.password)) {
+      return fail(ws, id, 5095, "origin, identifier and password are required for login items");
+    }
+    const itemId = `vault_${++state.vaultCounter}`;
+    state.vaultSecrets.set(itemId, { ...secret });
+    items.push({
+      id: itemId,
+      kind: params.kind,
+      label: params.label,
+      origin: params.origin ?? null,
+      created_at: new Date().toISOString(),
+      identifier: secret.identifier ?? null,
+      identifier_type: secret.identifier_type ?? null,
+      ...(secret.otp_secret ? { has_otp: true } : {}),
+    });
+    ok(ws, id, { id: itemId });
+    return;
+  }
+  const item = items.find((row) => row.id === params.id);
+  if (method === "vault.update") {
+    if (!item) return fail(ws, id, 5095, "no vault item with this id");
+    if (secret && "password" in secret && !secret.password) {
+      return fail(ws, id, 5095, "password cannot be empty");
+    }
+    if (typeof params.label === "string") item.label = params.label;
+    if (typeof params.origin === "string") item.origin = params.origin;
+    if (secret?.identifier) item.identifier = secret.identifier;
+    if (secret?.identifier_type) item.identifier_type = secret.identifier_type;
+    if (secret?.otp_secret) item.has_otp = true;
+    state.vaultSecrets.set(item.id, {
+      ...(state.vaultSecrets.get(item.id) ?? {}),
+      ...(secret ?? {}),
+    });
+    ok(ws, id, { id: item.id });
+    return;
+  }
+  if (method === "vault.remove") {
+    const at = items.indexOf(item);
+    if (at >= 0) items.splice(at, 1);
+    ok(ws, id, { removed: at >= 0 });
+    return;
+  }
+}
+
 function handleGroups(ws, id, method, params, state) {
   const methods = [
     "groups.capabilities",
@@ -2534,6 +2703,10 @@ async function handleRpc(ws, frame, state, answers) {
   }
   if (method === "groups.capabilities" || method.startsWith("groups.")) {
     handleGroups(ws, id, method, params, state);
+    return;
+  }
+  if (method.startsWith("vault.") && VAULT_METHODS.has(method)) {
+    handleVault(ws, id, method, params, state, profile);
     return;
   }
   if (method === "session.most_recent") {
