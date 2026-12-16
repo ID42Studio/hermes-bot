@@ -4,6 +4,8 @@ import type { MessageKey } from "../i18n";
 import { LockedFields, PendingButton, PendingNote, useSlowFlag } from "./pending-action";
 import { bannerText, Wing } from "./app-shared";
 import { InsecureServerNote } from "./insecure-server-note";
+import { isAuthFailure } from "../protocol/failure";
+import { named } from "./gateways-ui";
 
 export function Onboarding(props: {
   t: (key: MessageKey) => string;
@@ -26,6 +28,8 @@ export function Onboarding(props: {
   onDemo: () => void;
   /** Set when a gateway on the host failed to open: the way back to the host's own. */
   backToHost?: { label: string; onBack: () => void } | null;
+  /** The host's gateway that failed to open, and a way to dial it again. */
+  unavailable?: { label: string; onRetry: () => void } | null;
 }) {
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"password" | "cloud">(
@@ -33,6 +37,50 @@ export function Onboarding(props: {
   );
   const cloud = mode === "cloud";
   const slow = useSlowFlag(props.busy);
+  // The host's sign-in still holds when the other gateway is down, so the
+  // sign-in form would only ask again for a password that works.
+  if (
+    props.backToHost &&
+    props.unavailable &&
+    props.failure &&
+    !isAuthFailure({ code: props.failure, detail: props.failureDetail })
+  ) {
+    return (
+      <main className="onboarding">
+        <form
+          className="gateway-unavailable"
+          data-testid="gateway-unavailable"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!props.busy) props.unavailable?.onRetry();
+          }}
+        >
+          <Wing />
+          <h1>{named(props.t("gateways.unavailableTitle"), props.unavailable.label)}</h1>
+          <p className="banner" role="alert">
+            {bannerText(props.t, props.failure, props.failureDetail)}
+          </p>
+          <p className="lead">{props.t("gateways.unavailableLead")}</p>
+          <PendingNote show={slow} text={props.t("pending.slowSignIn")} />
+          <PendingButton
+            pending={props.busy}
+            testId="gateway-retry"
+            label={props.t("gateways.retry")}
+            pendingLabel={props.t("gateways.retrying")}
+          />
+          <button
+            className="quiet"
+            type="button"
+            data-testid="gateway-back"
+            disabled={props.busy}
+            onClick={props.backToHost.onBack}
+          >
+            {named(props.t("gateways.backTo"), props.backToHost.label)}
+          </button>
+        </form>
+      </main>
+    );
+  }
   return (
     <main className="onboarding">
       <form

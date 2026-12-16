@@ -410,6 +410,7 @@ export function Sidebar(props: {
                 label: named(props.t("gateways.switchTo"), gateway.label),
                 testId: `account-gateway-${gateway.id || "own"}`,
                 swatch: gatewayColor(gateway.id, props.gateways?.others),
+                hint: gatewayHint(gatewayRows.indexOf(gateway)),
                 onSelect: () => props.onSwitchGateway(gateway.id),
               })),
               {
@@ -615,4 +616,9 @@ function BotGroupDialog(props: {
       </form>
     </Modal>
   );
+}
+
+/** Ctrl+Shift+1 to 9 open the host's gateways in list order. */
+function gatewayHint(index: number): string | undefined {
+  return index >= 0 && index < 9 ? `Ctrl+Shift+${index + 1}` : undefined;
 }

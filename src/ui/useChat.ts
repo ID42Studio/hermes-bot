@@ -1761,9 +1761,11 @@ export function useChat() {
     [noteAction],
   );
 
-  // The host's gateway list, read once the socket is up.
+  // The host's gateway list, read once the socket is up, or when another
+  // gateway of the host failed to open, to name it and offer the way back.
+  const listWanted = status === "open" || (status === "closed" && gatewayRoute !== "");
   useEffect(() => {
-    if (status !== "open") return;
+    if (!listWanted) return;
     let cancelled = false;
     void loadHostGateways(serverUrl, hostOfUrl(serverUrl))
       .then((list) => {
@@ -1773,7 +1775,7 @@ export function useChat() {
     return () => {
       cancelled = true;
     };
-  }, [status, serverUrl]);
+  }, [listWanted, serverUrl]);
 
   /**
    * Leave this gateway and start the app over on another one of the host.

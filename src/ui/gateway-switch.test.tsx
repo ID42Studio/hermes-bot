@@ -7,6 +7,7 @@ import { createRoot, type Root as ReactRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startMock } from "../../mock/gateway.mjs";
 import { Root } from "./root";
+import { carryPreviewSignIn } from "../gateways";
 
 // The demo button signs in to window.location.origin, so the page origin and
 // the mock port match.
@@ -81,6 +82,7 @@ describe("switching gateways on the Hermes host", () => {
       }
       await waitFor(() => find("demo-login") !== null, "sign-out");
     }
+    carryPreviewSignIn(null);
     await act(async () => root.unmount());
     host.remove();
     document.body.innerHTML = "";
@@ -111,6 +113,53 @@ describe("switching gateways on the Hermes host", () => {
     await submitForm(page("confirm-switch-gateway")!);
     await waitFor(() => botName().includes("Hermes"), "the host's bots again");
     expect(localStorage.getItem("hermes-bot.preview-gateway")).toBeNull();
+  });
+
+  it("offers a retry and the way back when a gateway of the host does not answer", async () => {
+    await click(get("account-menu"));
+    await waitFor(() => find("account-gateway-office") !== null, "the unreachable gateway");
+    expect(get("account-gateway-office").textContent).toContain("Ctrl+Shift+3");
+    await click(get("account-gateway-office"));
+    await waitFor(() => page("confirm-switch-gateway") !== null, "the busy confirmation");
+    await submitForm(page("confirm-switch-gateway")!);
+
+    await waitFor(() => find("gateway-unavailable") !== null, "the unreachable notice");
+    await waitFor(() => text().includes("Escritório did not answer"), "the gateway's name");
+    expect(find("onboarding-server")).toBeNull();
+
+    await click(get("gateway-retry"));
+    await waitFor(() => find("gateway-unavailable") === null, "the retry to start", 2000).catch(
+      () => undefined,
+    );
+    await waitFor(() => find("gateway-retry") !== null, "the notice after the retry");
+    await waitFor(() => !(get("gateway-retry") as HTMLButtonElement).disabled, "the retry to end");
+
+    await click(get("gateway-back"));
+    await waitFor(() => botName().includes("Hermes"), "the host's bots again");
+    expect(localStorage.getItem("hermes-bot.preview-gateway")).toBeNull();
+  });
+
+  it("switches gateways with Ctrl+Shift and a number", async () => {
+    await waitFor(() => find("account-gateway") !== null, "the account line");
+    await click(get("account-menu"));
+    await waitFor(() => find("account-gateway-homelab") !== null, "the gateway list");
+    await click(get("account-menu"));
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "@",
+          code: "Digit2",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await waitFor(() => page("confirm-switch-gateway") !== null, "the busy confirmation");
+    await submitForm(page("confirm-switch-gateway")!);
+    await waitFor(() => botName().includes("Atlas"), "the relayed gateway's bots");
+    expect(localStorage.getItem("hermes-bot.preview-gateway")).toBe("homelab");
   });
 
   it("shows the gateways in Settings and names the provider's gateway", async () => {

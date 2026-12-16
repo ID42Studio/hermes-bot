@@ -8,6 +8,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Gateways registered on the Hermes host (Settings > Gateways in Hermes Desktop) show up in Hermes Bot after one sign-in. The account menu and Settings list them, and choosing one reopens the app on that gateway through the host relay (`/api/relay/<id>`, websocket with a one-use `relay_ticket`). The list lives on the host, so Hermes Bot stores only which gateway was last chosen. If bots are still working, Hermes Bot asks before switching.
 - The account footer, Settings > Provider and About name the gateway in use.
+- Ctrl+Shift+1 to 9 switch to the host's gateways in list order, own first. The account menu shows each shortcut on desktop.
+- When a gateway of the host does not answer, Hermes Bot says so by name, keeps the host sign-in, and offers "Try again" and "Back to <host>" instead of the sign-in form. A refused relayed socket reads as `relay_unreachable` (403 or 5xx) or `relay_missing` (404), not as a wrong password.
 
 ### Changed
 

@@ -258,6 +258,8 @@ export function QuickSwitcher(props: {
 export function useShortcuts(handlers: {
   onSwitcher: () => void;
   onBotIndex: (index: number) => void;
+  /** Ctrl+Shift+1 to 9: the host's gateways, own first. */
+  onGatewayIndex?: (index: number) => void;
   onTasks: () => void;
   onFind: () => void;
   onEscape: () => boolean;
@@ -276,6 +278,15 @@ export function useShortcuts(handlers: {
         return;
       }
       if (dialog) return;
+      // Ctrl, not Cmd: Cmd+Shift+3 and 4 take screenshots on macOS. The code
+      // names the key, because Shift turns event.key into a symbol.
+      const gateway = /^Digit([1-9])$/.exec(event.code);
+      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && gateway) {
+        if (!ref.current.onGatewayIndex) return;
+        event.preventDefault();
+        ref.current.onGatewayIndex(Number(gateway[1]) - 1);
+        return;
+      }
       if (mod && !event.shiftKey && !event.altKey && /^[1-9]$/.test(event.key)) {
         event.preventDefault();
         ref.current.onBotIndex(Number(event.key) - 1);

@@ -23,6 +23,7 @@ import { readSidePanelTab, resolveSideTab, storeSidePanel, type SideTab } from "
 import { TasksPanel } from "./tasks-panel";
 import { EditBotDialog } from "./edit-bot";
 import { ModelPicker } from "./model-picker";
+import { allGateways } from "./gateways-ui";
 import { QuickSwitcher, useAttention, useShortcuts } from "./attention-ui";
 import { ensureNotifyPermission, readNotifyEnabled, storeNotifyEnabled } from "./notify";
 import { useChat } from "./useChat";
@@ -212,6 +213,11 @@ export function App() {
       const row = chat.profiles[index];
       if (chat.phase === "chat" && row) void chat.selectProfile(row.name);
     },
+    onGatewayIndex: (index) => {
+      if (chat.phase !== "chat" || !chat.hostGateways || !multiGateway) return;
+      const target = allGateways(chat.hostGateways)[index];
+      if (target && target.id !== chat.gatewayRoute) requestSwitch(target.id);
+    },
     onTasks: () => {
       if (chat.phase !== "chat") return;
       if (chat.tasksOpen && shownTab === "activity" && !settings) closePanel();
@@ -289,6 +295,18 @@ export function App() {
               ? {
                   label: chat.hostGateways?.own.label || hostOf(chat.serverUrl),
                   onBack: () => void chat.switchGateway(""),
+                }
+              : null
+          }
+          unavailable={
+            chat.gatewayRoute
+              ? {
+                  label:
+                    (chat.hostGateways &&
+                      allGateways(chat.hostGateways).find((row) => row.id === chat.gatewayRoute)
+                        ?.label) ||
+                    chat.gatewayRoute,
+                  onRetry: () => void chat.connectWith(),
                 }
               : null
           }

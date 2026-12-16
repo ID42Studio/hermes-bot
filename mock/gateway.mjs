@@ -562,6 +562,13 @@ const RELAYED = {
   ],
 };
 
+/**
+ * A gateway the host lists but cannot reach, as when that machine is off.
+ * The real relay answers its calls with 502 `relay_unreachable` and refuses
+ * its socket before the upgrade (a 403 to the client).
+ */
+const UNREACHABLE = { id: "office", label: "Escritório", url: "https://office.example" };
+
 function relayedState(host, options) {
   const relayed = freshState(options);
   relayed.profiles = RELAYED.profiles.map((profile) => ({
@@ -606,6 +613,11 @@ export function startMock(options = {}) {
       return;
     }
     const relayed = url.pathname.match(/^\/api\/relay\/([^/]+)\/api\/ws$/);
+    if (relayed && state.relays && decodeURIComponent(relayed[1]) === UNREACHABLE.id) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     if (relayed) {
       // The host admits a relayed socket with its own one-use relay ticket in
       // the query, and only with an Origin header that names the host.
@@ -1416,6 +1428,16 @@ async function route(req, res, state) {
 
   const relayed = path.match(/^\/api\/relay\/([^/]+)(\/.*)$/);
   if (relayed && state.relays) {
+    if (decodeURIComponent(relayed[1]) === UNREACHABLE.id) {
+      if (!requireSession(req, res, state)) return;
+      res.setHeader("X-Hermes-Relay-Refusal", "relay_unreachable");
+      sendJson(res, 502, {
+        error: "relay_unreachable",
+        connection_id: UNREACHABLE.id,
+        detail: `${UNREACHABLE.label} is not reachable from this gateway.`,
+      });
+      return;
+    }
     const target = state.relays.get(decodeURIComponent(relayed[1]));
     if (!target) {
       sendJson(res, 404, { error: "no_such_connection", detail: "No such gateway" });
@@ -1450,6 +1472,19 @@ async function route(req, res, state) {
           tokenSet: true,
           tokenPreview: "hx_…a1",
         })),
+        ...(state.relays.size > 0
+          ? [
+              {
+                id: UNREACHABLE.id,
+                kind: "remote",
+                label: UNREACHABLE.label,
+                url: UNREACHABLE.url,
+                authMode: "token",
+                tokenSet: true,
+                tokenPreview: "hx_…b2",
+              },
+            ]
+          : []),
       ],
     });
     return;
