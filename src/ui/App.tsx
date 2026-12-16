@@ -30,6 +30,8 @@ import { parseTrayTarget, type TrayCandidate } from "../tray/recent";
 import { useDesktopTray } from "../tray/sync";
 import { colorFor, labelFor, bannerText, Wing } from "./app-shared";
 import { Onboarding } from "./onboarding";
+import { ConfirmDialog } from "./dialogs";
+import { orderConnections } from "../connections";
 import { Sidebar } from "./sidebar";
 import { RoomActions } from "./room-actions";
 import { RoomTranscript, Transcript } from "./transcript";
@@ -61,6 +63,20 @@ export function App() {
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  /** A switch that waits for the user to confirm, because a bot is busy. */
+  const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const gatewayBusy =
+    chat.streaming ||
+    chat.workingBots.length > 0 ||
+    chat.prompts.some((prompt) => prompt.status === "open");
+  const requestSwitch = (id: string) => {
+    chat.setSettingsOpen(false);
+    if (gatewayBusy) setSwitchTarget(id);
+    else void chat.switchConnection(id);
+  };
+  const otherConnections = orderConnections(chat.connectionBook).filter(
+    (item) => item.id !== chat.connectionBook.active,
+  );
   const leaveGuard = useRef<() => boolean>(() => true);
   const bindLeave = useRef((ask: () => boolean) => {
     leaveGuard.current = ask;
@@ -272,6 +288,10 @@ export function App() {
           onDebug={(enabled) => void chat.setDebug(enabled)}
           busy={chat.status === "connecting"}
           showDemo={!chat.tauri}
+          savedConnections={chat.addingConnection ? [] : otherConnections}
+          onPickConnection={(id) => void chat.switchConnection(id)}
+          backTo={chat.addingConnection ? chat.activeConnection : null}
+          onBack={chat.cancelNewConnection}
           authMode={chat.authMode}
           onSubmit={(password) =>
             void chat.connectWith({ serverUrl: chat.serverUrl, username: chat.username, password })
@@ -394,6 +414,11 @@ export function App() {
         onSettings={() => chat.setSettingsOpen(true)}
         onAbout={() => setAboutOpen(true)}
         onLogout={() => chat.logout()}
+        connections={orderConnections(chat.connectionBook)}
+        activeConnection={chat.activeConnection}
+        onSwitchConnection={requestSwitch}
+        onNewConnection={() => void chat.newConnection()}
+        onManageConnections={() => chat.setSettingsOpen(true)}
         onDeleteBot={(name) => chat.deleteBot(name)}
       />
       {/* The library opens a file through this session, so the panel is a child of it. */}
@@ -902,6 +927,36 @@ export function App() {
             if (failure) throw new Error(bannerText(t, failure.code, failure.detail));
             chat.setSettingsOpen(false);
           }}
+          connections={chat.tauri ? chat.connectionBook : undefined}
+          onSwitchConnection={requestSwitch}
+          onNewConnection={() => {
+            chat.setSettingsOpen(false);
+            void chat.newConnection();
+          }}
+          onSaveConnection={chat.saveConnection}
+          onRemoveConnection={async (id) => {
+            if (id === chat.connectionBook.active) chat.setSettingsOpen(false);
+            await chat.deleteConnection(id);
+          }}
+        />
+      ) : null}
+      {switchTarget ? (
+        <ConfirmDialog
+          title={t("connections.busyTitle").replace(
+            "{name}",
+            chat.activeConnection?.name ?? t("app.name"),
+          )}
+          body={t("connections.busyBody")}
+          confirmLabel={t("connections.switch")}
+          cancelLabel={t("nav.cancel")}
+          pendingLabel={t("connections.switching")}
+          slowText={t("connections.switching")}
+          errorFallback={t("connections.failed")}
+          testId="confirm-switch-connection"
+          onCancel={() => setSwitchTarget(null)}
+          onConfirm={async () => {
+            await chat.switchConnection(switchTarget);
+          }}
         />
       ) : null}
       {aboutOpen ? (
@@ -909,6 +964,7 @@ export function App() {
           t={t}
           locale={chat.locale}
           serverUrl={chat.serverUrl}
+          connectionName={chat.activeConnection?.name}
           connected={chat.status === "open"}
           onClose={() => setAboutOpen(false)}
         />

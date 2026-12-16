@@ -29,6 +29,8 @@ export function ProviderConnection(props: {
   serverUrl: string;
   profile: string;
   onBusy: (busy: boolean) => void;
+  /** Name of the saved connection the provider settings are written to. */
+  connectionName?: string;
 }) {
   const { pending, slow, error, setError, run, finish } = usePendingAction();
   const tRef = useRef(props.t);
@@ -216,6 +218,11 @@ export function ProviderConnection(props: {
     >
       <h3 className="form-section">{props.t("settings.provider")}</h3>
       <p className="note">{props.t("settings.providerNote")}</p>
+      {props.connectionName ? (
+        <p className="note provider-target" data-testid="provider-target">
+          {props.t("connections.providerFor").replace("{name}", props.connectionName)}
+        </p>
+      ) : null}
       {loading ? <p className="note">{props.t("settings.providerLoading")}</p> : null}
       {catalog ? (
         <>

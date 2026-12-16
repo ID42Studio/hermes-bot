@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { useAppEpoch } from "./connections";
 import { App } from "./ui/App";
 import { installViewportHeight } from "./ui/modal";
 import { installOverlayEscape } from "./ui/overlays";
@@ -16,11 +17,17 @@ installRotationBlur();
 applyTheme(readTheme());
 watchSystemBars();
 
+/** A connection switch remounts the app, so no state of the last gateway survives. */
+function Root() {
+  const epoch = useAppEpoch();
+  return <App key={epoch} />;
+}
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <Root />
     </StrictMode>,
   );
 }

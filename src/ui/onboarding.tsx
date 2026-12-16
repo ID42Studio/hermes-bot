@@ -4,6 +4,8 @@ import type { MessageKey } from "../i18n";
 import { LockedFields, PendingButton, PendingNote, useSlowFlag } from "./pending-action";
 import { bannerText, Wing } from "./app-shared";
 import { InsecureServerNote } from "./insecure-server-note";
+import type { ConnectionInfo } from "../connections";
+import { fill, SavedConnections } from "./connections-ui";
 
 export function Onboarding(props: {
   t: (key: MessageKey) => string;
@@ -24,6 +26,12 @@ export function Onboarding(props: {
   onSubmit: (password: string) => void;
   onCloud: () => void;
   onDemo: () => void;
+  /** Saved connections to sign in to with one tap (signed out, or adding one). */
+  savedConnections?: ConnectionInfo[];
+  onPickConnection?: (id: string) => void;
+  /** Set while adding a connection: the one to go back to. */
+  backTo?: ConnectionInfo | null;
+  onBack?: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"password" | "cloud">(
@@ -42,7 +50,14 @@ export function Onboarding(props: {
         }}
       >
         <Wing />
-        <h1>{props.t("onboarding.title")}</h1>
+        <h1>{props.t(props.backTo ? "connections.new" : "onboarding.title")}</h1>
+        {props.backTo ? <p className="lead">{props.t("connections.newLead")}</p> : null}
+        <SavedConnections
+          t={props.t}
+          connections={props.savedConnections ?? []}
+          busy={props.busy}
+          onPick={(id) => props.onPickConnection?.(id)}
+        />
         <div
           className="segmented sign-in-mode"
           role="tablist"
@@ -163,6 +178,17 @@ export function Onboarding(props: {
           label={props.t("onboarding.submit")}
           pendingLabel={props.t("pending.signingIn")}
         />
+        {props.backTo && props.onBack ? (
+          <button
+            className="quiet"
+            type="button"
+            data-testid="connection-back"
+            disabled={props.busy}
+            onClick={props.onBack}
+          >
+            {fill(props.t("connections.backTo"), props.backTo.name)}
+          </button>
+        ) : null}
         {props.showDemo && !cloud ? (
           <button
             className="quiet"

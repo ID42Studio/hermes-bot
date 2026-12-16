@@ -5,6 +5,7 @@ import {
   avatarRowText,
   type AvatarVisual,
 } from "../bots/avatar-state";
+import type { ConnectionInfo } from "../connections";
 import type { ColorBook } from "../bots/colors";
 import { BotAvatar } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
@@ -104,6 +105,12 @@ export function Sidebar(props: {
   onSettings: () => void;
   onAbout: () => void;
   onLogout: () => Promise<void> | void;
+  /** Saved connections, active first. Empty in the browser preview. */
+  connections: ConnectionInfo[];
+  activeConnection: ConnectionInfo | null;
+  onSwitchConnection: (id: string) => void;
+  onNewConnection: () => void;
+  onManageConnections: () => void;
   onDeleteBot: (name: string) => Promise<void>;
   attention: Attention;
   waitingByBot: Record<string, number>;
@@ -359,11 +366,27 @@ export function Sidebar(props: {
         ) : null}
       </div>
       <footer className="account">
-        <div className="account-id">
-          <i aria-hidden="true">{initial}</i>
+        <div
+          className="account-id"
+          data-testid="account-id"
+          title={props.activeConnection ? hostOf(props.serverUrl) : undefined}
+        >
+          {props.activeConnection ? (
+            <i
+              aria-hidden="true"
+              className="connection-mark"
+              style={{ background: props.activeConnection.color || undefined }}
+            >
+              {initial}
+            </i>
+          ) : (
+            <i aria-hidden="true">{initial}</i>
+          )}
           <span>
             <strong>{props.username || props.t("app.name")}</strong>
-            <small>{hostOf(props.serverUrl)}</small>
+            <small data-testid="account-connection">
+              {props.activeConnection?.name || hostOf(props.serverUrl)}
+            </small>
           </span>
         </div>
         <div className="account-actions">
@@ -381,9 +404,32 @@ export function Sidebar(props: {
             testId="account-menu"
             popClassName="account-menu"
             items={[
+              ...props.connections
+                .filter((item) => item.id !== props.activeConnection?.id)
+                .map((item) => ({
+                  label: props.t("connections.switchTo").replace("{name}", item.name),
+                  testId: `account-switch-${item.id}`,
+                  swatch: item.color || "var(--accent)",
+                  onSelect: () => props.onSwitchConnection(item.id),
+                })),
+              ...(props.activeConnection
+                ? [
+                    {
+                      label: props.t("connections.new"),
+                      testId: "account-new-connection",
+                      onSelect: props.onNewConnection,
+                    },
+                    {
+                      label: props.t("connections.manage"),
+                      testId: "account-manage-connections",
+                      onSelect: props.onManageConnections,
+                    },
+                  ]
+                : []),
               {
                 label: props.t("nav.settings"),
                 testId: "account-settings",
+                separated: Boolean(props.activeConnection),
                 onSelect: props.onSettings,
               },
               {

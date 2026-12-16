@@ -102,6 +102,8 @@ export function About(props: {
   t: (key: MessageKey) => string;
   locale: string;
   serverUrl: string;
+  /** Name of the active saved connection, when there is one. */
+  connectionName?: string;
   connected: boolean;
   onClose: () => void;
 }) {
@@ -187,6 +189,12 @@ export function About(props: {
                   : t("about.gatewayUnknown")}
             </dd>
           </div>
+          {props.connectionName ? (
+            <div>
+              <dt>{t("about.connection")}</dt>
+              <dd data-testid="about-connection">{props.connectionName}</dd>
+            </div>
+          ) : null}
           {host ? (
             <div>
               <dt>{t("about.server")}</dt>

@@ -13,6 +13,8 @@ import {
 import { useTheme, type Theme } from "./theme";
 import { InsecureServerNote } from "./insecure-server-note";
 import { useAppVersion } from "./about";
+import type { ConnectionBook } from "../connections";
+import { ConnectionsSection } from "./connections-ui";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -31,6 +33,12 @@ export function Settings(props: {
   onAbout: () => void;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
+  /** Saved connections; the section is hidden while there are none. */
+  connections?: ConnectionBook;
+  onSwitchConnection?: (id: string) => void;
+  onNewConnection?: () => void;
+  onSaveConnection?: (id: string, name: string, color: string) => Promise<void>;
+  onRemoveConnection?: (id: string) => Promise<void>;
 }) {
   const [password, setPassword] = useState("");
   const [server, setServer] = useState(props.serverUrl);
@@ -42,6 +50,9 @@ export function Settings(props: {
   const dirty = cloud ? server.trim() !== props.serverUrl.trim() : Boolean(password);
   const busy = action.pending || providerBusy;
   const version = useAppVersion();
+  const activeName = props.connections?.connections.find(
+    (item) => item.id === props.connections?.active,
+  )?.name;
   const close = () => {
     if (busy) return;
     props.onClose();
@@ -130,7 +141,21 @@ export function Settings(props: {
             serverUrl={props.serverUrl}
             profile={props.profile}
             onBusy={setProviderBusy}
+            connectionName={activeName}
           />
+          {props.connections && props.connections.connections.length > 0 ? (
+            <ConnectionsSection
+              t={props.t}
+              active={props.connections.active}
+              connections={props.connections.connections}
+              palette={props.connections.palette}
+              disabled={busy}
+              onSwitch={(id) => props.onSwitchConnection?.(id)}
+              onNew={() => props.onNewConnection?.()}
+              onSave={async (id, name, color) => props.onSaveConnection?.(id, name, color)}
+              onRemove={async (id) => props.onRemoveConnection?.(id)}
+            />
+          ) : null}
           <h3 className="form-section">{props.t("settings.account")}</h3>
           {cloud ? (
             <>

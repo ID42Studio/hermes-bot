@@ -13,7 +13,9 @@ import { disconnectTauri, isTauri, openBrowserGateway, openTauriGateway } from "
 import { planRetry, radioOnline, sleepUnlessStopped } from "../bridge/retry";
 import {
   classifySlash,
+  declinedValue,
   followUp,
+  isVaultRequest,
   redactValue,
   rpcResult,
   sensitiveText,
@@ -147,6 +149,16 @@ import {
   type ShownPrompt,
 } from "../chat/clarify";
 import { setActiveConnection } from "../connection-scope";
+import {
+  activateConnection,
+  EMPTY_BOOK,
+  isFreshSignIn,
+  listConnections,
+  removeConnection,
+  restartApp,
+  updateConnection,
+  type ConnectionBook,
+} from "../connections";
 import { openEventStore } from "../chat/store";
 import type { FrameSocket } from "../protocol/socket";
 
@@ -256,6 +268,9 @@ export function useChat() {
   const [serverUrl, setServerUrl] = useState("");
   const [username, setUsername] = useState("");
   const [authMode, setAuthMode] = useState<"password" | "oauth">("password");
+  const [connectionBook, setConnectionBook] = useState<ConnectionBook>(EMPTY_BOOK);
+  /** This mount is a sign-in for a new connection; the active one is left as is. */
+  const [addingConnection] = useState(isFreshSignIn);
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [avatarColors, setAvatarColors] = useState<ColorBook>(() => readAvatarColors());
   const [profile, setProfile] = useState("default");
@@ -1243,12 +1258,18 @@ export function useChat() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const saved = await readTauriStatus();
+      const fresh = isFreshSignIn();
+      const saved = fresh ? null : await readTauriStatus();
       if (cancelled) return;
-      setActiveConnection(saved?.connection_id ?? "");
+      if (!fresh) setActiveConnection(saved?.connection_id ?? "");
       if (saved?.server_url) setServerUrl(saved.server_url);
       if (saved?.username) setUsername(saved.username);
       if (saved?.auth === "oauth") setAuthMode("oauth");
+      void listConnections()
+        .then((book) => {
+          if (!cancelled) setConnectionBook(book);
+        })
+        .catch((error) => logRequestFailure("connections_list", error));
       if (isTauri()) {
         try {
           const { invoke } = await import("@tauri-apps/api/core");
@@ -1725,6 +1746,83 @@ export function useChat() {
     [noteAction],
   );
 
+  const refreshConnections = useCallback(async () => {
+    try {
+      setConnectionBook(await listConnections());
+    } catch (error) {
+      logRequestFailure("connections_list", error);
+    }
+  }, []);
+
+  // A sign-in can add a connection or change the active one.
+  useEffect(() => {
+    if (status === "open") void refreshConnections();
+  }, [status, refreshConnections]);
+
+  /**
+   * Leave the current gateway before the app remounts for another one. An open
+   * vault or secret window is declined so the gateway is not left waiting.
+   */
+  const leaveGateway = useCallback(async () => {
+    for (const prompt of promptsRef.current) {
+      const method = prompt.request.method;
+      if (prompt.status === "open" && (isVaultRequest(method) || method === "secret")) {
+        try {
+          clientRef.current?.answer(prompt.request.id, rpcResult(declinedValue()));
+        } catch {
+          // The socket is going away anyway.
+        }
+      }
+    }
+    stoppedRef.current = true;
+    credentialsRef.current = null;
+    clientRef.current?.close();
+    socketRef.current?.close();
+    await disconnectTauri();
+  }, []);
+
+  const switchConnection = useCallback(
+    async (id: string) => {
+      await leaveGateway();
+      try {
+        await activateConnection(id);
+      } finally {
+        // On failure the app starts over on the connection that is still active.
+        restartApp();
+      }
+    },
+    [leaveGateway],
+  );
+
+  const newConnection = useCallback(async () => {
+    await leaveGateway();
+    restartApp({ fresh: true });
+  }, [leaveGateway]);
+
+  /** Back from the new-connection form to the active connection. */
+  const cancelNewConnection = useCallback(() => {
+    restartApp();
+  }, []);
+
+  const saveConnection = useCallback(
+    async (id: string, name: string, color: string) => {
+      await updateConnection(id, name, color);
+      await refreshConnections();
+    },
+    [refreshConnections],
+  );
+
+  const deleteConnection = useCallback(
+    async (id: string) => {
+      const active = connectionBook.active === id;
+      if (active) await leaveGateway();
+      await removeConnection(id);
+      if (active) restartApp();
+      else await refreshConnections();
+    },
+    [connectionBook.active, leaveGateway, refreshConnections],
+  );
+
   const logout = useCallback(async () => {
     stoppedRef.current = true;
     credentialsRef.current = null;
@@ -1981,6 +2079,15 @@ export function useChat() {
     lockClarify,
     ackPrompt,
     logout,
+    connectionBook,
+    activeConnection:
+      connectionBook.connections.find((item) => item.id === connectionBook.active) ?? null,
+    addingConnection,
+    switchConnection,
+    newConnection,
+    cancelNewConnection,
+    saveConnection,
+    deleteConnection,
     debugEnabled,
     debugPath,
     setDebug,
