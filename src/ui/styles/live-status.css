@@ -245,6 +245,22 @@
     color: var(--text-muted);
   }
 }
+/* Phone status mark. The shape path fills 24/32 of the stage, so a 24px stage
+   draws about 18px. A 32px stage draws about 24px, the size of the reference
+   phone status avatar. Desktop, including a narrow window, keeps 24px. The
+   inline size is 24px, so the phone rule has to win over it. */
+html.phone-app .transcript,
+html.phone-app .live-status {
+  --chat-avatar: 32px;
+}
+html.phone-app .live-status .avatar-stage,
+html.phone-app .live-status .bot-avatar {
+  --size: var(--chat-avatar) !important;
+  width: var(--chat-avatar) !important;
+  height: var(--chat-avatar) !important;
+  min-width: var(--chat-avatar) !important;
+  max-width: var(--chat-avatar) !important;
+}
 .speaker {
   display: block;
   color: var(--text-faint);

@@ -162,6 +162,12 @@ describe("chat avatar motion", () => {
     const css = readStyles();
     expect(css).toContain("--chat-avatar: 24px");
     expect(css).toContain("--chat-avatar-gap: 8px");
+    expect(css).toContain(
+      "html.phone-app .transcript,\nhtml.phone-app .live-status {\n  --chat-avatar: 32px;\n}",
+    );
+    expect(css).toContain("width: var(--chat-avatar) !important;");
+    expect(css).not.toMatch(/@media \(max-width: 800px\) \{[^}]*--chat-avatar: 32px/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
     const row = css.match(/\.live-status p \{[^}]+\}/)?.[0] ?? "";
     expect(row).toContain("height: var(--chat-avatar)");
     expect(row).toContain("min-height: var(--chat-avatar)");

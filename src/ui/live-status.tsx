@@ -24,7 +24,8 @@ import {
 import type { MessageKey } from "../i18n";
 import { BotAvatar } from "./bot-avatar";
 
-/** Drawn chat avatar beside a status line, in CSS pixels. The row matches it. */
+/** Drawn chat avatar beside a status line, in CSS pixels. The row matches it.
+ *  Desktop keeps this size. The phone app overrides it to 32px in CSS. */
 export const CHAT_AVATAR_PX = 24;
 
 /** Space between that avatar and the status text. */
