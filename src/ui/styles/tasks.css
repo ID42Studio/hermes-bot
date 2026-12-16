@@ -24,21 +24,13 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  gap: 4px;
 }
 .history-list li {
   display: grid;
   gap: 6px;
-  padding-bottom: 8px;
+  padding-bottom: 4px;
   border-bottom: 1px solid var(--border);
-}
-.history-open-row {
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 0;
-  width: auto;
-  height: auto;
 }
 .history-actions {
   display: flex;
@@ -127,11 +119,27 @@
   display: grid;
   gap: 4px;
 }
-/* A scheduled task shows its switch and "run now"; the rest sit in its ⋯ menu. */
-.task-job .task-card .task-actions {
-  position: relative;
+/* A scheduled task keeps its switch beside the title, so the text gets the
+   card's width. Run now and the ⋯ menu sit in a row under the text. */
+.task-job-tools {
+  grid-column: 2 / -1;
+  display: flex;
   align-items: center;
-  opacity: 1;
+  gap: 4px;
+  margin-left: -6px;
+}
+.task-job-tools button.small-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px 2px 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.task-job-tools button.small-action svg {
+  width: 14px;
+  height: 14px;
 }
 .task-actions .ghost.selected {
   background: var(--border);
@@ -242,17 +250,22 @@
   width: 15px;
   height: 15px;
 }
+/* A delegation group: the label heads the guide line, and the line runs
+   down the cards it started, so the group reads as one block. */
+.task-tree {
+  margin-left: 10px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
 .task-tree-label {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  font-weight: 600;
+  color: var(--text-muted);
 }
 .task-tree-children {
   display: grid;
   gap: 8px;
-  margin-left: 10px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
 }
 .task-plan-box > summary {
   display: flex;

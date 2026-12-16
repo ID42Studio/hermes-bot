@@ -332,3 +332,9 @@ fieldset.plain:disabled {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.menu-pop .menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  border: 0;
+  background: var(--border);
+}

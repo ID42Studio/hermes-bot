@@ -6,6 +6,22 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Changed
 
+- A scheduled task card keeps its switch beside the title. Run now, now labeled, and the ⋯ menu sit in a row under the text, so the text gets the card's width.
+- The next run reads "qua. 09:00" within a week and "24/12 09:00" later in the year, instead of the full date.
+- Activity rows no longer repeat the bot name, which the panel header already shows.
+- A delegation group draws its guide line from its label down its cards. The + in New schedule sits on the text line.
+- Conversations rows have inner padding, so the open row's highlight no longer touches the text. Archived is a small caps label.
+
+### Added
+
+- A bot's sidebar menu ends with Delete bot, in red under a rule. It asks for the bot's name before deleting, like the Danger zone. The default bot has no Delete.
+- A right click on a bot or room row opens its menu. On a phone a long press does the same. The ⋯ button stays.
+
+### Changed
+
+- Sign out moved from its own icon beside Settings into an account ⋯ menu, in red under a rule.
+- On the phone the ⋯ of bot and room rows are centered on the row, and the room circle matches the size of a bot shape.
+- The sign-in text is shorter, and on a phone the card is tighter, so both buttons fit on the first screen.
 - Edit bot in the side panel no longer repeats its title under the header's pressed Edit bot button. The row under it is a labeled Back button. The tabs size to their words, so Model and persona stays on one line.
 - Every Edit bot tab has the same footer: Close, or Cancel once something changed, and Save. The Tools tab says at its top that its switches save right away.
 - Settings uses the app's own controls: the side panel's segmented control for language and theme, and switches for notifications and the diagnostic log. Its first button reads Close until a password is typed, and the preferences note covers every preference.
