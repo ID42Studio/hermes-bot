@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- The first time a provider is chosen, Settings can save the key on the gateway before any model is picked. The model list is loaded after that save. If the key is stored and the model save fails, the list and the key status still appear. An authenticated provider that omits its auth fields stays an API-key provider.
+
 ### Added
 
 - Gateways registered on the Hermes host (Settings > Gateways in Hermes Desktop) show up in Hermes Bot after one sign-in. The account menu and Settings list them, and choosing one reopens the app on that gateway through the host relay (`/api/relay/<id>`, websocket with a one-use `relay_ticket`). The list lives on the host, so Hermes Bot stores only which gateway was last chosen. If bots are still working, Hermes Bot asks before switching.
