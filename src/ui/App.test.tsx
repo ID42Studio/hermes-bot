@@ -97,9 +97,10 @@ describe("App against the mock gateway", () => {
 
   afterEach(async () => {
     // Sign out first so the reconnect loop stops before the gateway goes away.
-    const logout = find("logout");
-    if (logout) {
-      await click(logout);
+    const account = find("account-menu");
+    if (account) {
+      await click(account);
+      await click(get("logout"));
       const confirm = find("confirm-logout");
       if (confirm) await submit(confirm);
       await waitFor(() => find("onboarding-server") !== null, "sign-out");
@@ -315,6 +316,34 @@ describe("App against the mock gateway", () => {
     expect(get("bot-notas").className).toContain("selected");
   });
 
+  it("deletes a bot from its sidebar menu, opened with a right click", async () => {
+    await demoSignIn();
+    await waitFor(() => find("bot-pesquisa") !== null, "the second bot");
+    const row = get("bot-pesquisa").parentElement!;
+    await act(async () => {
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    const remove = get("bot-delete-pesquisa");
+    expect(remove.className).toBe("danger");
+    expect(remove.previousElementSibling?.className).toBe("menu-sep");
+    await click(remove);
+    const dialog = get("confirm-delete-bot-sidebar");
+    const confirm = dialog.querySelector<HTMLButtonElement>("button.danger")!;
+    expect(confirm.disabled).toBe(true);
+    await type(get("delete-confirm-name-sidebar"), "pesquisa");
+    expect(confirm.disabled).toBe(false);
+    await submit(dialog);
+    await waitFor(() => find("bot-pesquisa") === null, "the bot to go away");
+    expect(find("confirm-delete-bot-sidebar")).toBeNull();
+  });
+
+  it("offers no delete for the default bot", async () => {
+    await demoSignIn();
+    await click(get("edit-bot-default"));
+    expect(find("edit-bot-action-default")).not.toBeNull();
+    expect(find("bot-delete-default")).toBeNull();
+  });
+
   it("opens a room from the sidebar", async () => {
     await demoSignIn();
     await waitFor(() => find("room-room-planejamento") !== null, "the room list");
@@ -336,6 +365,7 @@ describe("App against the mock gateway", () => {
 
   it("asks before signing out, and cancel keeps the session", async () => {
     await demoSignIn();
+    await click(get("account-menu"));
     await click(get("logout"));
     const dialog = get("confirm-logout");
     const cancel = Array.from(dialog.querySelectorAll("button")).find(
@@ -345,6 +375,7 @@ describe("App against the mock gateway", () => {
     expect(find("confirm-logout")).toBeNull();
     expect(find("sidebar")).not.toBeNull();
 
+    await click(get("account-menu"));
     await click(get("logout"));
     await submit(get("confirm-logout"));
     await waitFor(() => find("onboarding-server") !== null, "the sign-in form");

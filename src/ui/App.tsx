@@ -385,6 +385,7 @@ export function App() {
         onNewRoom={() => setRoomDialog(true)}
         onSettings={() => chat.setSettingsOpen(true)}
         onLogout={() => chat.logout()}
+        onDeleteBot={(name) => chat.deleteBot(name)}
       />
       <DocumentSession scope={documentScopeKey}>
         {(documentOpen) => (

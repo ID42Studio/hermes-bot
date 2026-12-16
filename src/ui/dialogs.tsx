@@ -25,10 +25,14 @@ export function ConfirmDialog(props: {
   errorFallback: string;
   danger?: boolean;
   testId: string;
+  /** The confirm button stays off until this exact text is typed. */
+  typeToConfirm?: { label: string; value: string; testId?: string };
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }) {
   const action = usePendingAction();
+  const [typed, setTyped] = useState("");
+  const typedOk = !props.typeToConfirm || typed === props.typeToConfirm.value;
   const close = () => {
     if (action.pending) return;
     props.onCancel();
@@ -40,7 +44,7 @@ export function ConfirmDialog(props: {
         data-testid={props.testId}
         onSubmit={(event) => {
           event.preventDefault();
-          if (action.pending) return;
+          if (action.pending || !typedOk) return;
           void action.run(
             async () => {
               await props.onConfirm();
@@ -54,6 +58,19 @@ export function ConfirmDialog(props: {
       >
         <h2>{props.title}</h2>
         <p className="note">{props.body}</p>
+        {props.typeToConfirm ? (
+          <label className="field">
+            {props.typeToConfirm.label}
+            <input
+              value={typed}
+              data-testid={props.typeToConfirm.testId}
+              autoCapitalize="none"
+              autoComplete="off"
+              disabled={action.pending}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </label>
+        ) : null}
         <FormError text={action.error} />
         <PendingNote show={action.slow} text={props.slowText} />
         <div className="choices">
@@ -63,6 +80,7 @@ export function ConfirmDialog(props: {
           <PendingButton
             className={props.danger ? "danger" : "primary"}
             pending={action.pending}
+            disabled={!typedOk}
             label={props.confirmLabel}
             pendingLabel={props.pendingLabel}
           />
