@@ -222,6 +222,8 @@
   flex-direction: column;
   gap: 12px;
   padding: 0 16px 8px;
+  /* Flex item of the scrolling panel body. A long file name must not stretch it. */
+  min-width: 0;
 }
 .library-search {
   width: 100%;
@@ -248,7 +250,14 @@
 }
 .library-group {
   display: grid;
+  /* A nowrap file name is min-content. The auto track grew to the card's 420px
+     cap, wider than this panel, so the expand button and the menu scrolled off. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 8px;
+}
+.library-group > * {
+  min-width: 0;
 }
 .side-body > .panel-fill,
 .side-body > .tasks-embed,
