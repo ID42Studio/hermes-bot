@@ -127,7 +127,6 @@ export function TasksPanel(props: {
     : "";
   const agentsUrl = agentsWebappUrl(props.serverUrl);
   const cronUrl = cronWebappUrl(props.serverUrl);
-  const bot = props.profileLabel || props.profile;
 
   if (!props.open) return null;
 
@@ -205,7 +204,6 @@ export function TasksPanel(props: {
                 t={t}
                 subagents={props.board.hidden.subagents ? [] : shownSubagents}
                 processes={props.board.hidden.processes ? [] : shownProcesses}
-                bot={bot}
                 now={now}
                 expanded={expanded}
                 onToggle={(id) => setExpanded(expanded === id ? null : id)}
@@ -280,7 +278,6 @@ export function TasksPanel(props: {
                           : job.enabled
                             ? ""
                             : ` · ${t("tasks.paused")}`}
-                        {` · ${bot}`}
                       </small>
                       <small>
                         {humanizeSchedule(job.schedule, locale)}
@@ -289,16 +286,25 @@ export function TasksPanel(props: {
                           : ""}
                       </small>
                     </div>
-                    <div className="task-actions">
+                    <button
+                      type="button"
+                      className={job.enabled ? "switch on" : "switch"}
+                      role="switch"
+                      aria-checked={job.enabled}
+                      aria-label={job.enabled ? t("tasks.pause") : t("tasks.resume")}
+                      data-testid={`cron-${job.id}`}
+                      onClick={() => props.onToggleJob(job)}
+                    />
+                    <div className="task-job-tools">
                       <button
                         type="button"
-                        className="ghost"
-                        aria-label={t("cron.run")}
+                        className="quiet small-action"
                         title={t("cron.run")}
                         data-testid={`cron-run-${job.id}`}
                         onClick={() => runJob(job.id)}
                       >
                         <PlayIcon />
+                        {t("cron.run")}
                       </button>
                       <Menu
                         label={t("tasks.more")}
@@ -321,15 +327,6 @@ export function TasksPanel(props: {
                             onSelect: () => open(jobUrl),
                           },
                         ]}
-                      />
-                      <button
-                        type="button"
-                        className={job.enabled ? "switch on" : "switch"}
-                        role="switch"
-                        aria-checked={job.enabled}
-                        aria-label={job.enabled ? t("tasks.pause") : t("tasks.resume")}
-                        data-testid={`cron-${job.id}`}
-                        onClick={() => props.onToggleJob(job)}
                       />
                     </div>
                   </article>
@@ -633,7 +630,6 @@ function WorkingList(props: {
   t: (key: MessageKey) => string;
   subagents: SubagentRow[];
   processes: ProcessRow[];
-  bot: string;
   now: number;
   expanded: string | null;
   onToggle: (id: string) => void;
@@ -660,7 +656,7 @@ function WorkingList(props: {
                 full={row.goal || props.t("tasks.busy")}
                 expanded={props.expanded === row.id}
                 onToggle={() => props.onToggle(row.id)}
-                meta={`${props.t("tasks.kindSubagent")} · ${statusLabel(props.t, row.status)} · ${elapsedLabel(row.startedAt, props.now)} · ${props.bot}`}
+                meta={`${props.t("tasks.kindSubagent")} · ${statusLabel(props.t, row.status)} · ${elapsedLabel(row.startedAt, props.now)}`}
                 spinning={row.status === "running" || row.status === "starting"}
                 openLabel={props.t("tasks.openWeb")}
                 stopLabel={props.t("tasks.stop")}
@@ -684,7 +680,7 @@ function WorkingList(props: {
           full={row.goal || props.t("tasks.busy")}
           expanded={props.expanded === row.id}
           onToggle={() => props.onToggle(row.id)}
-          meta={`${props.t("tasks.kindSubagent")} · ${statusLabel(props.t, row.status)} · ${elapsedLabel(row.startedAt, props.now)} · ${props.bot}`}
+          meta={`${props.t("tasks.kindSubagent")} · ${statusLabel(props.t, row.status)} · ${elapsedLabel(row.startedAt, props.now)}`}
           spinning={row.status === "running" || row.status === "starting"}
           openLabel={props.t("tasks.openWeb")}
           stopLabel={props.t("tasks.stop")}
@@ -708,7 +704,7 @@ function WorkingList(props: {
             mono
             expanded={props.expanded === row.id}
             onToggle={() => props.onToggle(row.id)}
-            meta={`${props.t("tasks.kindProcess")} · ${statusLabel(props.t, row.status)} · ${elapsedLabel(row.startedAt, props.now)} · ${props.bot}`}
+            meta={`${props.t("tasks.kindProcess")} · ${statusLabel(props.t, row.status)} · ${elapsedLabel(row.startedAt, props.now)}`}
             spinning={row.status === "running" || row.status === "starting"}
             openLabel={props.t("tasks.openWeb")}
             stopLabel={props.t("tasks.stop")}

@@ -316,6 +316,12 @@ describe("task board", () => {
         "America/Sao_Paulo",
       ),
     ).toBe("hoje 13:00");
+    const base = new Date("2026-12-08T12:00:00-03:00");
+    const zone = "America/Sao_Paulo";
+    expect(nextRunPhrase("2026-12-11T09:00:00-03:00", "pt-BR", base, zone)).toBe("sex. 09:00");
+    expect(nextRunPhrase("2026-12-11T09:00:00-03:00", "en", base, zone)).toBe("Fri 09:00");
+    expect(nextRunPhrase("2026-12-24T09:00:00-03:00", "pt-BR", base, zone)).toBe("24/12 09:00");
+    expect(nextRunPhrase("2027-01-04T09:00:00-03:00", "pt-BR", base, zone)).toContain("2027");
 
     const unscoped = selectCronJobs(
       { jobs: [{ job_id: "other", name: "Launch", schedule: "0 9 * * *" }] },

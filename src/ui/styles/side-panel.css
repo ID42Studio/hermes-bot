@@ -144,11 +144,18 @@
 }
 .info-card-head button.quiet {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   width: auto;
   min-height: 28px;
   padding: 4px 10px;
   font-size: var(--fs-xs);
   white-space: nowrap;
+}
+.info-card-head button.quiet svg {
+  width: 14px;
+  height: 14px;
 }
 .info-card > h3 {
   margin-bottom: 8px;
@@ -199,10 +206,16 @@
 .side-body > .info-card {
   margin: 12px 12px 0;
 }
+/* Archived is a small caps sub-heading inside Conversations, so it reads as a
+   label and not as a weaker row. */
 .history-archived {
   margin-top: 12px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  padding: 4px 8px 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 .library-pane {
   display: flex;
