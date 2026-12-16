@@ -3,12 +3,49 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Stored sign-in. The password is never included in Debug output.
-#[derive(Clone, Serialize, Deserialize)]
+/// Stored sign-in. Passwords and OAuth tokens are never included in Debug output.
+///
+/// `auth` is empty or `"password"` for the username form, and `"oauth"` after
+/// native PKCE. Older installs stored only the three password fields; the rest
+/// default so those blobs still load.
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Login {
     pub server_url: String,
     pub username: String,
     pub password: String,
+    #[serde(default)]
+    pub auth: String,
+    #[serde(default)]
+    pub access_token: String,
+    #[serde(default)]
+    pub refresh_token: String,
+    #[serde(default)]
+    pub expires_at: i64,
+    #[serde(default)]
+    pub provider: String,
+}
+
+impl Login {
+    pub fn is_oauth(&self) -> bool {
+        self.auth == "oauth"
+    }
+
+    /// Bearer token for a native session. Password logins stay on the cookie jar.
+    pub fn access_bearer(&self) -> Option<String> {
+        if self.is_oauth() && !self.access_token.is_empty() {
+            Some(self.access_token.clone())
+        } else {
+            None
+        }
+    }
+
+    pub fn has_session(&self) -> bool {
+        if self.is_oauth() {
+            !self.access_token.is_empty()
+        } else {
+            !self.password.is_empty()
+        }
+    }
 }
 
 impl std::fmt::Debug for Login {
@@ -17,7 +54,12 @@ impl std::fmt::Debug for Login {
             .debug_struct("Login")
             .field("server_url", &self.server_url)
             .field("username", &self.username)
+            .field("auth", &self.auth)
             .field("password", &"<redacted>")
+            .field("access_token", &"<redacted>")
+            .field("refresh_token", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .field("provider", &self.provider)
             .finish()
     }
 }
@@ -220,14 +262,58 @@ mod tests {
             server_url: "https://hermes.example".into(),
             username: "ada".into(),
             password: "s3cret-value".into(),
+            ..Login::default()
         };
         save(&dir, &login).unwrap();
         let loaded = load(&dir).unwrap().unwrap();
         assert_eq!(loaded.password, "s3cret-value");
         assert_eq!(loaded.username, "ada");
-        assert!(!format!("{login:?}").contains("s3cret-value"));
+        assert!(!loaded.is_oauth());
+        let rendered = format!("{login:?}");
+        assert!(!rendered.contains("s3cret-value"));
         clear(&dir).unwrap();
         assert!(load(&dir).unwrap().is_none());
+        match previous {
+            Some(value) => unsafe { std::env::set_var("HERMES_CHAT_SECRET_BACKEND", value) },
+            None => unsafe { std::env::remove_var("HERMES_CHAT_SECRET_BACKEND") },
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_password_json_loads_and_oauth_tokens_stay_out_of_debug() {
+        let old =
+            r#"{"server_url":"https://hermes.example","username":"ada","password":"s3cret-value"}"#;
+        let loaded: Login = serde_json::from_str(old).unwrap();
+        assert_eq!(loaded.username, "ada");
+        assert!(!loaded.is_oauth());
+        assert!(loaded.access_token.is_empty());
+        assert!(loaded.has_session());
+
+        let dir = std::env::temp_dir().join(format!("hermes-chat-oauth-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let previous = std::env::var("HERMES_CHAT_SECRET_BACKEND").ok();
+        unsafe { std::env::set_var("HERMES_CHAT_SECRET_BACKEND", "file") };
+        let login = Login {
+            server_url: "https://hermes.example".into(),
+            auth: "oauth".into(),
+            access_token: "access-token-value".into(),
+            refresh_token: "refresh-token-value".into(),
+            expires_at: 1_700_000_000,
+            provider: "nous".into(),
+            ..Login::default()
+        };
+        save(&dir, &login).unwrap();
+        let loaded = load(&dir).unwrap().unwrap();
+        assert!(loaded.is_oauth());
+        assert_eq!(loaded.access_token, "access-token-value");
+        assert_eq!(loaded.refresh_token, "refresh-token-value");
+        assert!(loaded.has_session());
+        assert!(loaded.access_bearer().is_some());
+        let rendered = format!("{loaded:?}");
+        assert!(!rendered.contains("access-token-value"));
+        assert!(!rendered.contains("refresh-token-value"));
+        clear(&dir).unwrap();
         match previous {
             Some(value) => unsafe { std::env::set_var("HERMES_CHAT_SECRET_BACKEND", value) },
             None => unsafe { std::env::remove_var("HERMES_CHAT_SECRET_BACKEND") },

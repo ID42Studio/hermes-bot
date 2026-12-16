@@ -15,7 +15,7 @@ export const ptBR = {
   "nav.close": "Fechar",
   "nav.cancel": "Cancelar",
   "nav.logoutConfirm": "Sair desta conta?",
-  "nav.logoutBody": "A senha guardada neste aparelho será apagada.",
+  "nav.logoutBody": "O acesso salvo neste aparelho será apagado.",
   "status.connecting": "Conectando",
   "status.open": "Conectado",
   "status.reconnecting": "Reconectando",
@@ -30,6 +30,13 @@ export const ptBR = {
   "onboarding.insecure":
     "Este endereço não é https. A senha e as mensagens vão trafegar sem criptografia, e qualquer pessoa na rede pode lê-las. Use https, a menos que o gateway rode neste aparelho ou numa rede de sua confiança.",
   "onboarding.browserNote": "Esta prévia no navegador só entra no servidor de demonstração local.",
+  "onboarding.modeGateway": "Gateway",
+  "onboarding.modeCloud": "Hermes Cloud",
+  "onboarding.cloudLead":
+    "Cole o endereço do painel. O Hermes abre o navegador para entrar e guarda os tokens no chaveiro deste aparelho.",
+  "onboarding.dashboard": "Endereço do painel",
+  "onboarding.insecureCloud":
+    "Este endereço não é https. O acesso e as mensagens vão sem criptografia, então qualquer pessoa na rede pode lê-los. Use https, a menos que o painel rode neste aparelho ou numa rede em que você confia.",
   "onboarding.language": "Idioma",
   "settings.langEn": "English",
   "settings.langPt": "Português (Brasil)",
@@ -233,6 +240,11 @@ export const ptBR = {
   "error.not_found": "Esse recurso não existe neste gateway.",
   "error.locked": "Não foi possível abrir o chaveiro deste aparelho.",
   "error.rpc": "O gateway recusou um pedido.",
+  "error.cancelled": "O acesso foi cancelado.",
+  "error.timeout": "O acesso pelo navegador expirou.",
+  "error.oauth": "O painel não concluiu o acesso.",
+  "error.browser": "Não foi possível abrir o navegador.",
+  "error.cloud_desktop": "O acesso ao Hermes Cloud funciona no aplicativo instalado.",
   "debug.enable": "Registrar diagnóstico",
   "debug.hint": "O arquivo guarda só o método e o código do erro, sem senha nem ticket.",
   "attach.open": "Anexar",
@@ -404,6 +416,9 @@ export const ptBR = {
   "settings.providerOauth":
     "Este provedor entra na conta pelo gateway. Escolha um modelo quando a lista aparecer.",
   "settings.providerLoading": "Carregando provedores…",
+  "settings.cloudNote":
+    "Conectado com o Hermes Cloud. Os tokens ficam no chaveiro deste aparelho. Entre de novo para usar outro painel.",
+  "settings.cloudAgain": "Entrar de novo",
   "clarify.noAnswer": "Sem resposta",
   "room.contextNote": "Salvar substitui o propósito e as notas atuais da sala.",
   "settings.theme": "Aparência",

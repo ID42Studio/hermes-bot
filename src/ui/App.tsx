@@ -267,9 +267,11 @@ export function App() {
           onDebug={(enabled) => void chat.setDebug(enabled)}
           busy={chat.status === "connecting"}
           showDemo={!chat.tauri}
+          authMode={chat.authMode}
           onSubmit={(password) =>
             void chat.connectWith({ serverUrl: chat.serverUrl, username: chat.username, password })
           }
+          onCloud={() => void chat.connectCloud(chat.serverUrl)}
           onDemo={() =>
             void chat.connectWith({
               serverUrl: window.location.origin,
@@ -868,6 +870,16 @@ export function App() {
           serverUrl={chat.serverUrl}
           profile={chat.profile}
           username={chat.username}
+          authMode={chat.authMode}
+          onCloudSignIn={async (serverUrl) => {
+            const result = await chat.connectCloud(serverUrl);
+            if (result === "cancelled") return "cancelled";
+            if (result !== "connected") {
+              throw new Error(bannerText(t, result.code, result.detail));
+            }
+            chat.setSettingsOpen(false);
+            return "connected";
+          }}
           debugEnabled={chat.debugEnabled}
           debugPath={chat.debugPath}
           onDebug={(enabled) => void chat.setDebug(enabled)}

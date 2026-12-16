@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -8,25 +9,33 @@ use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::debug_log::DebugLog;
-use crate::headers::{native_headers, redact, websocket_request, GATEWAY_PROTOCOL};
-use crate::secrets::Login;
+use crate::headers::{auth_headers, native_headers, redact, websocket_request, GATEWAY_PROTOCOL};
+use crate::native_oauth;
+use crate::secrets::{self, Login};
 
 const SOCKET_PATH: &str = "/api/webapp/socket-ticket?socket=gateway";
 const FALLBACK_PATH: &str = "/api/auth/ws-ticket";
 
 pub struct Gateway {
-    http: Mutex<Option<reqwest::Client>>,
+    /// `(oauth, client)`. OAuth uses a jar with no cookies so a leftover
+    /// password session is not sent beside the bearer token.
+    http: Mutex<Option<(bool, reqwest::Client)>>,
     login: Mutex<Option<Login>>,
+    /// One refresh at a time. A second 401 that already sees a new access token skips it.
+    reauth: Mutex<()>,
+    secrets_dir: PathBuf,
     generation: Arc<AtomicU64>,
     outbound: Arc<Mutex<Option<mpsc::UnboundedSender<String>>>>,
     debug: Arc<DebugLog>,
 }
 
 impl Gateway {
-    pub fn new(debug: Arc<DebugLog>) -> Self {
+    pub fn new(debug: Arc<DebugLog>, secrets_dir: PathBuf) -> Self {
         Self {
             http: Mutex::new(None),
             login: Mutex::new(None),
+            reauth: Mutex::new(()),
+            secrets_dir,
             generation: Arc::new(AtomicU64::new(0)),
             outbound: Arc::new(Mutex::new(None)),
             debug,
@@ -39,25 +48,47 @@ impl Gateway {
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let _ = app.emit("gateway://state", "connecting");
 
-        let client = self.http_client().await?;
+        let oauth = login.is_oauth();
+        let client = self.http_client(oauth).await?;
         *self.login.lock().await = Some(login.clone());
-        login_password(&client, &login).await.map_err(|error| {
-            let _ = app.emit("gateway://state", format!("error:{error}"));
-            error
-        })?;
-        let ticket = match mint_ticket(&client, &login.server_url).await {
+        let login = if oauth {
+            self.ensure_fresh(login).await.map_err(|error| {
+                let _ = app.emit("gateway://state", format!("error:{error}"));
+                error
+            })?
+        } else {
+            login_password(&client, &login).await.map_err(|error| {
+                let _ = app.emit("gateway://state", format!("error:{error}"));
+                error
+            })?;
+            login
+        };
+        *self.login.lock().await = Some(login.clone());
+        let ticket = match mint_ticket(&client, &login).await {
             Ok(ticket) => ticket,
             Err(error) if error.starts_with("unauthorized|") => {
-                login_password(&client, &login).await.map_err(|retry| {
+                let rejected = login.access_token.clone();
+                self.reauthenticate(
+                    &client,
+                    if login.is_oauth() {
+                        Some(rejected.as_str())
+                    } else {
+                        None
+                    },
+                )
+                .await
+                .map_err(|retry| {
                     let _ = app.emit("gateway://state", format!("error:{retry}"));
                     retry
                 })?;
-                mint_ticket(&client, &login.server_url)
-                    .await
-                    .map_err(|retry| {
-                        let _ = app.emit("gateway://state", format!("error:{retry}"));
-                        retry
-                    })?
+                let fresh = self.signed_in().await.map_err(|retry| {
+                    let _ = app.emit("gateway://state", format!("error:{retry}"));
+                    retry
+                })?;
+                mint_ticket(&client, &fresh).await.map_err(|retry| {
+                    let _ = app.emit("gateway://state", format!("error:{retry}"));
+                    retry
+                })?
             }
             Err(error) => {
                 let _ = app.emit("gateway://state", format!("error:{error}"));
@@ -65,14 +96,21 @@ impl Gateway {
             }
         };
 
+        let login = self.signed_in().await.unwrap_or(login);
         let url = websocket_url(&login.server_url)?;
         let request = websocket_request(&url, &ticket)?;
-        let secrets = [ticket.as_str(), login.password.as_str()];
+        let hidden = vec![
+            ticket.clone(),
+            login.password.clone(),
+            login.access_token.clone(),
+            login.refresh_token.clone(),
+        ];
         let (stream, response) =
             tokio_tungstenite::connect_async(request)
                 .await
                 .map_err(|error| {
-                    let message = format!("network|{}", redact(&error.to_string(), &secrets));
+                    let refs = secret_refs(&hidden);
+                    let message = format!("network|{}", redact(&error.to_string(), &refs));
                     let _ = app.emit("gateway://state", format!("error:{message}"));
                     message
                 })?;
@@ -95,8 +133,7 @@ impl Gateway {
         let generation_slot = Arc::clone(&self.generation);
         let outbound_slot = Arc::clone(&self.outbound);
         let debug = Arc::clone(&self.debug);
-        let secret_ticket = ticket.clone();
-        let secret_password = login.password.clone();
+        let hidden_task = hidden.clone();
         debug.record("ws open");
         tokio::spawn(async move {
             loop {
@@ -136,8 +173,8 @@ impl Gateway {
                                 break;
                             }
                             Some(Err(error)) => {
-                                let secrets = [secret_ticket.as_str(), secret_password.as_str()];
-                                debug.record(&format!("ws read_error={}", redact(&error.to_string(), &secrets)));
+                                let refs = secret_refs(&hidden_task);
+                                debug.record(&format!("ws read_error={}", redact(&error.to_string(), &refs)));
                                 break;
                             }
                             None => {
@@ -170,18 +207,15 @@ impl Gateway {
         name: &str,
         new_name: &str,
     ) -> Result<serde_json::Value, String> {
-        let client = self.http_client().await?;
-        let login = self
-            .login
-            .lock()
-            .await
-            .clone()
-            .ok_or_else(|| "unauthorized|Sign in first".to_string())?;
-        let mut response = patch_profile(&client, &login.server_url, name, new_name).await?;
-        if response.status().as_u16() == 401 {
-            login_password(&client, &login).await?;
-            response = patch_profile(&client, &login.server_url, name, new_name).await?;
-        }
+        let login = self.signed_in().await?;
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = patch_profile(&client, &login, name, new_name).await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |fresh| {
+                let client = client.clone();
+                async move { patch_profile(&client, &fresh, name, new_name).await }
+            })
+            .await?;
         let status = response.status().as_u16();
         let body: serde_json::Value = response
             .json()
@@ -201,18 +235,17 @@ impl Gateway {
         {
             return Err("invalid_path|Refused path".into());
         }
-        let client = self.http_client().await?;
-        let login = self
-            .login
-            .lock()
-            .await
-            .clone()
-            .ok_or_else(|| "unauthorized|Sign in first".to_string())?;
-        let mut response = download_file(&client, &login.server_url, path, profile).await?;
-        if response.status().as_u16() == 401 {
-            login_password(&client, &login).await?;
-            response = download_file(&client, &login.server_url, path, profile).await?;
-        }
+        let login = self.signed_in().await?;
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = download_file(&client, &login, path, profile).await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |fresh| {
+                let client = client.clone();
+                let path = path.to_string();
+                let profile = profile.to_string();
+                async move { download_file(&client, &fresh, &path, &profile).await }
+            })
+            .await?;
         let status = response.status().as_u16();
         let mime = response
             .headers()
@@ -255,13 +288,15 @@ impl Gateway {
     /// `GET /api/cron/jobs?profile=` through the cookie jar. Raw jobs include `live_execution`.
     pub async fn list_cron(&self, profile: &str) -> Result<serde_json::Value, String> {
         refuse_profile(profile)?;
-        let client = self.http_client().await?;
         let login = self.signed_in().await?;
-        let mut response = get_cron(&client, &login.server_url, profile).await?;
-        if response.status().as_u16() == 401 {
-            login_password(&client, &login).await?;
-            response = get_cron(&client, &login.server_url, profile).await?;
-        }
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = get_cron(&client, &login, profile).await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |fresh| {
+                let client = client.clone();
+                async move { get_cron(&client, &fresh, profile).await }
+            })
+            .await?;
         json_body(response).await
     }
 
@@ -273,20 +308,18 @@ impl Gateway {
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, String> {
         let (verb, path) = allowed_api_path(method, path)?;
-        let client = self.http_client().await?;
         let login = self.signed_in().await?;
-        let mut response = send_api(
-            &client,
-            &login.server_url,
-            verb.clone(),
-            &path,
-            body.clone(),
-        )
-        .await?;
-        if response.status().as_u16() == 401 {
-            login_password(&client, &login).await?;
-            response = send_api(&client, &login.server_url, verb, &path, body).await?;
-        }
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = send_api(&client, &login, verb.clone(), &path, body.clone()).await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |fresh| {
+                let client = client.clone();
+                let verb = verb.clone();
+                let path = path.clone();
+                let body = body.clone();
+                async move { send_api(&client, &fresh, verb, &path, body).await }
+            })
+            .await?;
         json_body(response).await
     }
 
@@ -301,13 +334,15 @@ impl Gateway {
         if bytes.len() > 16 * 1024 * 1024 {
             return Err("too_large|File is too large; cap is 16 MiB".into());
         }
-        let client = self.http_client().await?;
         let login = self.signed_in().await?;
-        let mut response = post_file(&client, &login.server_url, profile, name, bytes).await?;
-        if response.status().as_u16() == 401 {
-            login_password(&client, &login).await?;
-            response = post_file(&client, &login.server_url, profile, name, bytes).await?;
-        }
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = post_file(&client, &login, profile, name, bytes).await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |fresh| {
+                let client = client.clone();
+                async move { post_file(&client, &fresh, profile, name, bytes).await }
+            })
+            .await?;
         json_body(response).await
     }
 
@@ -322,14 +357,15 @@ impl Gateway {
         if data_url.len() > 25 * 1024 * 1024 * 4 / 3 + 64 {
             return Err("too_large|Image is too large; cap is 25 MB".into());
         }
-        let client = self.http_client().await?;
         let login = self.signed_in().await?;
-        let mut response =
-            post_image(&client, &login.server_url, profile, filename, data_url).await?;
-        if response.status().as_u16() == 401 {
-            login_password(&client, &login).await?;
-            response = post_image(&client, &login.server_url, profile, filename, data_url).await?;
-        }
+        let client = self.http_client(login.is_oauth()).await?;
+        let response = post_image(&client, &login, profile, filename, data_url).await?;
+        let response = self
+            .retry_unauthorized(&client, &login, response, |fresh| {
+                let client = client.clone();
+                async move { post_image(&client, &fresh, profile, filename, data_url).await }
+            })
+            .await?;
         json_body(response).await
     }
 
@@ -341,6 +377,105 @@ impl Gateway {
             .ok_or_else(|| "unauthorized|Sign in first".to_string())
     }
 
+    async fn http_client(&self, oauth: bool) -> Result<reqwest::Client, String> {
+        let mut slot = self.http.lock().await;
+        if slot.as_ref().map(|(mode, _)| *mode) != Some(oauth) {
+            let client = reqwest::Client::builder()
+                .cookie_store(!oauth)
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .map_err(|error| format!("network|{error}"))?;
+            *slot = Some((oauth, client));
+        }
+        Ok(slot
+            .as_ref()
+            .expect("http client was just inserted")
+            .1
+            .clone())
+    }
+
+    /// Refresh a native token that is inside the skew window, before the ticket call.
+    async fn ensure_fresh(&self, login: Login) -> Result<Login, String> {
+        if !login.is_oauth()
+            || !native_oauth::needs_refresh(login.expires_at, native_oauth::unix_now())
+        {
+            return Ok(login);
+        }
+        let _guard = self.reauth.lock().await;
+        let current = self.login.lock().await.clone().unwrap_or(login);
+        if !native_oauth::needs_refresh(current.expires_at, native_oauth::unix_now()) {
+            return Ok(current);
+        }
+        self.refresh_stored(&current).await
+    }
+
+    /// One re-login after HTTP 401. Password repeats the form. OAuth rotates the refresh token once.
+    async fn reauthenticate(
+        &self,
+        client: &reqwest::Client,
+        rejected_access: Option<&str>,
+    ) -> Result<(), String> {
+        let _guard = self.reauth.lock().await;
+        let current = self.signed_in().await?;
+        if !current.is_oauth() {
+            return login_password(client, &current).await;
+        }
+        if let (Some(rejected), Some(current_token)) = (rejected_access, current.access_bearer()) {
+            if rejected != current_token {
+                return Ok(());
+            }
+        }
+        self.refresh_stored(&current).await.map(|_| ())
+    }
+
+    async fn refresh_stored(&self, current: &Login) -> Result<Login, String> {
+        match native_oauth::refresh(current).await {
+            Ok(next) => {
+                secrets::save(&self.secrets_dir, &next)?;
+                *self.login.lock().await = Some(next.clone());
+                Ok(next)
+            }
+            Err(error) if error.starts_with("unauthorized|") => {
+                let mut cleared = current.clone();
+                cleared.access_token.clear();
+                cleared.refresh_token.clear();
+                cleared.expires_at = 0;
+                let _ = secrets::save(&self.secrets_dir, &cleared);
+                *self.login.lock().await = Some(cleared);
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn retry_unauthorized<F, Fut>(
+        &self,
+        client: &reqwest::Client,
+        login: &Login,
+        response: reqwest::Response,
+        again: F,
+    ) -> Result<reqwest::Response, String>
+    where
+        F: FnOnce(Login) -> Fut,
+        Fut: std::future::Future<Output = Result<reqwest::Response, String>>,
+    {
+        if response.status().as_u16() != 401 {
+            return Ok(response);
+        }
+        let rejected = login.access_token.clone();
+        self.reauthenticate(
+            client,
+            if login.is_oauth() {
+                Some(rejected.as_str())
+            } else {
+                None
+            },
+        )
+        .await?;
+        let fresh = self.signed_in().await?;
+        again(fresh).await
+    }
+
     pub async fn send(&self, frame: String) -> Result<(), String> {
         let outbound = self.outbound.lock().await;
         let sender = outbound
@@ -349,22 +484,6 @@ impl Gateway {
         sender
             .send(frame)
             .map_err(|_| "network|not connected".to_string())
-    }
-
-    async fn http_client(&self) -> Result<reqwest::Client, String> {
-        let mut slot = self.http.lock().await;
-        if slot.is_none() {
-            let client = reqwest::Client::builder()
-                .cookie_store(true)
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .map_err(|error| format!("network|{error}"))?;
-            *slot = Some(client);
-        }
-        Ok(slot
-            .as_ref()
-            .expect("http client was just inserted")
-            .clone())
     }
 }
 
@@ -428,14 +547,14 @@ fn profile_patch_parts(
 
 async fn patch_profile(
     client: &reqwest::Client,
-    base: &str,
+    login: &Login,
     name: &str,
     new_name: &str,
 ) -> Result<reqwest::Response, String> {
-    let (method, url, body) = profile_patch_parts(base, name, new_name)?;
+    let (method, url, body) = profile_patch_parts(&login.server_url, name, new_name)?;
     client
         .request(method, url)
-        .headers(native_headers(None))
+        .headers(session_headers(login))
         .json(&body)
         .send()
         .await
@@ -478,14 +597,18 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
 
 async fn send_api(
     client: &reqwest::Client,
-    base: &str,
+    login: &Login,
     method: reqwest::Method,
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<reqwest::Response, String> {
-    let url = reqwest::Url::parse(&format!("{}{}", base.trim_end_matches('/'), path))
-        .map_err(|error| format!("invalid_url|{error}"))?;
-    let mut request = client.request(method, url).headers(native_headers(None));
+    let url = reqwest::Url::parse(&format!(
+        "{}{}",
+        login.server_url.trim_end_matches('/'),
+        path
+    ))
+    .map_err(|error| format!("invalid_url|{error}"))?;
+    let mut request = client.request(method, url).headers(session_headers(login));
     if let Some(body) = body {
         request = request.json(&body);
     }
@@ -622,17 +745,20 @@ fn http_failure(status: u16, body: &serde_json::Value) -> String {
 
 async fn get_cron(
     client: &reqwest::Client,
-    base: &str,
+    login: &Login,
     profile: &str,
 ) -> Result<reqwest::Response, String> {
-    let mut url = reqwest::Url::parse(&format!("{}/api/cron/jobs", base.trim_end_matches('/')))
-        .map_err(|error| format!("invalid_url|{error}"))?;
+    let mut url = reqwest::Url::parse(&format!(
+        "{}/api/cron/jobs",
+        login.server_url.trim_end_matches('/')
+    ))
+    .map_err(|error| format!("invalid_url|{error}"))?;
     if !profile.is_empty() {
         url.query_pairs_mut().append_pair("profile", profile);
     }
     client
         .get(url)
-        .headers(native_headers(None))
+        .headers(session_headers(login))
         .send()
         .await
         .map_err(|error| format!("network|{error}"))
@@ -640,14 +766,14 @@ async fn get_cron(
 
 async fn post_file(
     client: &reqwest::Client,
-    base: &str,
+    login: &Login,
     profile: &str,
     name: &str,
     bytes: &[u8],
 ) -> Result<reqwest::Response, String> {
     let mut url = reqwest::Url::parse(&format!(
         "{}/api/chat/file-upload",
-        base.trim_end_matches('/')
+        login.server_url.trim_end_matches('/')
     ))
     .map_err(|error| format!("invalid_url|{error}"))?;
     if !profile.is_empty() {
@@ -661,7 +787,7 @@ async fn post_file(
     ).into_bytes());
     body.extend(bytes);
     body.extend(format!("\r\n--{boundary}--\r\n").into_bytes());
-    let mut headers = native_headers(None);
+    let mut headers = session_headers(login);
     headers.insert(
         reqwest::header::CONTENT_TYPE,
         reqwest::header::HeaderValue::from_str(&format!(
@@ -680,14 +806,14 @@ async fn post_file(
 
 async fn post_image(
     client: &reqwest::Client,
-    base: &str,
+    login: &Login,
     profile: &str,
     filename: &str,
     data_url: &str,
 ) -> Result<reqwest::Response, String> {
     let mut url = reqwest::Url::parse(&format!(
         "{}/api/chat/image-upload",
-        base.trim_end_matches('/')
+        login.server_url.trim_end_matches('/')
     ))
     .map_err(|error| format!("invalid_url|{error}"))?;
     if !profile.is_empty() {
@@ -695,7 +821,7 @@ async fn post_image(
     }
     client
         .post(url)
-        .headers(native_headers(None))
+        .headers(session_headers(login))
         .json(&serde_json::json!({ "data_url": data_url, "filename": safe_filename(filename) }))
         .send()
         .await
@@ -713,13 +839,13 @@ fn uuid_boundary() -> String {
 
 async fn download_file(
     client: &reqwest::Client,
-    base: &str,
+    login: &Login,
     path: &str,
     profile: &str,
 ) -> Result<reqwest::Response, String> {
     let mut url = reqwest::Url::parse(&format!(
         "{}/api/files/download",
-        base.trim_end_matches('/')
+        login.server_url.trim_end_matches('/')
     ))
     .map_err(|error| format!("invalid_url|{error}"))?;
     {
@@ -731,10 +857,22 @@ async fn download_file(
     }
     client
         .get(url)
-        .headers(native_headers(None))
+        .headers(session_headers(login))
         .send()
         .await
         .map_err(|error| format!("network|{error}"))
+}
+
+fn session_headers(login: &Login) -> reqwest::header::HeaderMap {
+    auth_headers(login.access_bearer().as_deref())
+}
+
+fn secret_refs(values: &[String]) -> Vec<&str> {
+    values
+        .iter()
+        .filter(|value| value.len() >= 4)
+        .map(String::as_str)
+        .collect()
 }
 
 async fn login_password(client: &reqwest::Client, login: &Login) -> Result<(), String> {
@@ -762,19 +900,26 @@ async fn login_password(client: &reqwest::Client, login: &Login) -> Result<(), S
     map_status(response.status().as_u16(), "login")
 }
 
-async fn mint_ticket(client: &reqwest::Client, base: &str) -> Result<String, String> {
-    let primary = format!("{}{SOCKET_PATH}", base.trim_end_matches('/'));
+async fn mint_ticket(client: &reqwest::Client, login: &Login) -> Result<String, String> {
+    let base = login.server_url.trim_end_matches('/');
+    let headers = session_headers(login);
+    // A bearer session uses the auth ticket. The webapp socket ticket is the
+    // cookie path, and a session-token ticket does not open the signed-in socket.
+    let (primary, fallback) = if login.access_bearer().is_some() {
+        (FALLBACK_PATH, SOCKET_PATH)
+    } else {
+        (SOCKET_PATH, FALLBACK_PATH)
+    };
     let response = client
-        .post(&primary)
-        .headers(native_headers(None))
+        .post(format!("{base}{primary}"))
+        .headers(headers.clone())
         .send()
         .await
         .map_err(|error| format!("network|{error}"))?;
     if response.status().as_u16() == 404 {
-        let fallback = format!("{}{FALLBACK_PATH}", base.trim_end_matches('/'));
         let response = client
-            .post(&fallback)
-            .headers(native_headers(None))
+            .post(format!("{base}{fallback}"))
+            .headers(headers)
             .send()
             .await
             .map_err(|error| format!("network|{error}"))?;
@@ -928,9 +1073,10 @@ mod tests {
             server_url: base.clone(),
             username: "demo".into(),
             password: "demo".into(),
+            ..Login::default()
         };
         login_password(&client, &login).await.unwrap();
-        let ticket = mint_ticket(&client, &base).await.unwrap();
+        let ticket = mint_ticket(&client, &login).await.unwrap();
         let request = websocket_request(&websocket_url(&base).unwrap(), &ticket).unwrap();
         assert!(request.headers().get("origin").is_none());
         assert!(!request.uri().to_string().contains(&ticket));
@@ -950,5 +1096,96 @@ mod tests {
         let text = frame.to_text().unwrap();
         assert!(text.contains("gateway.ready"));
         assert!(text.contains("session_authority"));
+    }
+
+    #[tokio::test]
+    async fn native_oauth_mints_a_bearer_ticket_and_rotates_refresh() {
+        let port = 18788;
+        let child = std::process::Command::new("node")
+            .arg("mock/gateway.mjs")
+            .env("PORT", port.to_string())
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("node mock");
+        let _guard = KillOnDrop(child);
+        let base = format!("http://127.0.0.1:{port}");
+        let health = format!("{base}/mock/health");
+        let probe = reqwest::Client::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if probe
+                .get(&health)
+                .send()
+                .await
+                .ok()
+                .filter(|response| response.status().is_success())
+                .is_some()
+            {
+                break;
+            }
+            if std::time::Instant::now() > deadline {
+                panic!("mock did not start");
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+
+        let session = native_oauth::sign_in(&base, |url| async move {
+            let browser = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::limited(4))
+                .build()
+                .unwrap();
+            let response = browser
+                .get(url)
+                .send()
+                .await
+                .map_err(|error| format!("browser|{error}"))?;
+            if !response.status().is_success() {
+                return Err(format!("browser|HTTP {}", response.status()));
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert!(!session.access_token.is_empty());
+        assert!(!session.refresh_token.is_empty());
+        let first_access = session.access_token.clone();
+        let login = session.into_login(base.clone());
+        let client = reqwest::Client::builder()
+            .cookie_store(false)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let ticket = mint_ticket(&client, &login).await.unwrap();
+        let request = websocket_request(&websocket_url(&base).unwrap(), &ticket).unwrap();
+        assert!(request.headers().get("origin").is_none());
+        assert!(request.headers().get("authorization").is_none());
+        let (mut stream, response) = tokio_tungstenite::connect_async(request).await.unwrap();
+        let selected = response
+            .headers()
+            .get("sec-websocket-protocol")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert_eq!(selected, GATEWAY_PROTOCOL);
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(frame.to_text().unwrap().contains("gateway.ready"));
+
+        let rotated = native_oauth::refresh(&login).await.unwrap();
+        assert_ne!(rotated.access_token, first_access);
+        assert_ne!(rotated.refresh_token, login.refresh_token);
+        let stale = client
+            .post(format!("{base}/api/auth/ws-ticket"))
+            .headers(auth_headers(Some(&first_access)))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(stale.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let fresh = mint_ticket(&client, &rotated).await.unwrap();
+        assert!(!fresh.is_empty());
     }
 }

@@ -2,6 +2,7 @@ mod debug_log;
 mod gateway;
 mod headers;
 mod keep_alive;
+mod native_oauth;
 mod preview_server;
 mod secrets;
 
@@ -32,6 +33,9 @@ struct CredentialStatus {
     server_url: String,
     username: String,
     has_password: bool,
+    /// `"password"` or `"oauth"`.
+    auth: String,
+    has_session: bool,
 }
 
 #[derive(Serialize)]
@@ -43,11 +47,7 @@ struct DebugStatus {
 #[tauri::command]
 fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, String> {
     match load(&state.dir)? {
-        Some(login) => Ok(CredentialStatus {
-            server_url: login.server_url,
-            username: login.username,
-            has_password: !login.password.is_empty(),
-        }),
+        Some(login) => Ok(status_of(&login)),
         // No saved login. Leave the address blank so the sign-in field asks
         // for one. The example URL is placeholder text in the webview, not a
         // host this process will open. A saved login is returned unchanged.
@@ -55,7 +55,23 @@ fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, St
             server_url: String::new(),
             username: String::new(),
             has_password: false,
+            auth: "password".into(),
+            has_session: false,
         }),
+    }
+}
+
+fn status_of(login: &Login) -> CredentialStatus {
+    CredentialStatus {
+        server_url: login.server_url.clone(),
+        username: login.username.clone(),
+        has_password: !login.is_oauth() && !login.password.is_empty(),
+        auth: if login.is_oauth() {
+            "oauth".into()
+        } else {
+            "password".into()
+        },
+        has_session: login.has_session(),
     }
 }
 
@@ -70,6 +86,7 @@ fn credentials_save(
         server_url: normalize_server(&server_url)?,
         username: username.trim().to_string(),
         password,
+        ..Login::default()
     };
     if login.username.is_empty() || login.password.is_empty() {
         return Err("invalid_credentials|Username and password are required".into());
@@ -80,6 +97,37 @@ fn credentials_save(
 #[tauri::command]
 fn credentials_clear(state: State<'_, AppState>) -> Result<(), String> {
     clear(&state.dir)
+}
+
+#[derive(Serialize)]
+struct CloudSignIn {
+    server_url: String,
+}
+
+/// Open the system browser and finish native PKCE against the pasted dashboard.
+/// Tokens land in the same secret store as a password. The socket is not opened here.
+#[tauri::command]
+async fn cloud_sign_in(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    server_url: String,
+) -> Result<CloudSignIn, String> {
+    let server_url = normalize_server(&server_url)?;
+    let dir = state.dir.clone();
+    let tokens = native_oauth::sign_in(&server_url, |url| {
+        let app = app.clone();
+        async move {
+            use tauri_plugin_opener::OpenerExt;
+            app.opener()
+                .open_url(url, None::<&str>)
+                .map_err(|error| format!("browser|{error}"))
+        }
+    })
+    .await?;
+    let login = tokens.into_login(server_url);
+    let saved = login.server_url.clone();
+    save(&dir, &login)?;
+    Ok(CloudSignIn { server_url: saved })
 }
 
 #[tauri::command]
@@ -368,6 +416,7 @@ macro_rules! hermes_handler {
             credentials_status,
             credentials_save,
             credentials_clear,
+            cloud_sign_in,
             debug_status,
             debug_set,
             gateway_connect,
@@ -418,8 +467,8 @@ pub fn run() {
             std::fs::create_dir_all(&dir).map_err(|error| format!("locked|{error}"))?;
             let debug = Arc::new(DebugLog::open(&dir));
             app.manage(AppState {
-                dir,
-                gateway: Gateway::new(Arc::clone(&debug)),
+                dir: dir.clone(),
+                gateway: Gateway::new(Arc::clone(&debug), dir),
                 debug,
             });
             #[cfg(desktop)]

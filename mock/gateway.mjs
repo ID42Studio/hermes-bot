@@ -2,7 +2,8 @@
  * Small Hermes Webapp stand-in for local UI runs and protocol tests.
  *
  * It follows the documented hermes-gateway-v1 shapes used by this client:
- * password login, cookie gate (no Origin, or the public origin), one-use
+ * password login, native PKCE (`/auth/native/*`) with bearer tickets, cookie gate
+ * (no Origin, or the public origin), one-use
  * gateway tickets, gateway.ready with session_authority, profiles.list,
  * session.list scope=stored, session.resume, prompt.submit with submission_id,
  * and session.events.since with last_sequence + replay_epoch.
@@ -455,6 +456,8 @@ export function startMock(options = {}) {
     envSecrets: new Map(),
     mainModel: { provider: "mock", model: "mock-model" },
     customBase: "",
+    nativeCodes: new Map(),
+    oauthRefresh: new Map(),
     sessions: seedSessions(),
     profiles: PROFILES.map((profile) => ({ ...profile, ui_meta: { ...profile.ui_meta } })),
     rooms: seedRooms(),
@@ -831,7 +834,22 @@ function previewFile(name) {
   return { body: Buffer.from("notas\n", "utf8"), type: "text/plain; charset=utf-8" };
 }
 
+function bearerToken(req) {
+  const header = String(req.headers.authorization || "");
+  const match = header.match(/^Bearer\s+(\S+)\s*$/i);
+  return match ? match[1] : "";
+}
+
 function requireSession(req, res, state) {
+  const bearer = bearerToken(req);
+  // A presented bearer token wins over the cookie, matching the gateway middleware.
+  if (bearer) {
+    if (!state.tokens.has(bearer)) {
+      sendJson(res, 401, { detail: "Unauthorized", reason: "bad_bearer" });
+      return false;
+    }
+    return true;
+  }
   const method = (req.method || "GET").toUpperCase();
   const safe = method === "GET" || method === "HEAD" || method === "OPTIONS";
   // The gateway only origin-gates cookie writes. A browser GET omits Origin and
@@ -848,6 +866,33 @@ function requireSession(req, res, state) {
     return false;
   }
   return true;
+}
+
+function issueOauth(state) {
+  const access = randomBytes(24).toString("base64url");
+  const refresh = randomBytes(24).toString("base64url");
+  state.tokens.add(access);
+  state.oauthRefresh.set(refresh, access);
+  return {
+    access_token: access,
+    refresh_token: refresh,
+    token_type: "Bearer",
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    provider: "nous",
+    user_id: "user-example",
+  };
+}
+
+function loopbackCallback(redirect) {
+  let parsed;
+  try {
+    parsed = new URL(redirect);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname;
+  const loopback = host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  return parsed.protocol === "http:" && loopback && parsed.pathname === "/callback";
 }
 
 function profilePart(path) {
@@ -1398,6 +1443,65 @@ async function route(req, res, state) {
       "Set-Cookie": cookies,
     });
     res.end(JSON.stringify({ ok: true, next: "/" }));
+    return;
+  }
+
+  if (req.method === "GET" && path === "/api/status") {
+    sendJson(res, 200, { auth_flows: ["cookie", "native_pkce"] });
+    return;
+  }
+
+  if (req.method === "GET" && path === "/auth/native/authorize") {
+    const challenge = url.searchParams.get("code_challenge") || "";
+    const method = url.searchParams.get("code_challenge_method") || "";
+    const redirect = url.searchParams.get("redirect_uri") || "";
+    const oauthState = url.searchParams.get("state") || "";
+    if (method !== "S256" || !challenge || !loopbackCallback(redirect)) {
+      sendJson(res, 400, {
+        error: "invalid_request",
+        detail: "redirect_uri must be a loopback /callback",
+      });
+      return;
+    }
+    const code = randomBytes(24).toString("base64url");
+    state.nativeCodes.set(code, { challenge, expires: Date.now() + 5 * 60 * 1000 });
+    const target = new URL(redirect);
+    target.searchParams.set("code", code);
+    target.searchParams.set("state", oauthState);
+    res.writeHead(302, { Location: target.toString(), "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
+
+  if (req.method === "POST" && path === "/auth/native/token") {
+    const body = await readBody(req);
+    const code = String(body.code ?? "");
+    const verifier = String(body.code_verifier ?? "");
+    const stored = state.nativeCodes.get(code);
+    state.nativeCodes.delete(code);
+    const digest = createHash("sha256").update(verifier).digest("base64url");
+    if (!stored || stored.expires < Date.now() || digest !== stored.challenge) {
+      sendJson(res, 400, {
+        error: "invalid_grant",
+        detail: "The dashboard rejected the sign-in code.",
+      });
+      return;
+    }
+    sendJson(res, 200, issueOauth(state));
+    return;
+  }
+
+  if (req.method === "POST" && path === "/auth/native/refresh") {
+    const body = await readBody(req);
+    const refresh = String(body.refresh_token ?? "");
+    const previous = state.oauthRefresh.get(refresh);
+    if (!previous) {
+      sendJson(res, 401, { error: "session_expired", detail: "The session expired." });
+      return;
+    }
+    state.oauthRefresh.delete(refresh);
+    state.tokens.delete(previous);
+    sendJson(res, 200, issueOauth(state));
     return;
   }
 

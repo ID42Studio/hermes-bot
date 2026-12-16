@@ -26,6 +26,23 @@ pub fn native_headers(cookie: Option<&str>) -> HeaderMap {
     headers
 }
 
+/// Native headers plus `Authorization: Bearer` for a gateway that issued
+/// native-app tokens. No `Origin`. An empty or unsafe token adds no header.
+pub fn auth_headers(bearer: Option<&str>) -> HeaderMap {
+    let mut headers = native_headers(None);
+    if let Some(value) = bearer.and_then(bearer_header) {
+        headers.insert(header::AUTHORIZATION, value);
+    }
+    headers
+}
+
+fn bearer_header(token: &str) -> Option<HeaderValue> {
+    if token.is_empty() || token.chars().any(|ch| ch.is_whitespace() || ch == ',') {
+        return None;
+    }
+    HeaderValue::from_str(&format!("Bearer {token}")).ok()
+}
+
 pub fn websocket_request(url: &str, ticket: &str) -> Result<Request<()>, String> {
     if ticket.is_empty() || ticket.chars().any(|ch| ch.is_whitespace() || ch == ',') {
         return Err("ticket|refusing an empty ticket".into());
@@ -68,6 +85,20 @@ mod tests {
             headers.get(header::COOKIE).unwrap(),
             "hermes_session_at=abc"
         );
+    }
+
+    #[test]
+    fn bearer_header_is_authorization_and_still_has_no_origin() {
+        let headers = auth_headers(Some("access-token"));
+        assert!(headers.get(header::ORIGIN).is_none());
+        assert_eq!(
+            headers.get(header::AUTHORIZATION).unwrap(),
+            "Bearer access-token"
+        );
+        assert!(auth_headers(Some("bad token"))
+            .get(header::AUTHORIZATION)
+            .is_none());
+        assert!(auth_headers(None).get(header::AUTHORIZATION).is_none());
     }
 
     #[test]
