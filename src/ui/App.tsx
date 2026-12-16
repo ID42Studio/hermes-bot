@@ -312,7 +312,8 @@ export function App() {
     roomId: chat.roomId,
     sessionId: chat.sessionId,
   });
-  const listCovers = chat.drawerOpen && (narrow || phoneApp());
+  const phoneLayout = narrow || phoneApp();
+  const listCovers = chat.drawerOpen && phoneLayout;
 
   return (
     <div
@@ -387,6 +388,7 @@ export function App() {
         onLogout={() => chat.logout()}
         onDeleteBot={(name) => chat.deleteBot(name)}
       />
+      {/* The library opens a file through this session, so the panel is a child of it. */}
       <DocumentSession scope={documentScopeKey}>
         {(documentOpen) => (
           <>
@@ -629,179 +631,188 @@ export function App() {
               </div>
               <DocumentPanel t={t} />
             </section>
+            {chat.tasksOpen ? (
+              <button
+                type="button"
+                className="scrim side-scrim"
+                aria-label={t("panel.close")}
+                onClick={closePanel}
+              />
+            ) : null}
+            <SidePanel
+              t={t}
+              open={chat.tasksOpen}
+              inert={phoneLayout && documentOpen}
+              settings={settings}
+              settingsLabel={t(chat.surface === "room" ? "panel.roomSettings" : "panel.settings")}
+              identity={
+                <>
+                  {activeProfile && chat.surface === "bot" ? (
+                    <BotAvatar
+                      profile={activeProfile}
+                      color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
+                      label={labelFor(activeProfile)}
+                      size={32}
+                      visual={visuals[activeProfile.name] ?? "idle"}
+                    />
+                  ) : null}
+                  <strong>{chat.surface === "room" ? (chat.activeRoom?.name ?? "") : title}</strong>
+                </>
+              }
+              onSettings={() => {
+                if (!settings) {
+                  openSettings();
+                  return;
+                }
+                if (!leaveGuard.current()) return;
+                setSettings(false);
+              }}
+              onClose={closePanel}
+            >
+              {settings ? (
+                <div className="side-body side-settings">
+                  {chat.surface === "room" && chat.roomId ? (
+                    <RoomActions
+                      t={t}
+                      support={chat.roomsSupport}
+                      name={chat.activeRoom?.name ?? ""}
+                      onBack={() => setSettings(false)}
+                      onRename={(name) => chat.renameRoom(chat.roomId!, name)}
+                      onDisband={() => chat.disbandRoom(chat.roomId!)}
+                      onAct={(method, params) => chat.roomAct(method, params)}
+                    />
+                  ) : activeProfile ? (
+                    <EditBotDialog
+                      key={activeProfile.name}
+                      embedded
+                      bindLeave={bindLeave}
+                      onReveal={() => setSettings(true)}
+                      t={t}
+                      profile={activeProfile}
+                      taken={
+                        new Set(
+                          chat.profiles
+                            .map((row) => row.name)
+                            .filter((name) => name !== activeProfile.name),
+                        )
+                      }
+                      color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
+                      onClose={() => setSettings(false)}
+                      onSave={async (input) => {
+                        const next = await chat.updateBot(activeProfile.name, input);
+                        return next;
+                      }}
+                      onLoadSettings={() => chat.loadBotSettings(activeProfile.name)}
+                      onToggleSkill={(name, enabled) =>
+                        chat.setSkill(activeProfile.name, name, enabled)
+                      }
+                      onToggleToolset={(name, enabled) =>
+                        chat.setToolset(activeProfile.name, name, enabled)
+                      }
+                      onToggleMcp={(name, enabled) =>
+                        chat.setMcp(activeProfile.name, name, enabled)
+                      }
+                      onTestMcp={(name) => chat.testMcp(activeProfile.name, name)}
+                      onSaveSoul={(content) => chat.saveSoul(activeProfile.name, content)}
+                      onSaveModel={(assignment) =>
+                        chat.saveProfileModel(activeProfile.name, assignment)
+                      }
+                      onDuplicate={(name) => chat.duplicateBot(activeProfile.name, name)}
+                      onDelete={() => chat.deleteBot(activeProfile.name)}
+                      onLoadModels={() => chat.loadProfileModels(activeProfile.name)}
+                    />
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <div className="segmented" role="tablist">
+                    {(["activity", "library"] as const).map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={shownTab === id}
+                        data-testid={`panel-tab-${id}`}
+                        onClick={() => setPanelTab(id)}
+                      >
+                        {t(id === "activity" ? "panel.activity" : "panel.library")}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="side-body">
+                    {shownTab === "activity" ? (
+                      <>
+                        <TasksPanel
+                          t={t}
+                          locale={chat.locale}
+                          open={chat.tasksOpen}
+                          serverUrl={chat.serverUrl}
+                          profile={taskProfileName}
+                          profileLabel={
+                            chat.profiles.find((row) => row.name === taskProfileName)
+                              ?.display_name || taskProfileName
+                          }
+                          sessionId={taskSession}
+                          profileSessions={chat.ownedSessions}
+                          members={taskMembers}
+                          board={chat.board}
+                          onProfile={chat.focusTaskProfile}
+                          onClose={closePanel}
+                          onStopSubagent={(id) => chat.stopSubagent(id)}
+                          onStopProcess={(id) => chat.stopProcess(id)}
+                          onToggleJob={(job) => void chat.toggleJob(job)}
+                          onSaveJob={(draft) => chat.saveJob(draft)}
+                          onDeleteJob={(id) => chat.deleteJob(id)}
+                          onRunJob={(id) => chat.runJob(id)}
+                          onJobRuns={(id) => chat.jobRuns(id)}
+                          onTargets={() => chat.deliveryTargets()}
+                          onLoadJob={(draft) => chat.loadJob(draft)}
+                        />
+                        {chat.surface === "bot" ? (
+                          <HistorySheet
+                            card
+                            t={t}
+                            onClose={closePanel}
+                            activeId={chat.sessionId}
+                            onLoad={(query) => chat.loadHistory(query)}
+                            onOpen={(row) => {
+                              void chat.openStoredSession(row);
+                            }}
+                            onCreate={(title) => chat.startConversation(title)}
+                            onPin={(row) =>
+                              chat.changeSession(row.id, { operation: "pin", pinned: !row.pinned })
+                            }
+                            onArchive={(row) =>
+                              chat.changeSession(row.id, {
+                                operation: "archive",
+                                archived: !row.archived,
+                              })
+                            }
+                            onRename={(row, title) =>
+                              chat.changeSession(row.id, { operation: "rename", title })
+                            }
+                            onDelete={(row) => chat.changeSession(row.id, { operation: "delete" })}
+                            onExport={(row) => chat.exportSession(row.id)}
+                          />
+                        ) : null}
+                      </>
+                    ) : (
+                      <LibraryPane
+                        t={t}
+                        items={
+                          chat.surface === "room" ? timelineFromRoom(chat.roomEvents) : chat.items
+                        }
+                        serverUrl={chat.serverUrl}
+                        profile={chat.profile}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
+            </SidePanel>
           </>
         )}
       </DocumentSession>
-      {chat.tasksOpen ? (
-        <button
-          type="button"
-          className="scrim side-scrim"
-          aria-label={t("panel.close")}
-          onClick={closePanel}
-        />
-      ) : null}
-      <SidePanel
-        t={t}
-        open={chat.tasksOpen}
-        settings={settings}
-        settingsLabel={t(chat.surface === "room" ? "panel.roomSettings" : "panel.settings")}
-        identity={
-          <>
-            {activeProfile && chat.surface === "bot" ? (
-              <BotAvatar
-                profile={activeProfile}
-                color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
-                label={labelFor(activeProfile)}
-                size={32}
-                visual={visuals[activeProfile.name] ?? "idle"}
-              />
-            ) : null}
-            <strong>{chat.surface === "room" ? (chat.activeRoom?.name ?? "") : title}</strong>
-          </>
-        }
-        onSettings={() => {
-          if (!settings) {
-            openSettings();
-            return;
-          }
-          if (!leaveGuard.current()) return;
-          setSettings(false);
-        }}
-        onClose={closePanel}
-      >
-        {settings ? (
-          <div className="side-body side-settings">
-            {chat.surface === "room" && chat.roomId ? (
-              <RoomActions
-                t={t}
-                support={chat.roomsSupport}
-                name={chat.activeRoom?.name ?? ""}
-                onBack={() => setSettings(false)}
-                onRename={(name) => chat.renameRoom(chat.roomId!, name)}
-                onDisband={() => chat.disbandRoom(chat.roomId!)}
-                onAct={(method, params) => chat.roomAct(method, params)}
-              />
-            ) : activeProfile ? (
-              <EditBotDialog
-                key={activeProfile.name}
-                embedded
-                bindLeave={bindLeave}
-                onReveal={() => setSettings(true)}
-                t={t}
-                profile={activeProfile}
-                taken={
-                  new Set(
-                    chat.profiles
-                      .map((row) => row.name)
-                      .filter((name) => name !== activeProfile.name),
-                  )
-                }
-                color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
-                onClose={() => setSettings(false)}
-                onSave={async (input) => {
-                  const next = await chat.updateBot(activeProfile.name, input);
-                  return next;
-                }}
-                onLoadSettings={() => chat.loadBotSettings(activeProfile.name)}
-                onToggleSkill={(name, enabled) => chat.setSkill(activeProfile.name, name, enabled)}
-                onToggleToolset={(name, enabled) =>
-                  chat.setToolset(activeProfile.name, name, enabled)
-                }
-                onToggleMcp={(name, enabled) => chat.setMcp(activeProfile.name, name, enabled)}
-                onTestMcp={(name) => chat.testMcp(activeProfile.name, name)}
-                onSaveSoul={(content) => chat.saveSoul(activeProfile.name, content)}
-                onSaveModel={(assignment) => chat.saveProfileModel(activeProfile.name, assignment)}
-                onDuplicate={(name) => chat.duplicateBot(activeProfile.name, name)}
-                onDelete={() => chat.deleteBot(activeProfile.name)}
-                onLoadModels={() => chat.loadProfileModels(activeProfile.name)}
-              />
-            ) : null}
-          </div>
-        ) : (
-          <>
-            <div className="segmented" role="tablist">
-              {(["activity", "library"] as const).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={shownTab === id}
-                  data-testid={`panel-tab-${id}`}
-                  onClick={() => setPanelTab(id)}
-                >
-                  {t(id === "activity" ? "panel.activity" : "panel.library")}
-                </button>
-              ))}
-            </div>
-            <div className="side-body">
-              {shownTab === "activity" ? (
-                <>
-                  <TasksPanel
-                    t={t}
-                    locale={chat.locale}
-                    open={chat.tasksOpen}
-                    serverUrl={chat.serverUrl}
-                    profile={taskProfileName}
-                    profileLabel={
-                      chat.profiles.find((row) => row.name === taskProfileName)?.display_name ||
-                      taskProfileName
-                    }
-                    sessionId={taskSession}
-                    profileSessions={chat.ownedSessions}
-                    members={taskMembers}
-                    board={chat.board}
-                    onProfile={chat.focusTaskProfile}
-                    onClose={closePanel}
-                    onStopSubagent={(id) => chat.stopSubagent(id)}
-                    onStopProcess={(id) => chat.stopProcess(id)}
-                    onToggleJob={(job) => void chat.toggleJob(job)}
-                    onSaveJob={(draft) => chat.saveJob(draft)}
-                    onDeleteJob={(id) => chat.deleteJob(id)}
-                    onRunJob={(id) => chat.runJob(id)}
-                    onJobRuns={(id) => chat.jobRuns(id)}
-                    onTargets={() => chat.deliveryTargets()}
-                    onLoadJob={(draft) => chat.loadJob(draft)}
-                  />
-                  {chat.surface === "bot" ? (
-                    <HistorySheet
-                      card
-                      t={t}
-                      onClose={closePanel}
-                      activeId={chat.sessionId}
-                      onLoad={(query) => chat.loadHistory(query)}
-                      onOpen={(row) => {
-                        void chat.openStoredSession(row);
-                      }}
-                      onCreate={(title) => chat.startConversation(title)}
-                      onPin={(row) =>
-                        chat.changeSession(row.id, { operation: "pin", pinned: !row.pinned })
-                      }
-                      onArchive={(row) =>
-                        chat.changeSession(row.id, {
-                          operation: "archive",
-                          archived: !row.archived,
-                        })
-                      }
-                      onRename={(row, title) =>
-                        chat.changeSession(row.id, { operation: "rename", title })
-                      }
-                      onDelete={(row) => chat.changeSession(row.id, { operation: "delete" })}
-                      onExport={(row) => chat.exportSession(row.id)}
-                    />
-                  ) : null}
-                </>
-              ) : (
-                <LibraryPane
-                  t={t}
-                  items={chat.surface === "room" ? timelineFromRoom(chat.roomEvents) : chat.items}
-                  serverUrl={chat.serverUrl}
-                  profile={chat.profile}
-                />
-              )}
-            </div>
-          </>
-        )}
-      </SidePanel>
       {botDialog ? (
         <NewBotDialog
           t={t}

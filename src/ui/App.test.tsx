@@ -305,6 +305,33 @@ describe("App against the mock gateway", () => {
     expect(pane.textContent).not.toContain("Search files");
   });
 
+  it("opens a library file in the preview and leaves the panel open", async () => {
+    installOverlayEscape();
+    await demoSignIn();
+    await click(get("panel-toggle"));
+    await click(get("panel-tab-library"));
+    const search = get("library-search") as HTMLInputElement;
+    await type(search, "index");
+    const libraryCard = get("side-panel").querySelector("[data-testid=file-card]")!;
+    await click(libraryCard.querySelector("[data-testid=file-preview]")!);
+    await waitFor(() => find("document-panel") !== null, "the document preview");
+    expect(find("side-panel")).not.toBeNull();
+    expect(get("panel-tab-library").getAttribute("aria-selected")).toBe("true");
+    expect(search.value).toBe("index");
+
+    await press("Escape");
+    await waitFor(() => find("document-panel") === null, "the preview to close");
+    expect(find("side-panel")).not.toBeNull();
+    expect((get("library-search") as HTMLInputElement).value).toBe("index");
+
+    await click(get("side-panel").querySelector("button.file-face")!);
+    await waitFor(() => find("document-panel") !== null, "the preview from the row");
+    expect(find("side-panel")).not.toBeNull();
+    await click(get("document-close"));
+    expect(find("document-panel")).toBeNull();
+    expect(find("side-panel")).not.toBeNull();
+  });
+
   it("creates a bot from the sidebar dialog", async () => {
     await demoSignIn();
     await click(get("new-bot"));
