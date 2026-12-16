@@ -121,7 +121,7 @@ describe("Passwords & Logins", () => {
     await type("passwords-origin", "gitlab.com/users/sign_in");
     await type("passwords-identifier", "me@example.com");
     await type("passwords-password", "hunter2-secret");
-    await submit("passwords-form");
+    await waitFor(() => listText().includes("me@example.com"), "the new login");
     await waitFor(() => listText().includes("gitlab.com"), "the new login");
     const added = mock.state.vault.default.find((item) => item.origin === "https://gitlab.com");
     expect(added?.label).toBe("gitlab.com");
