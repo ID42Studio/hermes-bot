@@ -43,7 +43,7 @@ Um cliente discreto, para desktop e Android, de um gateway [Hermes Agent](https:
 
 O Hermes Agent é o agente auto-hospedado. O gateway dele (o Hermes Webapp) guarda os bots, a memória e as ferramentas. O Hermes Bot é o cliente desse gateway. O agente, o modelo e o sandbox ficam no servidor.
 
-O app instalado entra com o usuário e a senha do gateway, pede um tíquete de uso único para o websocket e fala `hermes-gateway-v1` em `/api/ws`. O login e a emissão do tíquete rodam no processo Rust, sem cabeçalho `Origin`, porque o Webapp recusa um cookie gravado a partir da origem do webview. O tíquete fica fora da URL e dos logs.
+O app instalado entra com o usuário e a senha do gateway, ou com o Hermes Cloud: cola o endereço do painel e conclui o acesso nativo no navegador do sistema. Depois pede um tíquete de uso único para o websocket e fala `hermes-gateway-v1` em `/api/ws`. O login e a emissão do tíquete rodam no processo Rust, sem cabeçalho `Origin`, porque o Webapp recusa um cookie gravado a partir da origem do webview. O tíquete fica fora da URL e dos logs. Uma sessão Cloud envia `Authorization: Bearer` ao emitir esse tíquete.
 
 A tela foi feita para ficar quieta. Você fala com um bot numa conversa contínua. Enquanto a resposta anda, o avatar dá um pulinho, e poucas palavras nomeiam o passo ("Pensando", "Escrevendo um arquivo", "Trabalhando nisso"). Modelo, habilidades, agendas, arquivos e busca abrem pelo cabeçalho ou por Editar bot.
 
@@ -94,7 +94,7 @@ O avatar e a frase são o indicador inteiro. O botão de enviar vira parar.
 
 ### Entrar e configurar
 
-Entrar é o endereço do gateway, um usuário e uma senha. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Em Ajustes ficam os mesmos campos da conta, a aparência e as notificações. A senha fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo.
+Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a outra escolha no mesmo cartão: cole o endereço do painel e o app instalado abre o navegador do sistema. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Em Ajustes ficam os mesmos campos da conta, a aparência e as notificações. A senha, ou o token de acesso e o token de renovação do Cloud, fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo. Uma sessão Cloud oferece Entrar de novo.
 
 <table>
   <tr>
@@ -108,6 +108,10 @@ Entrar é o endereço do gateway, um usuário e uma senha. Idioma e o diagnósti
     </td>
   </tr>
 </table>
+
+Hermes Cloud é a outra aba desse cartão. O endereço abaixo é um placeholder.
+
+<img src="docs/readme/cloud-signin.png" alt="Entrar no Hermes com Hermes Cloud selecionado. O endereço do painel é https://hermes.example.com, e Idioma e diagnóstico continua recolhido." width="440">
 
 ### No telefone
 
@@ -181,20 +185,23 @@ Você precisa de um gateway Hermes Agent que aceite login por senha e fale `herm
 4. A senha fica no chaveiro do sistema (`dev.hermes.bot` no desktop, Android Keystore no telefone). A abertura seguinte entra sozinha.
 5. Escolha um bot. Cada um tem uma única conversa contínua. As salas aparecem na barra lateral quando aquele gateway as oferece.
 
+Hermes Cloud, na mesma tela, é para o endereço de um painel. O app instalado abre o navegador do sistema, conclui o acesso nativo com PKCE do gateway e guarda o token de acesso e o de renovação no mesmo item do chaveiro. A prévia no navegador não faz esse passo.
+
 O campo do servidor começa vazio. `https://hermes.example.com` é um placeholder, não um servidor que o app abre. Digite o endereço do seu gateway. Um endereço já salvo no aparelho é mantido.
 
 Para ver a interface sozinha, use o preview do navegador em [Desenvolvimento](#desenvolvimento) e escolha **Usar o servidor de demonstração** (`demo` / `demo`). Esse botão faz parte do preview no navegador.
 
 ## Configuração
 
-| O quê              | Onde fica                                                                                                                                       |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endereço e usuário | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                   |
-| Senha              | Chaveiro do sistema. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix). Sem chaveiro, o desktop usa esse arquivo. |
-| Idioma             | Inglês, ou português do Brasil quando o idioma do aparelho começa com `pt`. Dá para trocar em Ajustes. A escolha fica no aparelho.              |
-| Aparência          | Seguir o sistema, claro ou escuro.                                                                                                              |
-| Notificações       | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                       |
-| Diagnóstico        | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                             |
+| O quê                  | Onde fica                                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endereço e usuário     | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                   |
+| Senha                  | Chaveiro do sistema. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix). Sem chaveiro, o desktop usa esse arquivo. |
+| Tokens do Hermes Cloud | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                   |
+| Idioma                 | Inglês, ou português do Brasil quando o idioma do aparelho começa com `pt`. Dá para trocar em Ajustes. A escolha fica no aparelho.              |
+| Aparência              | Seguir o sistema, claro ou escuro.                                                                                                              |
+| Notificações           | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                       |
+| Diagnóstico            | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                             |
 
 ## Problemas comuns
 
@@ -305,7 +312,7 @@ flowchart LR
   shell -->|WebSocket hermes-gateway-v1| gateway
 ```
 
-A interface React desenha a conversa. O shell guarda o que precisa sair do webview: a senha, o pote de cookies, o socket, os bytes dos arquivos e os previews HTML. Ele armazena o login, entra, emite o tíquete e segura o socket. Os quadros voltam como eventos. O HTML que o bot produziu aparece numa origem `hermes-preview:` separada, então os scripts dele rodam sob as regras dessa origem.
+A interface React desenha a conversa. O shell guarda o que precisa sair do webview: a senha ou os tokens do Cloud, o pote de cookies, o socket, os bytes dos arquivos e os previews HTML. Ele armazena o login, entra, emite o tíquete e segura o socket. O login por senha usa o pote de cookies. O login Cloud usa os endpoints nativos de PKCE no painel colado e depois `Authorization: Bearer` no tíquete. Depois do tíquete, os dois falam `hermes-gateway-v1`. Os quadros voltam como eventos. O HTML que o bot produziu aparece numa origem `hermes-preview:` separada, então os scripts dele rodam sob as regras dessa origem.
 
 No preview do navegador não há shell. O Vite encaminha a página ao gateway de mentira em `mock/`, que implementa o mesmo login, o mesmo tíquete e as mesmas formas `hermes-gateway-v1` que os testes usam.
 

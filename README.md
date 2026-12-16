@@ -43,7 +43,7 @@ A quiet desktop and Android client for a [Hermes Agent](https://github.com/NousR
 
 Hermes Agent is the self-hosted agent. Its gateway (the Hermes Webapp) holds the bots, their memory, and their tools. Hermes Bot is the client for that gateway. The agent, the model, and the sandbox stay on the server.
 
-The installed app signs in with the gateway username and password, asks for a one-time websocket ticket, and speaks `hermes-gateway-v1` on `/api/ws`. Login and the ticket mint run in the Rust process, with no `Origin` header, because the Webapp refuses a cookie written from the webview's origin. The ticket stays out of the URL and out of logs.
+The installed app signs in with the gateway username and password, or with Hermes Cloud by pasting a dashboard address and finishing native sign-in in the system browser. It then asks for a one-time websocket ticket and speaks `hermes-gateway-v1` on `/api/ws`. Login and the ticket mint run in the Rust process, with no `Origin` header, because the Webapp refuses a cookie written from the webview's origin. The ticket stays out of the URL and out of logs. A Cloud session sends `Authorization: Bearer` when it mints that ticket.
 
 The screen is meant to stay quiet. You talk to one bot in a continuous chat. While a reply is in progress the avatar hops, and a few words name the step ("Thinking", "Writing a file", "Working on it"). Model, skills, schedules, files, and search open from the header or from Edit bot.
 
@@ -94,7 +94,7 @@ The avatar and the phrase are the whole indicator. The send button becomes stop.
 
 ### Sign in and settings
 
-Sign in is the gateway address, a username, and a password. Language and the diagnostic log sit under Language and diagnostics. Settings keeps the same account fields, plus appearance and notifications. The password is stored on the device. Changing the server or the user asks for it again.
+Sign in is the gateway address, a username, and a password. Hermes Cloud is the other choice on the same card: paste the dashboard address and the installed app opens the system browser. Language and the diagnostic log sit under Language and diagnostics. Settings keeps the same account fields, plus appearance and notifications. The password, or the Cloud access token and refresh token, is stored on the device. Changing the server or the user asks for the password again. A Cloud session offers Sign in again instead.
 
 <table>
   <tr>
@@ -108,6 +108,10 @@ Sign in is the gateway address, a username, and a password. Language and the dia
     </td>
   </tr>
 </table>
+
+Hermes Cloud is the other tab on that card. The address below is a placeholder.
+
+<img src="docs/readme/cloud-signin.png" alt="Sign in to Hermes with Hermes Cloud selected. The dashboard address is https://hermes.example.com, and Language and diagnostics stays collapsed." width="440">
 
 ### On a phone
 
@@ -181,6 +185,8 @@ You need a Hermes Agent gateway that accepts password login and speaks `hermes-g
 4. The password stays in the system keychain (`dev.hermes.bot` on the desktop, the Android Keystore on the phone). The next launch signs in on its own.
 5. Pick a bot. Each one has a single continuous chat. Rooms appear in the sidebar when that gateway offers them.
 
+Hermes Cloud, on the same screen, is for a dashboard address. The installed app opens the system browser, completes the gateway's native PKCE sign-in, and stores the access token and refresh token in the same keychain entry. The browser preview cannot do that step.
+
 The server field starts empty. `https://hermes.example.com` is a placeholder, not a server the app opens. Type the address of your own gateway. An address already saved on the device is kept.
 
 To try the interface on its own, use the browser preview in [Development](#development) and choose **Use the demo server** (`demo` / `demo`). That button is part of the browser preview.
@@ -191,6 +197,7 @@ To try the interface on its own, use the browser preview in [Development](#devel
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Gateway address and user | Sign in, or Settings, Account. Save and reconnect asks for the password.                                                                |
 | Password                 | System keychain. `HERMES_BOT_SECRET_BACKEND=file` stores it in a private file (mode `0600` on Unix). A missing keychain uses that file. |
+| Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                        |
 | Language                 | English, or Brazilian Portuguese when the device language starts with `pt`. Settings overrides it. The choice stays on the device.      |
 | Appearance               | Match system, light, or dark.                                                                                                           |
 | Notifications            | Settings. Approvals, questions, and failed schedules, when another bot is open or the window is in the background.                      |
@@ -305,7 +312,7 @@ flowchart LR
   shell -->|WebSocket hermes-gateway-v1| gateway
 ```
 
-The React UI renders the chat. The shell keeps what has to leave the webview: the password, the cookie jar, the socket, file bytes, and HTML previews. It stores the login, signs in, mints a ticket, and holds the socket. Frames come back as events. HTML the bot produced is shown from a separate `hermes-preview:` origin, so its scripts run under that origin's rules.
+The React UI renders the chat. The shell keeps what has to leave the webview: the password or Cloud tokens, the cookie jar, the socket, file bytes, and HTML previews. It stores the login, signs in, mints a ticket, and holds the socket. A password login uses the cookie jar. A Cloud login uses the native PKCE endpoints on the pasted dashboard and then `Authorization: Bearer` for the ticket. After the ticket, both speak `hermes-gateway-v1`. Frames come back as events. HTML the bot produced is shown from a separate `hermes-preview:` origin, so its scripts run under that origin's rules.
 
 In the browser preview there is no shell. Vite proxies the page at the mock gateway in `mock/`, which implements the same login, ticket, and `hermes-gateway-v1` shapes the tests use.
 

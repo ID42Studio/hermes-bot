@@ -20,10 +20,16 @@ export function Onboarding(props: {
   onDebug: (enabled: boolean) => void;
   busy: boolean;
   showDemo: boolean;
+  authMode: "password" | "oauth";
   onSubmit: (password: string) => void;
+  onCloud: () => void;
   onDemo: () => void;
 }) {
   const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<"password" | "cloud">(
+    props.authMode === "oauth" ? "cloud" : "password",
+  );
+  const cloud = mode === "cloud";
   const slow = useSlowFlag(props.busy);
   return (
     <main className="onboarding">
@@ -31,46 +37,96 @@ export function Onboarding(props: {
         onSubmit={(event) => {
           event.preventDefault();
           if (props.busy) return;
-          props.onSubmit(password);
+          if (cloud) props.onCloud();
+          else props.onSubmit(password);
         }}
       >
         <Wing />
         <h1>{props.t("onboarding.title")}</h1>
-        <p className="lead">{props.t("onboarding.lead")}</p>
-        {props.showDemo ? <p className="note">{props.t("onboarding.browserNote")}</p> : null}
+        <div
+          className="segmented sign-in-mode"
+          role="tablist"
+          aria-label={props.t("onboarding.title")}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!cloud}
+            data-testid="gateway-mode"
+            onClick={() => setMode("password")}
+          >
+            {props.t("onboarding.modeGateway")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cloud}
+            data-testid="cloud-mode"
+            onClick={() => setMode("cloud")}
+          >
+            {props.t("onboarding.modeCloud")}
+          </button>
+        </div>
+        <p className="lead">{props.t(cloud ? "onboarding.cloudLead" : "onboarding.lead")}</p>
+        {props.showDemo && !cloud ? (
+          <p className="note">{props.t("onboarding.browserNote")}</p>
+        ) : null}
         <LockedFields locked={props.busy}>
-          <label>
-            {props.t("onboarding.server")}
-            <input
-              value={props.serverUrl}
-              placeholder={EXAMPLE_SERVER_URL}
-              onChange={(event) => props.setServerUrl(event.target.value)}
-              autoComplete="url"
-              spellCheck={false}
-              required
-              data-testid="onboarding-server"
-            />
-          </label>
-          <InsecureServerNote t={props.t} serverUrl={props.serverUrl} />
-          <label>
-            {props.t("onboarding.username")}
-            <input
-              value={props.username}
-              onChange={(event) => props.setUsername(event.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          <label>
-            {props.t("onboarding.password")}
-            <input
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          {cloud ? (
+            <label>
+              {props.t("onboarding.dashboard")}
+              <input
+                value={props.serverUrl}
+                placeholder={EXAMPLE_SERVER_URL}
+                onChange={(event) => props.setServerUrl(event.target.value)}
+                autoComplete="url"
+                spellCheck={false}
+                required
+                data-testid="onboarding-dashboard"
+              />
+            </label>
+          ) : (
+            <label>
+              {props.t("onboarding.server")}
+              <input
+                value={props.serverUrl}
+                placeholder={EXAMPLE_SERVER_URL}
+                onChange={(event) => props.setServerUrl(event.target.value)}
+                autoComplete="url"
+                spellCheck={false}
+                required
+                data-testid="onboarding-server"
+              />
+            </label>
+          )}
+          <InsecureServerNote
+            t={props.t}
+            serverUrl={props.serverUrl}
+            message={cloud ? "onboarding.insecureCloud" : "onboarding.insecure"}
+          />
+          {cloud ? null : (
+            <>
+              <label>
+                {props.t("onboarding.username")}
+                <input
+                  value={props.username}
+                  onChange={(event) => props.setUsername(event.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label>
+                {props.t("onboarding.password")}
+                <input
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+            </>
+          )}
           <details className="advanced" open={props.debugEnabled || undefined}>
             <summary>{props.t("onboarding.advanced")}</summary>
             <label>
@@ -107,7 +163,7 @@ export function Onboarding(props: {
           label={props.t("onboarding.submit")}
           pendingLabel={props.t("pending.signingIn")}
         />
-        {props.showDemo ? (
+        {props.showDemo && !cloud ? (
           <button
             className="quiet"
             type="button"

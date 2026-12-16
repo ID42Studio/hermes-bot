@@ -131,6 +131,24 @@ describe("App against the mock gateway", () => {
     expect(document.documentElement.lang).toBe("pt-BR");
   });
 
+  it("offers Hermes Cloud on the sign-in card and keeps that path in the installed app", async () => {
+    await click(get("cloud-mode"));
+    expect(find("onboarding-server")).toBeNull();
+    expect(find("demo-login")).toBeNull();
+    const dashboard = get("onboarding-dashboard") as HTMLInputElement;
+    await type(dashboard, "http://hermes.example.com");
+    expect(find("insecure-server")?.textContent).toContain("unencrypted");
+    await type(dashboard, "https://hermes.example.com");
+    expect(find("insecure-server")).toBeNull();
+    await submit(host.querySelector("main.onboarding form")!);
+    await waitFor(() => host.querySelector("main.onboarding .banner") !== null, "the banner");
+    expect(text()).toContain("installed app");
+    expect(find("sidebar")).toBeNull();
+    await click(get("gateway-mode"));
+    expect(find("onboarding-server")).not.toBeNull();
+    expect(find("demo-login")).not.toBeNull();
+  });
+
   it("warns about a plain http gateway on another machine", async () => {
     const server = get("onboarding-server") as HTMLInputElement;
     await type(server, "http://hermes.example.com");

@@ -49,6 +49,10 @@ button {
   gap: 12px;
 }
 
+.onboarding .segmented.sign-in-mode {
+  margin: 0;
+}
+
 .wing {
   width: 168px;
   height: auto;

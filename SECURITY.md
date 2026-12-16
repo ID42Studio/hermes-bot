@@ -16,4 +16,4 @@ Release APKs are signed in GitHub Actions from repository secrets (`ANDROID_KEYS
 
 The mock gateway accepts user `demo` and password `demo` only on localhost. Tests use dummy values such as `https://user:pw@hermes.example` and `hermes_session_at=abc`. Those are fixtures, not live credentials.
 
-Do not commit `.env` files, VPS keys, gateway passwords, or session cookies.
+Do not commit `.env` files, VPS keys, gateway passwords, session cookies, or Hermes Cloud access and refresh tokens. Those tokens are stored with the password in the keychain, Keystore, or the private credentials file.
