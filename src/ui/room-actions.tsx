@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { RoomSupport } from "../bots/rooms";
 import type { MessageKey } from "../i18n";
 import { ChevronLeftIcon } from "./icons";
@@ -136,6 +136,7 @@ export function RoomActions(props: {
       label: props.t("room.disband"),
       testId: "disband",
       danger: true,
+      separated: true,
       onSelect: () => setConfirmDisband(true),
     });
     return items;
@@ -152,19 +153,23 @@ export function RoomActions(props: {
         onClick={props.onBack}
       >
         <ChevronLeftIcon />
+        <span>{props.t("panel.back")}</span>
       </button>
-      <p className="room-panel-name">{props.name}</p>
+      {/* The panel header already names the room. The actions read as one list,
+          with the destructive one last, under a rule, in red. */}
       <div className="room-panel-actions">
         {roomMenuItems().map((item) => (
-          <button
-            key={item.testId ?? item.label}
-            type="button"
-            className={item.danger ? "quiet danger-text" : "quiet"}
-            data-testid={item.testId}
-            onClick={item.onSelect}
-          >
-            {item.label}
-          </button>
+          <Fragment key={item.testId ?? item.label}>
+            {item.separated ? <hr className="room-panel-sep" /> : null}
+            <button
+              type="button"
+              className={item.danger ? "room-action danger-text" : "room-action"}
+              data-testid={item.testId}
+              onClick={item.onSelect}
+            >
+              {item.label}
+            </button>
+          </Fragment>
         ))}
       </div>
       {contextOpen ? (

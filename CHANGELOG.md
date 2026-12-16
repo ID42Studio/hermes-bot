@@ -6,6 +6,11 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Changed
 
+- In a room, each bot's message shows that bot's shape and color beside its name, instead of a grey initial.
+- Room actions in the side panel no longer repeat the room name under the header. The actions are one card of plain rows with a labeled Back above, and Disband room sits last, in red, under a rule.
+
+### Changed
+
 - A scheduled task card keeps its switch beside the title. Run now, now labeled, and the ⋯ menu sit in a row under the text, so the text gets the card's width.
 - The next run reads "qua. 09:00" within a week and "24/12 09:00" later in the year, instead of the full date.
 - Activity rows no longer repeat the bot name, which the panel header already shows.
