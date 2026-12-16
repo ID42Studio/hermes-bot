@@ -4,31 +4,25 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
+### Added
+
+- A bot's sidebar menu ends with Delete bot, in red under a rule. It asks for the bot's name before deleting, like the Danger zone. The default bot has no Delete.
+- A right click on a bot or room row opens its menu. On a phone a long press does the same. The ⋯ button stays.
+- The tray icon shows the busiest bot's avatar while it works. On Windows and macOS it looks around with bouncing bars, background work moves slower, and waiting pulses a halo. Linux shows four frames at a slower pace. An error is a still icon, reduced motion shows one still frame of the state, and when every bot is idle the app icon comes back and no timer runs. The tooltip names the bot and its state.
+- Each bot in the tray's Recent bots menu carries its state symbol: bars while working, a branch for background work, `!` while waiting, and a grey `×` on error.
+
 ### Changed
 
 - In a room, each bot's message shows that bot's shape and color beside its name, instead of a grey initial.
 - Room actions in the side panel no longer repeat the room name under the header. The actions are one card of plain rows with a labeled Back above, and Disband room sits last, in red, under a rule.
-
-### Changed
-
 - A scheduled task card keeps its switch beside the title. Run now, now labeled, and the ⋯ menu sit in a row under the text, so the text gets the card's width.
 - The next run reads "qua. 09:00" within a week and "24/12 09:00" later in the year, instead of the full date.
 - Activity rows no longer repeat the bot name, which the panel header already shows.
 - A delegation group draws its guide line from its label down its cards. The + in New schedule sits on the text line.
 - Conversations rows have inner padding, so the open row's highlight no longer touches the text. Archived is a small caps label.
 - An older conversation shows a neutral "Back to continuous chat" button above the messages. The yellow bar that repeated the conversation name, which the header already shows, is gone.
-
-### Fixed
-
-- A reply quote in the composer shows plain text instead of raw Markdown such as table pipes and dashes.
-
-### Added
-
-- A bot's sidebar menu ends with Delete bot, in red under a rule. It asks for the bot's name before deleting, like the Danger zone. The default bot has no Delete.
-- A right click on a bot or room row opens its menu. On a phone a long press does the same. The ⋯ button stays.
-
-### Changed
-
 - Sign out moved from its own icon beside Settings into an account ⋯ menu, in red under a rule.
 - On the phone the ⋯ of bot and room rows are centered on the row, and the room circle matches the size of a bot shape.
 - The sign-in text is shorter, and on a phone the card is tighter, so both buttons fit on the first screen.
@@ -36,21 +30,16 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - Every Edit bot tab has the same footer: Close, or Cancel once something changed, and Save. The Tools tab says at its top that its switches save right away.
 - Settings uses the app's own controls: the side panel's segmented control for language and theme, and switches for notifications and the diagnostic log. Its first button reads Close until a password is typed, and the preferences note covers every preference.
 - The Portuguese tray menu says Ajustes…, the same word as the app.
-
-### Added
-
-- The tray icon shows the busiest bot's avatar while it works. On Windows and macOS it looks around with bouncing bars, background work moves slower, and waiting pulses a halo. Linux shows four frames at a slower pace. An error is a still icon, reduced motion shows one still frame of the state, and when every bot is idle the app icon comes back and no timer runs. The tooltip names the bot and its state.
-- Each bot in the tray's Recent bots menu carries its state symbol: bars while working, a branch for background work, `!` while waiting, and a grey `×` on error.
-
-### Changed
-
 - The composer puts the text on top across the full width, with the + and the send button in one row under it. The placeholder no longer starts after an empty column.
 - The model chip shows the model's name as soon as a bot conversation opens, instead of "Model" until the menu was opened once.
 - On the phone the header shows the open conversation under the bot name. Connected is the green dot only, and the word comes back when the connection is not open. The model chip keeps room for a short name instead of "Mo…".
+- The sign-in and Settings forms warn when the gateway address is plain `http` to another machine, because the password and the connection would travel unencrypted. A loopback address stays quiet.
 
 ### Fixed
 
+- A reply quote in the composer shows plain text instead of raw Markdown such as table pipes and dashes.
 - A long transcript scrolls instead of squeezing its rows, so the working status line no longer sits on top of a question card.
+- The fallback name for a file sent to a room is translated, instead of always "Anexo".
 
 ## [0.7.1] - 2026-12-15
 
@@ -405,6 +394,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.8.0
 [0.7.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.1
 [0.7.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.0
