@@ -16,6 +16,7 @@ import { useAppVersion } from "./about";
 import type { HostGateways } from "../gateways";
 import { findGateway } from "../gateways";
 import { GatewaysSection } from "./gateways-ui";
+import { hostOf } from "./app-shared";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -32,6 +33,8 @@ export function Settings(props: {
   notifyEnabled: boolean;
   onNotify: (enabled: boolean) => void;
   onAbout: () => void;
+  /** Opens Passwords & Logins for the open gateway. */
+  onPasswords?: () => void;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
   /** The host's gateways; the section shows only when there is more than one. */
@@ -152,6 +155,26 @@ export function Settings(props: {
               disabled={busy}
               onSwitch={(id) => props.onSwitchGateway?.(id)}
             />
+          ) : null}
+          {props.onPasswords ? (
+            <button
+              type="button"
+              className="about-row"
+              data-testid="settings-passwords"
+              onClick={props.onPasswords}
+            >
+              <span>
+                <strong>{props.t("passwords.open")}</strong>
+                <small>
+                  {props
+                    .t("passwords.openHint")
+                    .replace("{name}", gatewayName ?? hostOf(props.serverUrl))}
+                </small>
+              </span>
+              <span className="about-row-go">
+                <span aria-hidden="true">›</span>
+              </span>
+            </button>
           ) : null}
           <h3 className="form-section">{props.t("settings.account")}</h3>
           {cloud ? (

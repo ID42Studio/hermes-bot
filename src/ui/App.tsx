@@ -37,6 +37,7 @@ import { RoomTranscript, Transcript } from "./transcript";
 import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
 import { About } from "./about";
+import { PasswordsWindow } from "./passwords";
 import { IndicatorGallery } from "./indicator-gallery";
 
 function useHashGallery(hash: string): boolean {
@@ -62,6 +63,7 @@ export function App() {
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [passwordsOpen, setPasswordsOpen] = useState(false);
   /** A switch that waits for the user to confirm, because a bot is busy. */
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const multiGateway = Boolean(chat.hostGateways && chat.hostGateways.others.length > 0);
@@ -939,6 +941,7 @@ export function App() {
             if (enabled) void ensureNotifyPermission().catch(() => undefined);
           }}
           onAbout={() => setAboutOpen(true)}
+          onPasswords={() => setPasswordsOpen(true)}
           onClose={() => chat.setSettingsOpen(false)}
           onSave={async (credentials) => {
             const failure = await chat.connectWith(credentials);
@@ -967,6 +970,18 @@ export function App() {
           onConfirm={async () => {
             await chat.switchGateway(switchTarget);
           }}
+        />
+      ) : null}
+      {passwordsOpen ? (
+        <PasswordsWindow
+          key={chat.gatewayRoute}
+          t={t}
+          request={chat.vaultRequest}
+          connected={chat.status === "open"}
+          gatewayName={chat.activeGateway?.label ?? hostOf(chat.serverUrl)}
+          profiles={chat.profiles}
+          profile={chat.profile}
+          onClose={() => setPasswordsOpen(false)}
         />
       ) : null}
       {aboutOpen ? (

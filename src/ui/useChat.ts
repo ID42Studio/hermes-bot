@@ -2120,6 +2120,12 @@ export function useChat() {
     activeGateway: hostGateways ? findGateway(hostGateways, gatewayRoute) : null,
     gatewayColor: gatewayColor(gatewayRoute, hostGateways?.others ?? []),
     switchGateway,
+    vaultRequest: useCallback(<T>(method: string, params: Record<string, unknown>): Promise<T> => {
+      const client = clientRef.current;
+      if (!client) return Promise.reject(new Error("offline"));
+      // vault.list can wait on a password manager or the browser profile.
+      return client.request<T>(method, params, 60000);
+    }, []),
     debugEnabled,
     debugPath,
     setDebug,
