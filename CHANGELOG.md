@@ -4,6 +4,14 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- An older conversation shows a neutral "Back to continuous chat" button above the messages. The yellow bar that repeated the conversation name, which the header already shows, is gone.
+
+### Fixed
+
+- A reply quote in the composer shows plain text instead of raw Markdown such as table pipes and dashes.
+
 ### Added
 
 - The tray icon shows the busiest bot's avatar while it works. On Windows and macOS it looks around with bouncing bars, background work moves slower, and waiting pulses a halo. Linux shows four frames at a slower pace. An error is a still icon, reduced motion shows one still frame of the state, and when every bot is idle the app icon comes back and no timer runs. The tooltip names the bot and its state.

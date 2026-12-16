@@ -12,7 +12,7 @@ import { translate, type MessageKey } from "../i18n";
 import { Composer } from "./composer";
 import { useAndroidBack, useOverlay } from "./overlays";
 import { listDismiss, phoneApp, useNarrowLayout } from "./phone-nav";
-import { MenuIcon, PanelIcon, SearchIcon } from "./icons";
+import { ChevronLeftIcon, MenuIcon, PanelIcon, SearchIcon } from "./icons";
 import { FindBar } from "./find-bar";
 import { conversationScope, latestAssistantExcerpt } from "./document-panel";
 import { DocumentPanel, DocumentSession, LatestReply } from "./document-panel-view";
@@ -492,14 +492,14 @@ export function App() {
                   </p>
                 ) : null}
                 {chat.viewingStored ? (
-                  <p className="notice" data-testid="history-back-bar">
-                    <span>{chat.storedTitle}</span>
+                  <p className="stored-bar" data-testid="history-back-bar">
                     <button
                       type="button"
                       className="quiet"
                       data-testid="history-back"
                       onClick={() => void chat.backToBotChat()}
                     >
+                      <ChevronLeftIcon />
                       {t("history.back")}
                     </button>
                   </p>
