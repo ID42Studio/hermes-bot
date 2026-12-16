@@ -9,6 +9,7 @@ import {
   setToolsetEnabled,
   testMcpServer,
 } from "../bots/settings";
+import { createProfile, listProfiles } from "../bots/create";
 import type { HermesClient } from "../protocol/client";
 import type { ProfileRow } from "./useChat";
 
@@ -60,16 +61,23 @@ export function useBotSettings(deps: BotSettingsDeps) {
       async (source: string, name: string) => {
         const client = clientRef.current;
         if (!client) return;
-        await client.request("profiles.create", {
-          name: name.trim().toLowerCase(),
-          clone_from: source,
-          share_auth: true,
-        });
-        const listed = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {
-          include_sessions: false,
-        });
-        setProfiles(listed.profiles ?? []);
-        await openProfileChat(client, name.trim().toLowerCase());
+        const target = name.trim().toLowerCase();
+        try {
+          await createProfile<ProfileRow>(client, {
+            name: target,
+            clone_from: source,
+            share_auth: true,
+          });
+        } catch (error) {
+          try {
+            setProfiles(await listProfiles<ProfileRow>(client));
+          } catch {
+            // The list is read again when the window comes back into view.
+          }
+          throw error;
+        }
+        setProfiles(await listProfiles<ProfileRow>(client));
+        await openProfileChat(client, target);
       },
       [openProfileChat],
     ),

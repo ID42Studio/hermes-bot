@@ -4,6 +4,7 @@ import { hermesBotMeta } from "../bots/avatar";
 import { saveHermesColor, type ColorSaveOutcome } from "../bots/avatar-sync";
 import { renameAvatarColor, writeAvatarColor, type ColorBook } from "../bots/colors";
 import { RenameError } from "../bots/edit-dialog";
+import { createProfile, listProfiles } from "../bots/create";
 import { saveBotGroup } from "../bots/groups";
 import { profileIdProblem } from "../bots/names";
 import { renameProfileOnServer } from "../bridge/link";
@@ -86,12 +87,27 @@ export function useBotActions(deps: BotActionDeps) {
       const name =
         input.name.trim().toLowerCase() === "default" ? "default" : input.name.trim().toLowerCase();
       try {
-        await client.request("profiles.create", {
+        // A lost reply is checked against the profile list (see createProfile), so a
+        // bot the gateway did create is shown and opened instead of reported as failed.
+        await createProfile<ProfileRow>(client, {
           name,
           description: input.description.trim(),
           ...(input.soul.trim() ? { soul: input.soul } : {}),
           share_auth: true,
         });
+      } catch (error) {
+        // The dialog shows this error next to its form. Keep it out of the chat banner,
+        // which belongs to the open conversation.
+        logRequestFailure("profiles.create", error);
+        try {
+          const rows = await listProfiles<ProfileRow>(client);
+          if (rows.length > 0) setProfiles(rows);
+        } catch {
+          // The list is read again when the window comes back into view.
+        }
+        throw error;
+      }
+      try {
         if (/^#[0-9a-f]{6}$/i.test(input.color)) {
           await pushAvatarColor(
             client,
@@ -100,20 +116,18 @@ export function useBotActions(deps: BotActionDeps) {
             input.color,
           );
         }
-        const listed = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {
-          include_sessions: false,
-        });
-        const rows = listed.profiles ?? [];
+        const rows = await listProfiles<ProfileRow>(client);
         setProfiles(rows);
         void refreshBotPreviews(client, rows);
         await openProfileChat(client, name);
         setDrawerOpen(false);
       } catch (error) {
-        noteAction("profiles.create", error);
-        throw error;
+        // The bot exists. Show it even if opening its chat failed.
+        logRequestFailure("profiles.list", error);
+        void loadProfiles(client).catch(() => undefined);
       }
     },
-    [noteAction, openProfileChat, refreshBotPreviews, serverUrl],
+    [loadProfiles, openProfileChat, refreshBotPreviews, serverUrl],
   );
 
   const updateBot = useCallback(

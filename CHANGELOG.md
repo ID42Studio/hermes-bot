@@ -8,6 +8,11 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Settings > Passwords & Logins shows the saved sign-ins of the open gateway, the same vault as Settings > Passwords & Logins in Hermes Desktop. Each bot (Hermes profile) keeps its own vault, so the window starts on the open bot and can switch to another. Logins can be added, edited and removed; a blank password on edit keeps the saved one. Password managers detected on the gateway (1Password, Bitwarden) can be unlocked, locked and turned on or off, and their logins are listed read-only. Passwords, card numbers and authenticator keys never come back from the gateway, so the app never shows or stores them. A gateway without the `vault.*` methods gets a notice instead of an error.
 
+### Fixed
+
+- A new or duplicated bot whose create reply is lost (`request timed out: profiles.create`) no longer looks failed when the gateway did create it. Hermes Bot gives `profiles.create` two minutes instead of 30 seconds, then reads the bot list again; a bot that is listed opens as if the reply had arrived. A failed create stays in the New bot dialog and no longer shows up as a banner in the conversation that was open.
+- The bot list is read again when the window regains focus or comes back into view, so a bot made elsewhere shows up without restarting the app.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added
