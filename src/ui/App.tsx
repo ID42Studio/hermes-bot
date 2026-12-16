@@ -1,6 +1,6 @@
 import { WindowChrome, useWindowFrame } from "./window-frame";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { avatarShape } from "../bots/avatar";
+import { avatarShape, shapeSignalOffset } from "../bots/avatar";
 import { avatarVisualState, strongerVisual, type AvatarVisual } from "../bots/avatar-state";
 import { BotAvatar, useAvatarPause } from "./bot-avatar";
 import { AvatarGallery } from "./avatar-gallery";
@@ -127,15 +127,45 @@ export function App() {
     chat.setTasksOpen(true);
     chat.focusTaskProfile(name);
   };
+  const roomWorking =
+    chat.surface === "room"
+      ? botsForActors(
+          replayRoom(chat.roomEvents).slots,
+          chat.profiles.map((row) => ({ name: row.name, label: labelFor(row) })),
+        )
+      : [];
+  const gatewayOnline = chat.status === "open";
+  const visuals: Record<string, AvatarVisual> = botAvatarVisuals(chat.working, {
+    waiting: attention.waiting.map((item) => item.bot),
+    working: roomWorking,
+  });
+  if (chat.surface === "bot" && chat.profile) {
+    const liveVisual = avatarVisualState({
+      failed: chat.live.slots.some((slot) => slot.phase === "error"),
+      waiting: chat.live.slots.some((slot) => slot.phase === "waiting" || slot.phase === "answer"),
+      streaming: chat.streaming || chat.live.slots.some((slot) => isWorkPhase(slot.phase)),
+      delegations: [
+        ...chat.live.work.subagentIds,
+        ...Array.from({ length: chat.live.work.processes }, (_, index) => `process:${index + 1}`),
+      ],
+    });
+    visuals[chat.profile] = strongerVisual(visuals[chat.profile] ?? "idle", liveVisual);
+  }
+  const trayVisuals: Record<string, AvatarVisual> = {};
+  if (gatewayOnline) {
+    for (const [name, visual] of Object.entries(visuals)) trayVisuals[`bot:${name}`] = visual;
+  }
   const trayConversations = useMemo((): TrayCandidate[] => {
     if (chat.phase !== "chat") return [];
     return chat.profiles.map((profile) => {
       const color = colorFor(profile, chat.serverUrl, chat.avatarColors);
+      const shape = avatarShape(profile, color);
       return {
         id: `bot:${profile.name}`,
         title: labelFor(profile),
         color,
-        shape: avatarShape(profile, color).path,
+        shape: shape.path,
+        signal: shapeSignalOffset(shape),
       };
     });
   }, [chat.phase, chat.profiles, chat.serverUrl, chat.avatarColors]);
@@ -143,6 +173,7 @@ export function App() {
   useDesktopTray({
     locale: chat.locale,
     conversations: trayConversations,
+    visuals: trayVisuals,
     focusedId: trayFocus,
     onOpenConversation: (id) => {
       const target = parseTrayTarget(id);
@@ -267,37 +298,13 @@ export function App() {
   const taskMembers = chat.surface === "room" ? (chat.activeRoom?.members ?? []) : [];
   const transcriptItems = chat.surface === "room" ? timelineFromRoom(chat.roomEvents) : chat.items;
   const latestReply = latestAssistantExcerpt(transcriptItems);
-  const roomWorking =
-    chat.surface === "room"
-      ? botsForActors(
-          replayRoom(chat.roomEvents).slots,
-          chat.profiles.map((row) => ({ name: row.name, label: labelFor(row) })),
-        )
-      : [];
   const documentScopeKey = conversationScope({
     surface: chat.surface,
     profile: chat.profile,
     roomId: chat.roomId,
     sessionId: chat.sessionId,
   });
-  const gatewayOnline = chat.status === "open";
   const listCovers = chat.drawerOpen && (narrow || phoneApp());
-  const visuals: Record<string, AvatarVisual> = botAvatarVisuals(chat.working, {
-    waiting: attention.waiting.map((item) => item.bot),
-    working: roomWorking,
-  });
-  if (chat.surface === "bot" && chat.profile) {
-    const liveVisual = avatarVisualState({
-      failed: chat.live.slots.some((slot) => slot.phase === "error"),
-      waiting: chat.live.slots.some((slot) => slot.phase === "waiting" || slot.phase === "answer"),
-      streaming: chat.streaming || chat.live.slots.some((slot) => isWorkPhase(slot.phase)),
-      delegations: [
-        ...chat.live.work.subagentIds,
-        ...Array.from({ length: chat.live.work.processes }, (_, index) => `process:${index + 1}`),
-      ],
-    });
-    visuals[chat.profile] = strongerVisual(visuals[chat.profile] ?? "idle", liveVisual);
-  }
 
   return (
     <div

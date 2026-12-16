@@ -8,10 +8,16 @@
 //! on an item without submenus"). The icon is therefore created with menu
 //! items already attached. On Linux that menu opens on left click. Windows
 //! and macOS still toggle the window on left click.
+//!
+//! While a bot works, the icon cycles frames the webview drew from that bot's
+//! avatar (see `src/tray/activity.ts`). A thread swaps them with `set_icon`
+//! and ends as soon as the work stops, so an idle app runs no timer. Linux
+//! AppIndicator reloads the icon from a file on every swap, so it gets at most
+//! four frames, at a slower pace.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -31,6 +37,14 @@ const LABEL_LIMIT: usize = 80;
 const ICON_B64_LIMIT: usize = 32_000;
 const ICON_BYTE_LIMIT: usize = 24_000;
 const ICON_EDGE_LIMIT: u32 = 64;
+const FRAME_COUNT_LIMIT: usize = 24;
+const FRAME_B64_LIMIT: usize = 80_000;
+const FRAME_BYTE_LIMIT: usize = 60_000;
+const FRAME_EDGE_LIMIT: u32 = 128;
+const FRAME_INTERVAL_MIN_MS: u64 = 80;
+const FRAME_INTERVAL_MAX_MS: u64 = 2_000;
+const LINUX_FRAME_LIMIT: usize = 4;
+const LINUX_INTERVAL_MIN_MS: u64 = 300;
 
 /// Fallback copy. The Rust side has no string catalog. The webview replaces
 /// these with the active locale the first time it publishes the tray menu.
@@ -47,6 +61,19 @@ pub struct TrayState {
     menu: Menu<Wry>,
     conversations: Mutex<Vec<String>>,
     quitting: AtomicBool,
+    /// Bumped by every activity change. A frame thread stops once it differs.
+    animation: Arc<AtomicU64>,
+    /// The icon is something other than the app icon.
+    showing_activity: AtomicBool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayActivityPayload {
+    /// Base64 PNGs. Empty means idle: the app icon comes back.
+    frames: Vec<String>,
+    #[serde(default)]
+    interval_ms: u64,
 }
 
 #[derive(Deserialize)]
@@ -155,6 +182,8 @@ fn create_tray(app: &AppHandle) -> Result<(), String> {
         menu,
         conversations: Mutex::new(Vec::new()),
         quitting: AtomicBool::new(false),
+        animation: Arc::new(AtomicU64::new(0)),
+        showing_activity: AtomicBool::new(false),
     });
     Ok(())
 }
@@ -280,6 +309,104 @@ fn apply(app: &AppHandle, payload: TrayMenuPayload) -> Result<(), String> {
     if let Some(icon) = app.tray_by_id(TRAY_ID) {
         let _ = icon.set_tooltip(Some(plain_label(&payload.tooltip)));
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn tray_set_activity(
+    app: AppHandle,
+    activity: TrayActivityPayload,
+) -> Result<(), String> {
+    show_activity(&app, activity)
+}
+
+/// Which frames to cycle and how fast, for this desktop.
+///
+/// Linux keeps at most four frames, evenly spaced, and stretches the interval
+/// so one loop takes about as long as elsewhere. Every desktop gets the
+/// interval clamped, so a bad payload cannot spin the panel.
+fn animation_plan(os: &str, frame_count: usize, interval_ms: u64) -> (Vec<usize>, Duration) {
+    if frame_count == 0 {
+        return (Vec::new(), Duration::ZERO);
+    }
+    let interval = interval_ms.clamp(FRAME_INTERVAL_MIN_MS, FRAME_INTERVAL_MAX_MS);
+    if frame_count == 1 {
+        return (vec![0], Duration::from_millis(interval));
+    }
+    if os != "linux" || frame_count <= LINUX_FRAME_LIMIT {
+        let interval = if os == "linux" {
+            interval.max(LINUX_INTERVAL_MIN_MS)
+        } else {
+            interval
+        };
+        return ((0..frame_count).collect(), Duration::from_millis(interval));
+    }
+    let kept: Vec<usize> = (0..LINUX_FRAME_LIMIT)
+        .map(|slot| slot * frame_count / LINUX_FRAME_LIMIT)
+        .collect();
+    let stretched = interval * frame_count as u64 / LINUX_FRAME_LIMIT as u64;
+    let stretched = stretched.clamp(LINUX_INTERVAL_MIN_MS, FRAME_INTERVAL_MAX_MS);
+    (kept, Duration::from_millis(stretched))
+}
+
+/// Decoded frames, or `None` when any frame is not a small PNG.
+fn activity_frames(raw: &[String]) -> Option<Vec<Image<'static>>> {
+    if raw.len() > FRAME_COUNT_LIMIT {
+        return None;
+    }
+    raw.iter()
+        .map(|frame| {
+            let bytes = png_bytes(Some(frame), FRAME_B64_LIMIT, FRAME_BYTE_LIMIT)?;
+            let image = Image::from_bytes(&bytes).ok()?;
+            let fits = |edge: u32| edge > 0 && edge <= FRAME_EDGE_LIMIT;
+            (fits(image.width()) && fits(image.height())).then_some(image)
+        })
+        .collect()
+}
+
+fn show_activity(app: &AppHandle, payload: TrayActivityPayload) -> Result<(), String> {
+    let state = app
+        .try_state::<TrayState>()
+        .ok_or_else(|| "tray|not installed".to_string())?;
+    let tray = app
+        .tray_by_id(TRAY_ID)
+        .ok_or_else(|| "tray|not installed".to_string())?;
+    // Stop whatever thread is running before touching the icon.
+    let generation = state.animation.fetch_add(1, Ordering::SeqCst) + 1;
+    let frames = activity_frames(&payload.frames).unwrap_or_default();
+    let (order, interval) = animation_plan(std::env::consts::OS, frames.len(), payload.interval_ms);
+    if order.is_empty() {
+        // Idle. Skip the write when the app icon is already up.
+        if state.showing_activity.swap(false, Ordering::SeqCst) {
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray.set_icon(Some(icon))
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        return Ok(());
+    }
+    state.showing_activity.store(true, Ordering::SeqCst);
+    let frames: Vec<Image<'static>> = order.into_iter().map(|at| frames[at].clone()).collect();
+    tray.set_icon(Some(frames[0].clone()))
+        .map_err(|error| error.to_string())?;
+    if frames.len() == 1 {
+        return Ok(());
+    }
+    let current = Arc::clone(&state.animation);
+    std::thread::spawn(move || {
+        let mut next = 1;
+        loop {
+            std::thread::sleep(interval);
+            if current.load(Ordering::SeqCst) != generation {
+                break;
+            }
+            // Tauri runs the swap on the main thread.
+            if tray.set_icon(Some(frames[next].clone())).is_err() {
+                break;
+            }
+            next = (next + 1) % frames.len();
+        }
+    });
     Ok(())
 }
 
@@ -553,6 +680,7 @@ fn toggle_due() -> bool {
 fn quit(app: &AppHandle) {
     if let Some(state) = app.try_state::<TrayState>() {
         state.quitting.store(true, Ordering::SeqCst);
+        state.animation.fetch_add(1, Ordering::SeqCst);
     }
     remove(app);
     app.exit(0);
@@ -568,7 +696,7 @@ fn normalize_conversations(rows: &[TrayConversationDto]) -> Vec<TrayEntry> {
             Some(TrayEntry {
                 id: id.to_string(),
                 title: plain_label(&row.title),
-                icon_png: icon_png(row.icon.as_deref()),
+                icon_png: png_bytes(row.icon.as_deref(), ICON_B64_LIMIT, ICON_BYTE_LIMIT),
             })
         })
         .take(RECENT_LIMIT)
@@ -577,15 +705,21 @@ fn normalize_conversations(rows: &[TrayConversationDto]) -> Vec<TrayEntry> {
 
 /// A small PNG the webview drew for one bot avatar. Anything else is dropped
 /// and the row stays a plain label.
+#[cfg(test)]
 fn icon_png(raw: Option<&str>) -> Option<Vec<u8>> {
+    png_bytes(raw, ICON_B64_LIMIT, ICON_BYTE_LIMIT)
+}
+
+/// Base64 that decodes to a PNG within the size limits.
+fn png_bytes(raw: Option<&str>, b64_limit: usize, byte_limit: usize) -> Option<Vec<u8>> {
     let text = raw?.trim();
-    if text.is_empty() || text.len() > ICON_B64_LIMIT {
+    if text.is_empty() || text.len() > b64_limit {
         return None;
     }
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(text)
         .ok()?;
-    if bytes.len() < 8 || bytes.len() > ICON_BYTE_LIMIT {
+    if bytes.len() < 8 || bytes.len() > byte_limit {
         return None;
     }
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -635,12 +769,15 @@ fn plain_label(input: &str) -> String {
 mod tests {
     use std::sync::atomic::AtomicBool;
 
+    use std::time::Duration;
+
     use super::{
-        bring_forward_steps, deep_links_from_launch, fallback_menu, icon_png, menu_command,
-        menu_image, menu_opens_on_left_click, normalize_conversations, plain_label, release_tray,
-        reserve_tray, FallbackItem, MenuCommand, TrayConversationDto, WindowStep,
-        FALLBACK_OPEN_LABEL, FALLBACK_QUIT_LABEL, FALLBACK_RECENT_LABEL, FALLBACK_SETTINGS_LABEL,
-        OPEN_ITEM_ID, QUIT_ITEM_ID, SETTINGS_ITEM_ID,
+        activity_frames, animation_plan, bring_forward_steps, deep_links_from_launch,
+        fallback_menu, icon_png, menu_command, menu_image, menu_opens_on_left_click,
+        normalize_conversations, plain_label, release_tray, reserve_tray, FallbackItem,
+        MenuCommand, TrayConversationDto, WindowStep, FALLBACK_OPEN_LABEL, FALLBACK_QUIT_LABEL,
+        FALLBACK_RECENT_LABEL, FALLBACK_SETTINGS_LABEL, OPEN_ITEM_ID, QUIT_ITEM_ID,
+        SETTINGS_ITEM_ID,
     };
 
     fn row(id: &str, title: &str) -> TrayConversationDto {
@@ -738,7 +875,7 @@ mod tests {
 
     #[test]
     fn a_bot_row_keeps_a_small_png_and_drops_anything_else() {
-        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+        let png = ONE_PIXEL;
         let rows = normalize_conversations(&[
             TrayConversationDto {
                 id: "bot:atlas".into(),
@@ -756,6 +893,61 @@ mod tests {
         assert_eq!((image.width(), image.height()), (1, 1));
         assert!(rows[1].icon_png.is_none());
         assert!(icon_png(Some("")).is_none());
+    }
+
+    const ONE_PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    #[test]
+    fn idle_runs_no_animation() {
+        assert_eq!(
+            animation_plan("linux", 0, 140),
+            (Vec::new(), Duration::ZERO)
+        );
+        assert_eq!(animation_plan("windows", 0, 140).0, Vec::<usize>::new());
+    }
+
+    #[test]
+    fn one_frame_is_a_still_icon() {
+        assert_eq!(animation_plan("macos", 1, 0).0, vec![0]);
+        assert_eq!(animation_plan("linux", 1, 0).0, vec![0]);
+    }
+
+    #[test]
+    fn windows_and_macos_cycle_every_frame_at_the_requested_pace() {
+        let (order, interval) = animation_plan("windows", 12, 140);
+        assert_eq!(order, (0..12).collect::<Vec<_>>());
+        assert_eq!(interval, Duration::from_millis(140));
+        assert_eq!(animation_plan("macos", 12, 5).1, Duration::from_millis(80));
+        assert_eq!(
+            animation_plan("macos", 12, 60_000).1,
+            Duration::from_millis(2_000)
+        );
+    }
+
+    #[test]
+    fn linux_keeps_four_frames_and_slows_down_to_the_same_loop() {
+        let (order, interval) = animation_plan("linux", 12, 140);
+        assert_eq!(order, vec![0, 3, 6, 9]);
+        assert_eq!(interval, Duration::from_millis(420));
+        let (order, interval) = animation_plan("linux", 3, 140);
+        assert_eq!(order, vec![0, 1, 2]);
+        assert_eq!(interval, Duration::from_millis(300));
+        assert_eq!(
+            animation_plan("linux", 24, 2_000).1,
+            Duration::from_millis(2_000)
+        );
+    }
+
+    #[test]
+    fn activity_frames_must_all_be_small_pngs() {
+        let good = vec![ONE_PIXEL.to_string(), ONE_PIXEL.to_string()];
+        let frames = activity_frames(&good).expect("two frames");
+        assert_eq!(frames.len(), 2);
+        assert_eq!((frames[0].width(), frames[0].height()), (1, 1));
+        assert!(activity_frames(&[ONE_PIXEL.to_string(), "nope".to_string()]).is_none());
+        let many = vec![ONE_PIXEL.to_string(); 25];
+        assert!(activity_frames(&many).is_none());
+        assert_eq!(activity_frames(&[]).map(|frames| frames.len()), Some(0));
     }
 
     #[test]

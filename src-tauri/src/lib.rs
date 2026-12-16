@@ -431,7 +431,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.on_window_event(tray::on_window_event);
     #[cfg(desktop)]
-    let builder = hermes_handler!(builder, tray::tray_set_menu);
+    let builder = hermes_handler!(builder, tray::tray_set_menu, tray::tray_set_activity);
     #[cfg(not(desktop))]
     let builder = hermes_handler!(builder);
     builder
