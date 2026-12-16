@@ -166,9 +166,7 @@ export function ModelPicker(props: {
 
   useEffect(() => {
     if (!shown) return;
-    const selected = layer.current?.querySelector<HTMLElement>(
-      ".model-levels [aria-checked=true]",
-    );
+    const selected = layer.current?.querySelector<HTMLElement>(".model-levels [aria-checked=true]");
     const scroller = selected?.closest<HTMLElement>(".model-levels");
     if (!selected || !scroller) return;
     // Scroll only the chip row. scrollIntoView would also scroll the menu,
