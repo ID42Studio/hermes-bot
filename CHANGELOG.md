@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- On a computer with a mouse, bot and room rows no longer show the ⋯ button; a right click opens the menu. Keyboard focus still shows it, and touch screens keep it visible.
+
 ## [0.8.0] - 2026-12-16
 
 ### Added
