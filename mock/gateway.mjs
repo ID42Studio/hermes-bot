@@ -1283,6 +1283,13 @@ const PROVIDER_ENV = {
     is_password: true,
     category: "provider",
   },
+  EXAMPLE_LISTED_API_KEY: {
+    provider: "example-listed",
+    provider_label: "Example listed",
+    provider_primary: true,
+    is_password: true,
+    category: "provider",
+  },
 };
 
 const CURATED_MODELS = {
@@ -1293,6 +1300,10 @@ const CURATED_MODELS = {
   anthropic: [{ id: "example-sonnet", name: "Example sonnet" }],
   gemini: [{ id: "example-flash", name: "Example flash" }],
   xai: [{ id: "example-grok", name: "Example grok" }],
+  "example-listed": [
+    { id: "example-small", name: "Example small" },
+    { id: "example-broken", name: "Example broken" },
+  ],
 };
 
 function redactedPreview(value) {
@@ -1322,25 +1333,30 @@ function settingsCatalog(state) {
   payload.model = state.mainModel.model;
   payload.provider = state.mainModel.provider;
   const extras = [
-    ["openai-api", "OpenAI API", "OPENAI_API_KEY", "api_key"],
-    ["anthropic", "Anthropic", "ANTHROPIC_API_KEY", "api_key"],
-    ["gemini", "Google Gemini", "GEMINI_API_KEY", "api_key"],
-    ["xai", "xAI", "XAI_API_KEY", "api_key"],
-    ["example-oauth", "Example OAuth", "", "oauth"],
+    ["openai-api", "OpenAI API", "OPENAI_API_KEY", "api_key", false],
+    ["anthropic", "Anthropic", "ANTHROPIC_API_KEY", "api_key", false],
+    ["gemini", "Google Gemini", "GEMINI_API_KEY", "api_key", false],
+    ["xai", "xAI", "XAI_API_KEY", "api_key", false],
+    ["example-oauth", "Example OAuth", "", "oauth", false],
+    ["example-listed", "Example listed", "EXAMPLE_LISTED_API_KEY", "api_key", true],
   ];
-  for (const [slug, name, key, authType] of extras) {
+  for (const [slug, name, key, authType, listed] of extras) {
     const set = key ? state.envSecrets.has(key) : false;
-    const models = set ? CURATED_MODELS[slug] || [] : [];
-    payload.providers.push({
+    const models = set || listed ? CURATED_MODELS[slug] || [] : [];
+    // Authenticated rows omit auth_type and key_env, matching the gateway picker.
+    const row = {
       slug,
       name,
       models,
       total_models: models.length,
       source: "canonical",
       authenticated: set,
-      auth_type: authType,
-      key_env: key,
-    });
+    };
+    if (!set) {
+      row.auth_type = authType;
+      if (key) row.key_env = key;
+    }
+    payload.providers.push(row);
   }
   return payload;
 }
@@ -1717,6 +1733,10 @@ async function route(req, res, state) {
     }
     if (!provider || !model) {
       sendJson(res, 400, { detail: "provider and model are required" });
+      return;
+    }
+    if (model === "example-broken") {
+      sendJson(res, 400, { detail: "This demo model cannot be selected." });
       return;
     }
     if (model === "needs-confirm" && body.confirm_expensive_model !== true) {

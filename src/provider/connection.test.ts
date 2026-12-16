@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  acceptsApiKey,
   CUSTOM_ENDPOINT,
   parseEnvCatalog,
   parseProviderCatalog,
@@ -83,11 +84,70 @@ describe("provider catalog parsers", () => {
     expect(options.providers[0]?.models).toEqual([{ id: "example-small", label: "Example small" }]);
     expect(JSON.stringify(options)).not.toContain(SECRET);
   });
+
+  it("treats an authenticated row that omitted auth fields as an API-key provider", () => {
+    const options = parseProviderCatalog({
+      provider: "example-cloud",
+      model: "example-flash",
+      providers: [
+        {
+          slug: "example-cloud",
+          name: "Example cloud",
+          authenticated: true,
+          models: [{ id: "example-flash", name: "Example flash" }],
+        },
+      ],
+    });
+    const row = options.providers[0];
+    expect(row?.authType).toBe("api_key");
+    expect(row?.keyEnv).toBe("");
+    expect(acceptsApiKey(row ?? null, false)).toBe(true);
+  });
+
+  it("keeps a declared sign-in type even when the row is authenticated", () => {
+    const options = parseProviderCatalog({
+      provider: "example-oauth",
+      model: "",
+      providers: [
+        {
+          slug: "example-oauth",
+          name: "Example OAuth",
+          authenticated: true,
+          auth_type: "oauth_device_code",
+          models: [{ id: "example-flash", name: "Example flash" }],
+        },
+      ],
+    });
+    const row = options.providers[0];
+    expect(row?.authType).toBe("none");
+    expect(acceptsApiKey(row ?? null, false)).toBe(false);
+  });
 });
 
+const listedCatalog: ProviderCatalog = {
+  ...catalog,
+  providers: catalog.providers.map((provider) =>
+    provider.slug === "openai-api"
+      ? { ...provider, models: [{ id: "example-small", label: "Example small" }] }
+      : provider,
+  ),
+};
+
 describe("provider save plan", () => {
-  it("stores a catalog key with PUT /api/env and leaves it off model/set", () => {
+  it("stores only the key when the provider has no models yet", () => {
     const plan = planProviderSave(catalog, [], {
+      providerSlug: "openai-api",
+      model: "example-small",
+      baseUrl: "",
+      apiKey: SECRET,
+      confirmExpensive: false,
+    });
+    expect(plan).toEqual({ envKey: "OPENAI_API_KEY", envValue: SECRET });
+    expect(plan.assignment).toBeUndefined();
+  });
+
+  it("stores a catalog key with PUT /api/env and leaves it off model/set", () => {
+    const plan = planProviderSave(listedCatalog, [], {
       providerSlug: "openai-api",
       model: "example-small",
       baseUrl: "",
@@ -132,8 +192,8 @@ describe("provider save plan", () => {
       confirmExpensive: false,
     });
     expect(plan.envKey).toBeUndefined();
-    expect(plan.assignment.base_url).toBe("http://127.0.0.1:11434/v1");
-    expect(plan.assignment.api_key).toBe(SECRET);
+    expect(plan.assignment?.base_url).toBe("http://127.0.0.1:11434/v1");
+    expect(plan.assignment?.api_key).toBe(SECRET);
   });
 
   it("stores an endpoint key with PUT /api/env when the row names one", () => {
@@ -152,7 +212,7 @@ describe("provider save plan", () => {
     });
     expect(plan.envKey).toBe("EXAMPLE_API_KEY");
     expect(plan.assignment).not.toHaveProperty("api_key");
-    expect(plan.assignment.base_url).toBe("http://127.0.0.1:11434/v1");
+    expect(plan.assignment?.base_url).toBe("http://127.0.0.1:11434/v1");
   });
 
   it("rejects a credential inside the endpoint address and a masked key", () => {
@@ -175,11 +235,45 @@ describe("provider save plan", () => {
       }),
     ).toThrow(ProviderPlanError);
   });
+
+  it("still requires a model when the empty list has no new key", () => {
+    expect(() =>
+      planProviderSave(catalog, [], {
+        providerSlug: "openai-api",
+        model: "",
+        baseUrl: "",
+        apiKey: "",
+        confirmExpensive: false,
+      }),
+    ).toThrow(ProviderPlanError);
+  });
 });
 
 describe("saveProviderConnection", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("writes only the key when the plan has no model assignment", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        calls.push(init?.method ?? "GET");
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
+    const plan = planProviderSave(catalog, [], {
+      providerSlug: "openai-api",
+      model: "",
+      baseUrl: "",
+      apiKey: SECRET,
+      confirmExpensive: false,
+    });
+    const result = await saveProviderConnection("http://127.0.0.1:9", "default", plan);
+    expect(result).toEqual({ ok: true, confirmRequired: false, confirmMessage: "" });
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+    expect(calls).toEqual(["PUT"]);
   });
 
   it("writes the key first and returns a result that does not contain it", async () => {
@@ -206,7 +300,7 @@ describe("saveProviderConnection", () => {
         );
       }),
     );
-    const plan = planProviderSave(catalog, [], {
+    const plan = planProviderSave(listedCatalog, [], {
       providerSlug: "openai-api",
       model: "example-small",
       baseUrl: "",
@@ -241,7 +335,7 @@ describe("saveProviderConnection", () => {
         return new Response(JSON.stringify({ detail: `rejected ${SECRET}` }), { status: 400 });
       }),
     );
-    const plan = planProviderSave(catalog, [], {
+    const plan = planProviderSave(listedCatalog, [], {
       providerSlug: "openai-api",
       model: "example-small",
       baseUrl: "",
