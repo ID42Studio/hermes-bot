@@ -1446,8 +1446,15 @@ async function route(req, res, state) {
     return;
   }
 
+  // Public on the real gateway too. Sign-in reads auth_flows; About reads version and release_date.
   if (req.method === "GET" && path === "/api/status") {
-    sendJson(res, 200, { auth_flows: ["cookie", "native_pkce"] });
+    sendJson(res, 200, {
+      auth_flows: ["cookie", "native_pkce"],
+      version: "0.13.0",
+      release_date: "2026-12-01",
+      gateway_running: true,
+      active_sessions: state.sockets.size,
+    });
     return;
   }
 

@@ -31,6 +31,7 @@ interface TrayMenuPayload {
   recentTitle: string;
   openLabel: string;
   settingsLabel: string;
+  aboutLabel: string;
   quitLabel: string;
   tooltip: string;
   conversations: { id: string; title: string; icon: string | null }[];
@@ -95,11 +96,14 @@ export function useDesktopTray(input: {
   focusedId: string | null;
   onOpenConversation: (id: string) => void;
   onOpenSettings: () => void;
+  onOpenAbout: () => void;
 }): void {
   const onOpen = useRef(input.onOpenConversation);
   const onSettings = useRef(input.onOpenSettings);
   onOpen.current = input.onOpenConversation;
   onSettings.current = input.onOpenSettings;
+  const onAbout = useRef(input.onOpenAbout);
+  onAbout.current = input.onOpenAbout;
 
   const [order, setOrder] = useState(readRecentOrder);
   const nextOrder = useMemo(
@@ -181,6 +185,7 @@ export function useDesktopTray(input: {
     void import("@tauri-apps/api/event").then(({ listen }) =>
       listen<TrayAction>("tray://action", (event) => {
         if (event.payload?.action === "settings") onSettings.current();
+        if (event.payload?.action === "about") onAbout.current();
         if (event.payload?.action === "conversation" && event.payload.id) {
           onOpen.current(event.payload.id);
         }
@@ -206,6 +211,7 @@ export function useDesktopTray(input: {
       recentTitle: translate(input.locale, "tray.recent"),
       openLabel: translate(input.locale, "tray.open"),
       settingsLabel: translate(input.locale, "tray.settings"),
+      aboutLabel: translate(input.locale, "tray.about"),
       quitLabel: translate(input.locale, "tray.quit"),
       tooltip,
       conversations: items.map((row) => ({

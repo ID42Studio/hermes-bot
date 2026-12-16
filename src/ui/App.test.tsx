@@ -459,6 +459,30 @@ describe("App against the mock gateway", () => {
     resetOverlayState();
   });
 
+  it("shows the app and gateway versions in About, from the account menu and Settings", async () => {
+    await demoSignIn();
+    await click(get("account-menu"));
+    await click(get("account-about"));
+    await waitFor(() => find("about") !== null, "the about dialog");
+    expect(get("about-version").textContent).toContain(`Version ${__APP_VERSION__}`);
+    expect(get("about-platform").textContent).toContain("browser preview");
+    await waitFor(() => get("about-gateway").textContent === "0.13.0 · 2026-12-01", "the gateway");
+    expect(get("about-notes").getAttribute("href")).toBe(
+      `https://github.com/ID42Studio/hermes-bot/releases/tag/v${__APP_VERSION__}`,
+    );
+    await click(get("about-close"));
+    expect(find("about")).toBeNull();
+
+    await click(byLabel("Settings"));
+    await waitFor(() => find("settings") !== null, "the settings dialog");
+    expect(get("settings-about").textContent).toContain(`Version ${__APP_VERSION__}`);
+    await click(get("settings-about"));
+    await waitFor(() => find("about") !== null, "the about dialog over settings");
+    await click(get("about-close"));
+    expect(find("about")).toBeNull();
+    expect(find("settings")).not.toBeNull();
+  });
+
   it("asks before signing out, and cancel keeps the session", async () => {
     await demoSignIn();
     await click(get("account-menu"));

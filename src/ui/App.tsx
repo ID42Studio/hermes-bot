@@ -35,6 +35,7 @@ import { RoomActions } from "./room-actions";
 import { RoomTranscript, Transcript } from "./transcript";
 import { NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
+import { About } from "./about";
 import { IndicatorGallery } from "./indicator-gallery";
 
 function useHashGallery(hash: string): boolean {
@@ -59,6 +60,7 @@ export function App() {
   const [botDialog, setBotDialog] = useState(false);
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const leaveGuard = useRef<() => boolean>(() => true);
   const bindLeave = useRef((ask: () => boolean) => {
     leaveGuard.current = ask;
@@ -184,6 +186,9 @@ export function App() {
     },
     onOpenSettings: () => {
       if (chat.phase === "chat") chat.setSettingsOpen(true);
+    },
+    onOpenAbout: () => {
+      if (chat.phase === "chat") setAboutOpen(true);
     },
   });
 
@@ -387,6 +392,7 @@ export function App() {
         onNewBot={() => setBotDialog(true)}
         onNewRoom={() => setRoomDialog(true)}
         onSettings={() => chat.setSettingsOpen(true)}
+        onAbout={() => setAboutOpen(true)}
         onLogout={() => chat.logout()}
         onDeleteBot={(name) => chat.deleteBot(name)}
       />
@@ -889,12 +895,22 @@ export function App() {
             storeNotifyEnabled(enabled);
             if (enabled) void ensureNotifyPermission().catch(() => undefined);
           }}
+          onAbout={() => setAboutOpen(true)}
           onClose={() => chat.setSettingsOpen(false)}
           onSave={async (credentials) => {
             const failure = await chat.connectWith(credentials);
             if (failure) throw new Error(bannerText(t, failure.code, failure.detail));
             chat.setSettingsOpen(false);
           }}
+        />
+      ) : null}
+      {aboutOpen ? (
+        <About
+          t={t}
+          locale={chat.locale}
+          serverUrl={chat.serverUrl}
+          connected={chat.status === "open"}
+          onClose={() => setAboutOpen(false)}
         />
       ) : null}
     </div>
