@@ -1,6 +1,7 @@
 import { AVATAR_SHAPES } from "../bots/avatar-shapes";
 import type { AvatarVisual } from "../bots/avatar-state";
 import { AVATAR_SWATCHES } from "../bots/colors";
+import { scopedKey } from "../connection-scope";
 
 /** How many rows the tray's recent section keeps. */
 export const TRAY_RECENT_LIMIT = 5;
@@ -41,8 +42,6 @@ interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-
-const STORAGE_KEY = "hermes-bot.tray-recent";
 
 function browserStorage(): StorageLike | null {
   try {
@@ -91,7 +90,7 @@ export function conversationsForOrder(
 export function readRecentOrder(storage: StorageLike | null = browserStorage()): string[] {
   if (!storage) return [];
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(scopedKey("tray-recent"));
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -108,7 +107,7 @@ export function storeRecentOrder(
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(order));
+    storage.setItem(scopedKey("tray-recent"), JSON.stringify(order));
   } catch {
     // Private mode can reject localStorage. The in-memory order still applies.
   }

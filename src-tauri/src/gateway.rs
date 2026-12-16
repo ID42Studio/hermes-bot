@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::debug_log::DebugLog;
 use crate::headers::{auth_headers, native_headers, redact, websocket_request, GATEWAY_PROTOCOL};
 use crate::native_oauth;
-use crate::secrets::{self, Login};
+use crate::secrets::{self, Login, Slot};
 
 const SOCKET_PATH: &str = "/api/webapp/socket-ticket?socket=gateway";
 const FALLBACK_PATH: &str = "/api/auth/ws-ticket";
@@ -21,6 +21,10 @@ pub struct Gateway {
     /// password session is not sent beside the bearer token.
     http: Mutex<Option<(bool, reqwest::Client)>>,
     login: Mutex<Option<Login>>,
+    /// Saved connection the login belongs to. A token refresh is written back
+    /// to this slot, even when it finishes after the user switched away.
+    /// Lock order: `connection` before `login`.
+    connection: Mutex<Option<String>>,
     /// One refresh at a time. A second 401 that already sees a new access token skips it.
     reauth: Mutex<()>,
     secrets_dir: PathBuf,
@@ -34,6 +38,7 @@ impl Gateway {
         Self {
             http: Mutex::new(None),
             login: Mutex::new(None),
+            connection: Mutex::new(None),
             reauth: Mutex::new(()),
             secrets_dir,
             generation: Arc::new(AtomicU64::new(0)),
@@ -42,7 +47,12 @@ impl Gateway {
         }
     }
 
-    pub async fn connect(&self, app: AppHandle, login: Login) -> Result<(), String> {
+    pub async fn connect(
+        &self,
+        app: AppHandle,
+        connection: String,
+        login: Login,
+    ) -> Result<(), String> {
         install_crypto();
         self.disconnect().await;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -50,7 +60,7 @@ impl Gateway {
 
         let oauth = login.is_oauth();
         let client = self.http_client(oauth).await?;
-        *self.login.lock().await = Some(login.clone());
+        self.set_signed_in(Some(connection), login.clone()).await;
         let login = if oauth {
             self.ensure_fresh(login).await.map_err(|error| {
                 let _ = app.emit("gateway://state", format!("error:{error}"));
@@ -402,11 +412,12 @@ impl Gateway {
             return Ok(login);
         }
         let _guard = self.reauth.lock().await;
-        let current = self.login.lock().await.clone().unwrap_or(login);
+        let (connection, current) = self.session().await;
+        let current = current.unwrap_or(login);
         if !native_oauth::needs_refresh(current.expires_at, native_oauth::unix_now()) {
             return Ok(current);
         }
-        self.refresh_stored(&current).await
+        self.refresh_stored(connection, &current).await
     }
 
     /// One re-login after HTTP 401. Password repeats the form. OAuth rotates the refresh token once.
@@ -416,7 +427,8 @@ impl Gateway {
         rejected_access: Option<&str>,
     ) -> Result<(), String> {
         let _guard = self.reauth.lock().await;
-        let current = self.signed_in().await?;
+        let (connection, current) = self.session().await;
+        let current = current.ok_or_else(|| "unauthorized|Sign in first".to_string())?;
         if !current.is_oauth() {
             return login_password(client, &current).await;
         }
@@ -425,14 +437,50 @@ impl Gateway {
                 return Ok(());
             }
         }
-        self.refresh_stored(&current).await.map(|_| ())
+        self.refresh_stored(connection, &current).await.map(|_| ())
     }
 
-    async fn refresh_stored(&self, current: &Login) -> Result<Login, String> {
+    /// The connection id and login, read together so they always match.
+    async fn session(&self) -> (Option<String>, Option<Login>) {
+        let connection = self.connection.lock().await;
+        let login = self.login.lock().await;
+        (connection.clone(), login.clone())
+    }
+
+    async fn set_signed_in(&self, connection: Option<String>, login: Login) {
+        let mut slot = self.connection.lock().await;
+        let mut current = self.login.lock().await;
+        *slot = connection;
+        *current = Some(login);
+    }
+
+    /// Persist a rotated (or revoked) token to the connection it came from.
+    /// The in-memory login is replaced only while that connection is still
+    /// the one in use, so a refresh that ends after a switch never leaks the
+    /// old gateway's token into the new session.
+    async fn store_refreshed(
+        &self,
+        connection: &Option<String>,
+        next: &Login,
+    ) -> Result<(), String> {
+        if let Some(id) = connection {
+            secrets::save(&self.secrets_dir, Slot::Connection(id), next)?;
+        }
+        let slot = self.connection.lock().await;
+        if *slot == *connection {
+            *self.login.lock().await = Some(next.clone());
+        }
+        Ok(())
+    }
+
+    async fn refresh_stored(
+        &self,
+        connection: Option<String>,
+        current: &Login,
+    ) -> Result<Login, String> {
         match native_oauth::refresh(current).await {
             Ok(next) => {
-                secrets::save(&self.secrets_dir, &next)?;
-                *self.login.lock().await = Some(next.clone());
+                self.store_refreshed(&connection, &next).await?;
                 Ok(next)
             }
             Err(error) if error.starts_with("unauthorized|") => {
@@ -440,8 +488,7 @@ impl Gateway {
                 cleared.access_token.clear();
                 cleared.refresh_token.clear();
                 cleared.expires_at = 0;
-                let _ = secrets::save(&self.secrets_dir, &cleared);
-                *self.login.lock().await = Some(cleared);
+                let _ = self.store_refreshed(&connection, &cleared).await;
                 Err(error)
             }
             Err(error) => Err(error),
@@ -958,6 +1005,59 @@ fn map_status(status: u16, stage: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use futures_util::StreamExt;
+
+    #[tokio::test]
+    async fn a_refresh_that_ends_after_a_switch_stays_with_its_connection() {
+        let sandbox = crate::connections::tests::sandbox("gateway-refresh");
+        let dir = sandbox.dir.clone();
+        let gateway = Gateway::new(Arc::new(DebugLog::open(&dir)), dir.clone());
+        let old = Login {
+            server_url: "https://a.example".into(),
+            auth: "oauth".into(),
+            access_token: "a-old".into(),
+            refresh_token: "a-refresh".into(),
+            ..Login::default()
+        };
+        let other = Login {
+            server_url: "https://b.example".into(),
+            username: "bob".into(),
+            password: "pb".into(),
+            ..Login::default()
+        };
+        gateway.set_signed_in(Some("c_a".into()), old.clone()).await;
+        let (connection, _) = gateway.session().await;
+
+        // The user switches before the refresh for `c_a` comes back.
+        gateway
+            .set_signed_in(Some("c_b".into()), other.clone())
+            .await;
+        let mut rotated = old.clone();
+        rotated.access_token = "a-new".into();
+        gateway
+            .store_refreshed(&connection, &rotated)
+            .await
+            .unwrap();
+
+        let stored = secrets::load(&dir, Slot::Connection("c_a"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.access_token, "a-new");
+        assert!(secrets::load(&dir, Slot::Connection("c_b"))
+            .unwrap()
+            .is_none());
+        let (active, login) = gateway.session().await;
+        assert_eq!(active.as_deref(), Some("c_b"));
+        assert_eq!(login.unwrap().password, "pb");
+
+        // Without a switch the in-memory login follows the refresh.
+        gateway.set_signed_in(Some("c_a".into()), old.clone()).await;
+        let (connection, _) = gateway.session().await;
+        gateway
+            .store_refreshed(&connection, &rotated)
+            .await
+            .unwrap();
+        assert_eq!(gateway.signed_in().await.unwrap().access_token, "a-new");
+    }
 
     #[test]
     fn profile_patch_url_is_one_segment_and_the_body_is_new_name() {

@@ -79,13 +79,63 @@ fn backend() -> String {
     }
 }
 
-fn file_path(dir: &Path) -> PathBuf {
-    dir.join("credentials.json")
+/// Where one sign-in lives. `Legacy` is the single entry every release up to
+/// v0.9.0 wrote; it is only read and cleared, by the migration in
+/// `connections.rs`. `Connection` is one saved gateway connection.
+#[derive(Clone, Copy, Debug)]
+pub enum Slot<'a> {
+    Legacy,
+    Connection(&'a str),
 }
 
-fn save_file(dir: &Path, login: &Login) -> Result<(), String> {
-    fs::create_dir_all(dir).map_err(|error| format!("locked|{error}"))?;
-    let path = file_path(dir);
+/// Connection ids name keychain accounts and files, so only a narrow
+/// alphabet is accepted.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+fn checked(slot: Slot<'_>) -> Result<Slot<'_>, String> {
+    match slot {
+        Slot::Connection(id) if !valid_id(id) => {
+            Err("invalid_connection|Connection id is not valid".into())
+        }
+        other => Ok(other),
+    }
+}
+
+fn file_path(dir: &Path, slot: Slot<'_>) -> PathBuf {
+    match slot {
+        Slot::Legacy => dir.join("credentials.json"),
+        Slot::Connection(id) => dir.join("credentials").join(format!("{id}.json")),
+    }
+}
+
+/// Ciphertext path for the Android Keystore backend.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn sealed_path(dir: &Path, slot: Slot<'_>) -> PathBuf {
+    match slot {
+        Slot::Legacy => dir.join("credentials.bin"),
+        Slot::Connection(id) => dir.join("credentials").join(format!("{id}.bin")),
+    }
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn keyring_account(slot: Slot<'_>) -> String {
+    match slot {
+        Slot::Legacy => "login".into(),
+        Slot::Connection(id) => format!("conn:{id}"),
+    }
+}
+
+fn save_file(dir: &Path, slot: Slot<'_>, login: &Login) -> Result<(), String> {
+    let path = file_path(dir, slot);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("locked|{error}"))?;
+    }
     let payload = serde_json::to_vec(login).map_err(|error| format!("locked|{error}"))?;
     write_private(&path, &payload)?;
     Ok(())
@@ -108,8 +158,8 @@ fn write_private(path: &Path, payload: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn load_file(dir: &Path) -> Result<Option<Login>, String> {
-    let path = file_path(dir);
+fn load_file(dir: &Path, slot: Slot<'_>) -> Result<Option<Login>, String> {
+    let path = file_path(dir, slot);
     if !path.exists() {
         return Ok(None);
     }
@@ -118,8 +168,8 @@ fn load_file(dir: &Path) -> Result<Option<Login>, String> {
     Ok(Some(login))
 }
 
-fn remove_file(dir: &Path) -> Result<(), String> {
-    let path = file_path(dir);
+fn remove_file(dir: &Path, slot: Slot<'_>) -> Result<(), String> {
+    let path = file_path(dir, slot);
     if path.exists() {
         fs::remove_file(path).map_err(|error| format!("locked|{error}"))?;
     }
@@ -127,9 +177,13 @@ fn remove_file(dir: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn save_keyring(login: &Login) -> Result<(), String> {
-    let entry =
-        keyring::Entry::new("dev.hermes.bot", "login").map_err(|error| error.to_string())?;
+fn keyring_entry(slot: Slot<'_>) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("dev.hermes.bot", &keyring_account(slot)).map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "android"))]
+fn save_keyring(slot: Slot<'_>, login: &Login) -> Result<(), String> {
+    let entry = keyring_entry(slot)?;
     let payload = serde_json::to_string(login).map_err(|error| error.to_string())?;
     entry
         .set_password(&payload)
@@ -137,9 +191,8 @@ fn save_keyring(login: &Login) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn load_keyring() -> Result<Option<Login>, String> {
-    let entry =
-        keyring::Entry::new("dev.hermes.bot", "login").map_err(|error| error.to_string())?;
+fn load_keyring(slot: Slot<'_>) -> Result<Option<Login>, String> {
+    let entry = keyring_entry(slot)?;
     match entry.get_password() {
         Ok(payload) => Ok(Some(
             serde_json::from_str(&payload).map_err(|error| error.to_string())?,
@@ -150,9 +203,8 @@ fn load_keyring() -> Result<Option<Login>, String> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn clear_keyring() -> Result<(), String> {
-    let entry =
-        keyring::Entry::new("dev.hermes.bot", "login").map_err(|error| error.to_string())?;
+fn clear_keyring(slot: Slot<'_>) -> Result<(), String> {
+    let entry = keyring_entry(slot)?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.to_string()),
@@ -160,72 +212,75 @@ fn clear_keyring() -> Result<(), String> {
 }
 
 #[cfg(target_os = "android")]
-fn save_keyring(_login: &Login) -> Result<(), String> {
+fn save_keyring(_slot: Slot<'_>, _login: &Login) -> Result<(), String> {
     Err("keyring is not used on Android".into())
 }
 
 #[cfg(target_os = "android")]
-fn load_keyring() -> Result<Option<Login>, String> {
+fn load_keyring(_slot: Slot<'_>) -> Result<Option<Login>, String> {
     Err("keyring is not used on Android".into())
 }
 
 #[cfg(target_os = "android")]
-fn clear_keyring() -> Result<(), String> {
+fn clear_keyring(_slot: Slot<'_>) -> Result<(), String> {
     Ok(())
 }
 
-pub fn save(dir: &Path, login: &Login) -> Result<(), String> {
+pub fn save(dir: &Path, slot: Slot<'_>, login: &Login) -> Result<(), String> {
+    let slot = checked(slot)?;
     match backend().as_str() {
-        "file" => save_file(dir, login),
+        "file" => save_file(dir, slot, login),
         "keystore" => {
             #[cfg(target_os = "android")]
             {
-                return crate::android_keystore::save(dir, login);
+                return crate::android_keystore::save(&sealed_path(dir, slot), login);
             }
             #[cfg(not(target_os = "android"))]
             {
                 Err("locked|Android Keystore is only available on Android".into())
             }
         }
-        _ => match save_keyring(login) {
+        _ => match save_keyring(slot, login) {
             Ok(()) => Ok(()),
             Err(error) => {
                 eprintln!("hermes-bot: system keychain unavailable ({error}); storing credentials in a private file");
-                save_file(dir, login)
+                save_file(dir, slot, login)
             }
         },
     }
 }
 
-pub fn load(dir: &Path) -> Result<Option<Login>, String> {
+pub fn load(dir: &Path, slot: Slot<'_>) -> Result<Option<Login>, String> {
+    let slot = checked(slot)?;
     match backend().as_str() {
-        "file" => load_file(dir),
+        "file" => load_file(dir, slot),
         "keystore" => {
             #[cfg(target_os = "android")]
             {
-                return crate::android_keystore::load(dir);
+                return crate::android_keystore::load(&sealed_path(dir, slot));
             }
             #[cfg(not(target_os = "android"))]
             {
                 Err("locked|Android Keystore is only available on Android".into())
             }
         }
-        _ => match load_keyring() {
+        _ => match load_keyring(slot) {
             Ok(Some(login)) => Ok(Some(login)),
-            Ok(None) | Err(_) => load_file(dir),
+            Ok(None) | Err(_) => load_file(dir, slot),
         },
     }
 }
 
-pub fn clear(dir: &Path) -> Result<(), String> {
+pub fn clear(dir: &Path, slot: Slot<'_>) -> Result<(), String> {
+    let slot = checked(slot)?;
     if backend() == "keystore" {
         #[cfg(target_os = "android")]
         {
-            return crate::android_keystore::clear(dir);
+            return crate::android_keystore::clear(&sealed_path(dir, slot));
         }
     }
-    let _ = clear_keyring();
-    remove_file(dir)
+    let _ = clear_keyring(slot);
+    remove_file(dir, slot)
 }
 
 pub fn normalize_server(input: &str) -> Result<String, String> {
@@ -264,15 +319,15 @@ mod tests {
             password: "s3cret-value".into(),
             ..Login::default()
         };
-        save(&dir, &login).unwrap();
-        let loaded = load(&dir).unwrap().unwrap();
+        save(&dir, Slot::Legacy, &login).unwrap();
+        let loaded = load(&dir, Slot::Legacy).unwrap().unwrap();
         assert_eq!(loaded.password, "s3cret-value");
         assert_eq!(loaded.username, "ada");
         assert!(!loaded.is_oauth());
         let rendered = format!("{login:?}");
         assert!(!rendered.contains("s3cret-value"));
-        clear(&dir).unwrap();
-        assert!(load(&dir).unwrap().is_none());
+        clear(&dir, Slot::Legacy).unwrap();
+        assert!(load(&dir, Slot::Legacy).unwrap().is_none());
         match previous {
             Some(value) => unsafe { std::env::set_var("HERMES_CHAT_SECRET_BACKEND", value) },
             None => unsafe { std::env::remove_var("HERMES_CHAT_SECRET_BACKEND") },
@@ -303,8 +358,8 @@ mod tests {
             provider: "nous".into(),
             ..Login::default()
         };
-        save(&dir, &login).unwrap();
-        let loaded = load(&dir).unwrap().unwrap();
+        save(&dir, Slot::Connection("c_oauth"), &login).unwrap();
+        let loaded = load(&dir, Slot::Connection("c_oauth")).unwrap().unwrap();
         assert!(loaded.is_oauth());
         assert_eq!(loaded.access_token, "access-token-value");
         assert_eq!(loaded.refresh_token, "refresh-token-value");
@@ -313,7 +368,7 @@ mod tests {
         let rendered = format!("{loaded:?}");
         assert!(!rendered.contains("access-token-value"));
         assert!(!rendered.contains("refresh-token-value"));
-        clear(&dir).unwrap();
+        clear(&dir, Slot::Connection("c_oauth")).unwrap();
         match previous {
             Some(value) => unsafe { std::env::set_var("HERMES_CHAT_SECRET_BACKEND", value) },
             None => unsafe { std::env::remove_var("HERMES_CHAT_SECRET_BACKEND") },

@@ -4,6 +4,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- Sign-ins are stored as saved gateway connections, one keychain entry (`conn:<id>` under `dev.hermes.bot`) or Android Keystore file per connection, listed in `connections.json` without secrets. The first launch moves the existing sign-in, password or Hermes Cloud, into a connection named "Padrão" and removes the old entry only after the new one reads back. Nothing changes on screen yet; switching between connections comes next.
+- Signing out forgets the secret of the active connection and keeps its address and user name for the next sign-in.
+- A Hermes Cloud token refreshed by the gateway connection is written back to the connection it came from.
+- The tray's recent list, dismissed failures and recent models are kept per connection. Theme, language and notifications stay global.
+
 ## [0.9.0] - 2026-12-16
 
 ### Added
