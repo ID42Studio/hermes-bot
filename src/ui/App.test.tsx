@@ -414,7 +414,7 @@ describe("App against the mock gateway", () => {
     expect(find("settings")).toBeNull();
   });
 
-  it("saves a provider key on the gateway and clears it from the form", async () => {
+  it("saves a provider key before the model list, then the chosen model", async () => {
     await demoSignIn();
     await click(byLabel("Settings"));
     await waitFor(() => {
@@ -427,30 +427,65 @@ describe("App against the mock gateway", () => {
     expect((get("settings-save") as HTMLButtonElement).disabled).toBe(true);
     await type(get("provider-select"), "openai-api");
     await waitFor(() => find("provider-model") instanceof HTMLInputElement, "the model name field");
-    await type(get("provider-model"), "example-small");
+    expect((get("provider-save") as HTMLButtonElement).disabled).toBe(true);
     await type(get("provider-key"), "fixture-key");
+    expect((get("provider-save") as HTMLButtonElement).disabled).toBe(false);
     await click(get("provider-save"));
-    await waitFor(() => find("provider-saved") !== null, "the provider to save");
+    await waitFor(
+      () => find("provider-model") instanceof HTMLSelectElement,
+      "the model list after the key",
+    );
+    const model = get("provider-model") as HTMLSelectElement;
+    expect(Array.from(model.options).map((option) => option.value)).toEqual([
+      "example-small",
+      "example-large",
+    ]);
+    expect(model.value).toBe("example-small");
     expect((get("provider-key") as HTMLInputElement).value).toBe("");
     expect((get("settings-password") as HTMLInputElement).value).toBe("");
     expect(text()).not.toContain("fixture-key");
     expect(JSON.stringify(localStorage)).not.toContain("fixture-key");
     expect(get("provider-key-status").textContent).toContain("A key is saved on the gateway.");
+    expect(text()).not.toContain("This provider signs in on the gateway.");
 
+    const savedKey = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then(
+      (response) => response.json(),
+    );
+    expect(savedKey).toMatchObject({
+      provider: "mock",
+      model: "mock-model",
+      keys: { OPENAI_API_KEY: true },
+    });
+
+    await click(get("provider-save"));
+    const modelStarted = Date.now();
+    let stored = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then(
+      (response) => response.json(),
+    );
+    while (stored.model !== "example-small") {
+      if (Date.now() - modelStarted > 4000) throw new Error("timed out waiting for the main model");
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      });
+      stored = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then((response) =>
+        response.json(),
+      );
+    }
     const env = await fetch(`${ORIGIN}/api/env`, { credentials: "include" }).then((response) =>
       response.json(),
     );
     expect(env.OPENAI_API_KEY.is_set).toBe(true);
     expect(JSON.stringify(env)).not.toContain("fixture-key");
-    const stored = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then(
-      (response) => response.json(),
-    );
     expect(stored).toMatchObject({
       provider: "openai-api",
       model: "example-small",
       keys: { OPENAI_API_KEY: true },
     });
     expect(JSON.stringify(stored)).not.toContain("fixture-key");
+    await waitFor(() => {
+      const close = find("settings-close");
+      return close instanceof HTMLButtonElement && !close.disabled;
+    }, "the settings dialog to unlock");
 
     await click(get("settings-close"));
     expect(find("settings")).toBeNull();
@@ -463,6 +498,46 @@ describe("App against the mock gateway", () => {
     await press("Escape");
     expect(document.querySelector("[data-testid='model-menu']")).toBeNull();
     resetOverlayState();
+  });
+
+  it("reloads the model list when the key is stored and the model save fails", async () => {
+    await demoSignIn();
+    await click(byLabel("Settings"));
+    await waitFor(() => {
+      const select = find("provider-select");
+      return (
+        select instanceof HTMLSelectElement &&
+        Array.from(select.options).some((option) => option.value === "example-listed")
+      );
+    }, "the provider list");
+    await type(get("provider-select"), "example-listed");
+    await waitFor(() => find("provider-model") instanceof HTMLSelectElement, "the listed models");
+    expect(get("provider-key-status").textContent).toContain("No key saved yet.");
+    await type(get("provider-model"), "example-broken");
+    await type(get("provider-key"), "fixture-key");
+    await click(get("provider-save"));
+    await waitFor(
+      () => (find("provider-error")?.textContent ?? "").includes("cannot be selected"),
+      "the model error",
+    );
+    expect(find("provider-model")).toBeInstanceOf(HTMLSelectElement);
+    expect(
+      Array.from((get("provider-model") as HTMLSelectElement).options).map(
+        (option) => option.value,
+      ),
+    ).toEqual(["example-small", "example-broken"]);
+    expect(get("provider-key-status").textContent).toContain("A key is saved on the gateway.");
+    expect(text()).not.toContain("This provider signs in on the gateway.");
+    expect(text()).not.toContain("fixture-key");
+    const stored = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then(
+      (response) => response.json(),
+    );
+    expect(stored).toMatchObject({
+      provider: "mock",
+      model: "mock-model",
+      keys: { EXAMPLE_LISTED_API_KEY: true },
+    });
+    expect(JSON.stringify(stored)).not.toContain("fixture-key");
   });
 
   it("shows the app and gateway versions in About, from the account menu and Settings", async () => {

@@ -45,19 +45,40 @@ export function ProviderConnection(props: {
   const [confirmMessage, setConfirmMessage] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [loading, setLoading] = useState(true);
+  const providerSlugRef = useRef("");
+  const modelRef = useRef("");
+  providerSlugRef.current = providerSlug;
+  modelRef.current = model;
 
   const applyLoaded = useCallback(
-    (next: { catalog: ProviderCatalog; env: EnvVarStatus[] }, keep: boolean) => {
+    (
+      next: { catalog: ProviderCatalog; env: EnvVarStatus[] },
+      mode: "initial" | "keep" | "fill",
+      slug = "",
+      preferred = "",
+    ) => {
       setCatalog(next.catalog);
       setEnv(next.env);
-      if (keep) return;
+      if (mode === "keep") return;
+      if (mode === "fill") {
+        const row = next.catalog.providers.find((item) => item.slug === slug);
+        const listed = row?.models ?? [];
+        const preferredId = preferred.trim();
+        const keepPreferred = listed.some((item) => item.id === preferredId);
+        const catalogModel =
+          next.catalog.provider === slug && listed.some((item) => item.id === next.catalog.model)
+            ? next.catalog.model
+            : "";
+        setModel(keepPreferred ? preferredId : catalogModel || listed[0]?.id || "");
+        return;
+      }
       const match =
         next.catalog.providers.find(
           (item) =>
             item.slug === next.catalog.provider || item.aliases.includes(next.catalog.provider),
         ) ?? next.catalog.providers[0];
-      const slug = match?.slug ?? CUSTOM_ENDPOINT;
-      setProviderSlug(slug);
+      const nextSlug = match?.slug ?? CUSTOM_ENDPOINT;
+      setProviderSlug(nextSlug);
       setBaseUrl(match?.baseUrl ?? "");
       const listed = match?.models.some((item) => item.id === next.catalog.model) ?? false;
       setModel(listed ? next.catalog.model : (match?.models[0]?.id ?? ""));
@@ -66,9 +87,11 @@ export function ProviderConnection(props: {
   );
 
   const reload = useCallback(
-    async (keep: boolean) => {
+    async (mode: "keep" | "fill") => {
+      const slug = providerSlugRef.current;
+      const preferred = modelRef.current;
       const next = await loadProviderConnection(props.serverUrl, props.profile);
-      applyLoaded(next, keep);
+      applyLoaded(next, mode, slug, preferred);
     },
     [applyLoaded, props.profile, props.serverUrl],
   );
@@ -78,7 +101,7 @@ export function ProviderConnection(props: {
     setLoading(true);
     void loadProviderConnection(props.serverUrl, props.profile)
       .then((next) => {
-        if (!cancelled) applyLoaded(next, false);
+        if (!cancelled) applyLoaded(next, "initial");
       })
       .catch((failure: unknown) => {
         if (!cancelled) setError(modalErrorText(failure, tRef.current));
@@ -108,7 +131,9 @@ export function ProviderConnection(props: {
     model && !models.some((item) => item.id === model)
       ? [{ id: model, label: model }, ...models]
       : models;
-  const canSave = model.trim().length > 0 && (!endpoint || baseUrl.trim().length > 0) && !pending;
+  const keyOnly = !custom && models.length === 0 && keyField && apiKey.trim().length > 0;
+  const canSave =
+    !pending && (keyOnly || (model.trim().length > 0 && (!endpoint || baseUrl.trim().length > 0)));
 
   function planMessage(code: ProviderPlanCode): string {
     if (code === "url") return props.t("error.invalid_url");
@@ -174,9 +199,16 @@ export function ProviderConnection(props: {
           setApiKey("");
           setConfirmMessage("");
           setSaved(true);
-          await reload(true);
+          await reload(plan.assignment ? "keep" : "fill");
         } catch (failure) {
-          if (failure instanceof ProviderSaveError && failure.keyStored) setApiKey("");
+          if (failure instanceof ProviderSaveError && failure.keyStored) {
+            setApiKey("");
+            try {
+              await reload("fill");
+            } catch {
+              // The model error is the one to show. The key is already on the gateway.
+            }
+          }
           throw failure instanceof ProviderSaveError ? failure : hideSecret(failure, secret);
         }
       },
@@ -194,7 +226,7 @@ export function ProviderConnection(props: {
         setConfirmRemove(false);
         setApiKey("");
         setSaved(true);
-        await reload(true);
+        await reload("keep");
       },
       props.t("settings.providerFailed"),
       { describe: (error, fallback) => modalErrorText(error, props.t) || fallback },

@@ -62,7 +62,8 @@ export interface ModelAssignment {
 export interface ProviderSavePlan {
   envKey?: string;
   envValue?: string;
-  assignment: ModelAssignment;
+  /** Absent when this save only stores the provider key. */
+  assignment?: ModelAssignment;
 }
 
 export interface ProviderDraft {
@@ -161,9 +162,16 @@ export function parseProviderCatalog(payload: unknown): ProviderCatalog {
     if (!row) continue;
     const slug = stringField(row, "slug") || stringField(row, "id");
     if (!slug || slug.length > 80 || providers.some((provider) => provider.slug === slug)) continue;
-    const keyEnv = stringField(row, "key_env") || stringField(row, "keyEnv");
+    const rawAuth = stringField(row, "auth_type") || stringField(row, "authType");
+    const rawKey = stringField(row, "key_env") || stringField(row, "keyEnv");
     const baseUrl = stringField(row, "base_url") || stringField(row, "baseUrl");
-    const authType = authKind(stringField(row, "auth_type") || stringField(row, "authType"));
+    const keyEnv = isEnvKey(rawKey) ? rawKey : "";
+    const authenticated = row.authenticated === true;
+    // An authenticated row often omits auth_type and key_env. That pair is an
+    // API-key provider, so Ollama Cloud keeps a key field after the key exists.
+    // A declared type such as oauth_device_code is left as parsed.
+    let authType = authKind(rawAuth);
+    if (authenticated && rawAuth.length === 0 && keyEnv.length === 0) authType = "api_key";
     const endpoint =
       slug === "custom" || slug === "local" || row.is_user_defined === true || baseUrl.length > 0;
     providers.push({
@@ -171,9 +179,9 @@ export function parseProviderCatalog(payload: unknown): ProviderCatalog {
       label: stringField(row, "name") || stringField(row, "label") || slug,
       models: parseModels(row.models),
       aliases: parseAliases(row.aliases),
-      authenticated: row.authenticated === true,
+      authenticated,
       authType,
-      keyEnv: isEnvKey(keyEnv) ? keyEnv : "",
+      keyEnv,
       baseUrl,
       endpoint,
     });
@@ -276,13 +284,16 @@ function withConfirm(assignment: ModelAssignment, confirm: boolean): ModelAssign
   return { ...assignment, confirm_expensive_model: true };
 }
 
-/** Decide the gateway writes for one save. A catalog key goes to /api/env, never to model/set. */
+/**
+ * Decide the gateway writes for one save. A catalog key goes to /api/env, never to model/set.
+ * When the provider has no models yet, a new key is stored alone so the catalog can be
+ * loaded before a main model is chosen.
+ */
 export function planProviderSave(
   catalog: ProviderCatalog,
   env: EnvVarStatus[],
   draft: ProviderDraft,
 ): ProviderSavePlan {
-  const model = cleanModel(draft.model);
   const custom = draft.providerSlug === CUSTOM_ENDPOINT;
   const row = custom
     ? null
@@ -290,6 +301,11 @@ export function planProviderSave(
   if (!custom && !row) throw new ProviderPlanError("provider");
   const secret = acceptsApiKey(row, custom) ? draft.apiKey.trim() : "";
   if (looksRedacted(secret)) throw new ProviderPlanError("masked");
+  if (!custom && row && row.models.length === 0 && secret) {
+    const envKey = row.keyEnv || primaryEnvKey(env, row.slug);
+    if (envKey) return { envKey, envValue: secret };
+  }
+  const model = cleanModel(draft.model);
   const endpoint = custom || Boolean(row && row.endpoint);
   if (!endpoint) {
     const assignment = withConfirm(
@@ -364,16 +380,17 @@ export async function loadProviderConnection(
 }
 
 /**
- * Write the key, then the main model. The returned object never includes the key.
- * A catalog key is stored by PUT /api/env before model/set, so a later model error
- * still reports `keyStored`.
+ * Write the key, then the main model when the plan has one. The returned object
+ * never includes the key. A catalog key is stored by PUT /api/env before model/set,
+ * so a later model error still reports `keyStored`. A key-only plan does not call
+ * model/set.
  */
 export async function saveProviderConnection(
   base: string,
   profile: string,
   plan: ProviderSavePlan,
 ): Promise<ModelSetResult> {
-  const secret = plan.envValue || plan.assignment.api_key || "";
+  const secret = plan.envValue || plan.assignment?.api_key || "";
   let stored = false;
   try {
     if (plan.envKey && plan.envValue) {
@@ -384,6 +401,7 @@ export async function saveProviderConnection(
       });
       stored = true;
     }
+    if (!plan.assignment) return { ok: true, confirmRequired: false, confirmMessage: "" };
     const body = await gatewayRest(
       base,
       "POST",
