@@ -3,7 +3,7 @@ import { RESIZE_DEBOUNCE_MS, createPaintGate, flushResize, queueResize } from ".
 
 interface PdfPageHandle {
   getViewport: (opts: { scale: number }) => { width: number; height: number };
-  render: (opts: { canvasContext: CanvasRenderingContext2D; viewport: unknown }) => {
+  render: (opts: { canvas: HTMLCanvasElement; viewport: unknown }) => {
     promise: Promise<void>;
   };
 }
@@ -147,9 +147,7 @@ function PdfPage(props: {
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      await page.render({ canvasContext: context, viewport }).promise;
+      await page.render({ canvas, viewport }).promise;
       if (cancelled) return;
       node.replaceChildren(canvas);
       onPaint.current(props.page, props.zoom, width);
@@ -185,9 +183,7 @@ function PdfThumb(props: { doc: PdfDoc; page: number }) {
       const viewport = page.getViewport({ scale: 64 / Math.max(base.width, 1) });
       node.width = Math.max(1, Math.floor(viewport.width));
       node.height = Math.max(1, Math.floor(viewport.height));
-      const context = node.getContext("2d");
-      if (!context) return;
-      await page.render({ canvasContext: context, viewport }).promise;
+      await page.render({ canvas: node, viewport }).promise;
     })();
     return () => {
       cancelled = true;
