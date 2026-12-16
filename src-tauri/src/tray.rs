@@ -357,9 +357,7 @@ fn activity_frames(raw: &[String]) -> Option<Vec<Image<'static>>> {
     raw.iter()
         .map(|frame| {
             let bytes = png_bytes(Some(frame), FRAME_B64_LIMIT, FRAME_BYTE_LIMIT)?;
-            let image = Image::from_bytes(&bytes).ok()?;
-            let fits = |edge: u32| edge > 0 && edge <= FRAME_EDGE_LIMIT;
-            (fits(image.width()) && fits(image.height())).then_some(image)
+            decode_bounded(&bytes, FRAME_EDGE_LIMIT)
         })
         .collect()
 }
@@ -729,15 +727,35 @@ fn png_bytes(raw: Option<&str>, b64_limit: usize, byte_limit: usize) -> Option<V
 }
 
 fn menu_image(bytes: &[u8]) -> Option<Image<'static>> {
-    let image = Image::from_bytes(bytes).ok()?;
-    if image.width() == 0
-        || image.height() == 0
-        || image.width() > ICON_EDGE_LIMIT
-        || image.height() > ICON_EDGE_LIMIT
+    decode_bounded(bytes, ICON_EDGE_LIMIT)
+}
+
+/// Width and height from the IHDR chunk, which the PNG spec puts right after
+/// the signature. Read without decoding, so a tiny file cannot claim a huge
+/// canvas and make the decoder allocate for it.
+fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let header = bytes.get(..24)?;
+    if !header.starts_with(b"\x89PNG\r\n\x1a\n")
+        || header[8..12] != [0, 0, 0, 13]
+        || &header[12..16] != b"IHDR"
     {
         return None;
     }
-    Some(image)
+    let width = u32::from_be_bytes(header[16..20].try_into().ok()?);
+    let height = u32::from_be_bytes(header[20..24].try_into().ok()?);
+    Some((width, height))
+}
+
+/// Decodes the PNG only when its header declares edges within `edge_limit`,
+/// then checks the decoded size again.
+fn decode_bounded(bytes: &[u8], edge_limit: u32) -> Option<Image<'static>> {
+    let fits = |edge: u32| edge > 0 && edge <= edge_limit;
+    let (width, height) = png_dimensions(bytes)?;
+    if !(fits(width) && fits(height)) {
+        return None;
+    }
+    let image = Image::from_bytes(bytes).ok()?;
+    (fits(image.width()) && fits(image.height())).then_some(image)
 }
 
 fn plain_label(input: &str) -> String {
@@ -769,15 +787,17 @@ fn plain_label(input: &str) -> String {
 mod tests {
     use std::sync::atomic::AtomicBool;
 
+    use base64::Engine;
+
     use std::time::Duration;
 
     use super::{
-        activity_frames, animation_plan, bring_forward_steps, deep_links_from_launch,
-        fallback_menu, icon_png, menu_command, menu_image, menu_opens_on_left_click,
-        normalize_conversations, plain_label, release_tray, reserve_tray, FallbackItem,
-        MenuCommand, TrayConversationDto, WindowStep, FALLBACK_OPEN_LABEL, FALLBACK_QUIT_LABEL,
-        FALLBACK_RECENT_LABEL, FALLBACK_SETTINGS_LABEL, OPEN_ITEM_ID, QUIT_ITEM_ID,
-        SETTINGS_ITEM_ID,
+        activity_frames, animation_plan, bring_forward_steps, decode_bounded,
+        deep_links_from_launch, fallback_menu, icon_png, menu_command, menu_image,
+        menu_opens_on_left_click, normalize_conversations, plain_label, png_dimensions,
+        release_tray, reserve_tray, FallbackItem, MenuCommand, TrayConversationDto, WindowStep,
+        FALLBACK_OPEN_LABEL, FALLBACK_QUIT_LABEL, FALLBACK_RECENT_LABEL, FALLBACK_SETTINGS_LABEL,
+        OPEN_ITEM_ID, QUIT_ITEM_ID, SETTINGS_ITEM_ID,
     };
 
     fn row(id: &str, title: &str) -> TrayConversationDto {
@@ -948,6 +968,47 @@ mod tests {
         let many = vec![ONE_PIXEL.to_string(); 25];
         assert!(activity_frames(&many).is_none());
         assert_eq!(activity_frames(&[]).map(|frames| frames.len()), Some(0));
+    }
+
+    /// A copy of `ONE_PIXEL` whose IHDR claims `width` x `height`. The pixel
+    /// data stays one pixel, so the file is a few dozen bytes.
+    fn one_pixel_claiming(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = base64::engine::general_purpose::STANDARD
+            .decode(ONE_PIXEL)
+            .expect("valid base64");
+        bytes[16..20].copy_from_slice(&width.to_be_bytes());
+        bytes[20..24].copy_from_slice(&height.to_be_bytes());
+        bytes
+    }
+
+    #[test]
+    fn png_dimensions_come_from_the_header() {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(ONE_PIXEL)
+            .expect("valid base64");
+        assert_eq!(png_dimensions(&bytes), Some((1, 1)));
+        assert_eq!(
+            png_dimensions(&one_pixel_claiming(50_000, 50_000)),
+            Some((50_000, 50_000))
+        );
+        assert_eq!(png_dimensions(&bytes[..23]), None);
+        let mut not_ihdr = bytes.clone();
+        not_ihdr[12..16].copy_from_slice(b"tEXt");
+        assert_eq!(png_dimensions(&not_ihdr), None);
+        let mut not_png = bytes;
+        not_png[0] = 0;
+        assert_eq!(png_dimensions(&not_png), None);
+    }
+
+    #[test]
+    fn huge_declared_sizes_are_rejected_before_decoding() {
+        let huge = one_pixel_claiming(u32::MAX / 2, u32::MAX / 2);
+        assert!(decode_bounded(&huge, 128).is_none());
+        assert!(decode_bounded(&one_pixel_claiming(129, 1), 128).is_none());
+        assert!(decode_bounded(&one_pixel_claiming(1, 0), 128).is_none());
+        assert!(menu_image(&one_pixel_claiming(65, 65)).is_none());
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&huge);
+        assert!(activity_frames(&[ONE_PIXEL.to_string(), b64]).is_none());
     }
 
     #[test]
