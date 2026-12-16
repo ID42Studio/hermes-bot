@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
 ### Added
 
 - Settings > Passwords & Logins shows the saved sign-ins of the open gateway, the same vault as Settings > Passwords & Logins in Hermes Desktop. Each bot (Hermes profile) keeps its own vault, so the window starts on the open bot and can switch to another. Logins can be added, edited and removed; a blank password on edit keeps the saved one. Password managers detected on the gateway (1Password, Bitwarden) can be unlocked, locked and turned on or off, and their logins are listed read-only. Passwords, card numbers and authenticator keys never come back from the gateway, so the app never shows or stores them. A gateway without the `vault.*` methods gets a notice instead of an error.
@@ -448,7 +450,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.11.0
 [0.10.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.10.0
 [0.9.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.9.0
 [0.8.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.8.0
