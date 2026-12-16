@@ -7,11 +7,13 @@ import {
   planProviderSave,
   ProviderPlanError,
   ProviderSaveError,
+  providerKeyState,
   saveProviderConnection,
   type ProviderCatalog,
 } from "./connection";
 
 const SECRET = "fixture-key";
+const REPLACEMENT = "fixture-key-next";
 
 const catalog: ProviderCatalog = {
   provider: "mock",
@@ -246,6 +248,155 @@ describe("provider save plan", () => {
         confirmExpensive: false,
       }),
     ).toThrow(ProviderPlanError);
+  });
+});
+
+/** Authenticated options row with the key name omitted, as the gateway sends it after a save. */
+function savedCloudCatalog(): ProviderCatalog {
+  return parseProviderCatalog({
+    provider: "example-cloud",
+    model: "example-flash",
+    providers: [
+      {
+        slug: "example-cloud",
+        name: "Example cloud",
+        authenticated: true,
+        aliases: ["example_cloud"],
+        models: [{ id: "example-flash", name: "Example flash" }],
+      },
+    ],
+  });
+}
+
+function cloudDraft(apiKey: string) {
+  return {
+    providerSlug: "example-cloud",
+    model: "example-flash",
+    baseUrl: "",
+    apiKey,
+    confirmExpensive: false,
+  };
+}
+
+describe("replacing a saved provider key", () => {
+  it("writes the new key when the env listing names the provider", () => {
+    const saved = savedCloudCatalog();
+    const row = saved.providers[0] ?? null;
+    expect(row?.keyEnv).toBe("");
+    expect(row?.authType).toBe("api_key");
+    const env = parseEnvCatalog({
+      EXAMPLE_CLOUD_API_KEY: {
+        is_set: true,
+        provider: "example-cloud",
+        provider_primary: true,
+        is_password: true,
+        redacted_value: "••••",
+      },
+      OTHER_API_KEY: {
+        is_set: true,
+        provider: "other",
+        provider_primary: true,
+        is_password: true,
+      },
+    });
+    const plan = planProviderSave(saved, env, cloudDraft(REPLACEMENT));
+    expect(plan.envKey).toBe("EXAMPLE_CLOUD_API_KEY");
+    expect(plan.envValue).toBe(REPLACEMENT);
+    expect(plan.assignment).toEqual({
+      scope: "main",
+      provider: "example-cloud",
+      model: "example-flash",
+    });
+    expect(plan.assignment).not.toHaveProperty("api_key");
+    expect(providerKeyState(row, env)).toEqual({ key: "EXAMPLE_CLOUD_API_KEY", set: true });
+
+    const kept = planProviderSave(saved, env, cloudDraft(""));
+    expect(kept.envKey).toBeUndefined();
+    expect(kept.envValue).toBeUndefined();
+    expect(kept.assignment).toEqual({
+      scope: "main",
+      provider: "example-cloud",
+      model: "example-flash",
+    });
+  });
+
+  it("writes the new key when the listing names an alias of the provider", () => {
+    const saved = savedCloudCatalog();
+    const env = parseEnvCatalog({
+      EXAMPLE_CLOUD_API_KEY: {
+        is_set: true,
+        provider: "example_cloud",
+        provider_primary: true,
+        is_password: true,
+      },
+    });
+    const plan = planProviderSave(saved, env, cloudDraft(REPLACEMENT));
+    expect(plan.envKey).toBe("EXAMPLE_CLOUD_API_KEY");
+    expect(plan.envValue).toBe(REPLACEMENT);
+    expect(providerKeyState(saved.providers[0] ?? null, env).key).toBe("EXAMPLE_CLOUD_API_KEY");
+  });
+
+  it("writes the only saved password when the env listing names no provider", () => {
+    const saved = savedCloudCatalog();
+    const row = saved.providers[0] ?? null;
+    const env = parseEnvCatalog({
+      EXAMPLE_CLOUD_API_KEY: {
+        is_set: true,
+        provider_primary: true,
+        is_password: true,
+      },
+      OTHER_API_KEY: {
+        is_set: false,
+        provider_primary: true,
+        is_password: true,
+      },
+    });
+    const plan = planProviderSave(saved, env, cloudDraft(REPLACEMENT));
+    expect(plan.envKey).toBe("EXAMPLE_CLOUD_API_KEY");
+    expect(plan.envValue).toBe(REPLACEMENT);
+    expect(plan.assignment).not.toHaveProperty("api_key");
+    expect(providerKeyState(row, env)).toEqual({ key: "EXAMPLE_CLOUD_API_KEY", set: true });
+
+    const kept = planProviderSave(saved, env, cloudDraft(""));
+    expect(kept.envKey).toBeUndefined();
+    expect(kept.assignment?.provider).toBe("example-cloud");
+  });
+
+  it("does not guess when several unnamed passwords are saved or another provider owns the only key", () => {
+    const saved = savedCloudCatalog();
+    const ambiguous = parseEnvCatalog({
+      EXAMPLE_CLOUD_API_KEY: { is_set: true, is_password: true },
+      OTHER_API_KEY: { is_set: true, is_password: true },
+    });
+    let ambiguousError: unknown;
+    try {
+      planProviderSave(saved, ambiguous, cloudDraft(REPLACEMENT));
+    } catch (error) {
+      ambiguousError = error;
+    }
+    expect(ambiguousError).toBeInstanceOf(ProviderPlanError);
+    expect((ambiguousError as ProviderPlanError).code).toBe("key");
+    expect(providerKeyState(saved.providers[0] ?? null, ambiguous)).toEqual({
+      key: "",
+      set: true,
+    });
+
+    const someoneElse = parseEnvCatalog({
+      OTHER_API_KEY: {
+        is_set: true,
+        provider: "other",
+        provider_primary: true,
+        is_password: true,
+      },
+    });
+    let otherError: unknown;
+    try {
+      planProviderSave(saved, someoneElse, cloudDraft(REPLACEMENT));
+    } catch (error) {
+      otherError = error;
+    }
+    expect(otherError).toBeInstanceOf(ProviderPlanError);
+    expect((otherError as ProviderPlanError).code).toBe("key");
   });
 });
 
