@@ -4,19 +4,27 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
 ### Added
 
 - Gateway vault prompts open a secure window: save a site login, unlock a password manager, or enter a verification code. Saving a login answers with the identifier and password as JSON. Closing or declining answers with an empty value, which the gateway treats as a refusal. The secret prompt names the environment variable and uses the same window. Passwords and codes are not written into the chat.
 - Settings can save a provider key and the main model on the gateway. Hermes Bot does not keep the key. New chats use that main model, and the open chat keeps the model chosen in the header.
 - Hermes Cloud on the sign-in card. Paste a dashboard address and the installed app opens the system browser for the gateway's native PKCE sign-in. The access token and refresh token stay in the same keychain entry as a password. The websocket ticket is minted with `Authorization: Bearer`, then the chat uses `hermes-gateway-v1` as before. Username and password login is unchanged.
+- About Hermes Bot shows the running version, the platform, and the gateway version when the server reports one. It links to the release notes, the source, issues, and the license. Copy details writes an English report and leaves out the server address. Open it from the account menu, from Settings, or from the tray menu.
 
 ### Changed
 
 - On a computer with a mouse, bot and room rows no longer show the ⋯ button; a right click opens the menu. Keyboard focus still shows it, and touch screens keep it visible.
+- Markdown uses marked 18, and a PDF preview uses pdf.js 6. The page is drawn on the canvas that library now expects. Vite is 8.4.4 and Tauri is 2.13.1. The other npm and Cargo updates in this version are minor and patch.
 
 ### Fixed
 
 - Library file cards stay inside the panel. A long file name is cut off inside the card, so the expand button, the menu, and the card's right border stay in view.
+- Tapping a file in the library on a phone opens its preview. The preview sits above the full-screen panel, including when the phone is landscape.
+- On the phone, model names stay inside the model sheet. Choosing a reasoning level no longer slides the sheet off the left edge.
+- On the phone the status mark beside a working line is larger, about 24px drawn. A computer keeps the smaller mark.
+- The tray reads a PNG's width and height from its header and skips the image before decoding when a frame is over 128 px or a menu icon is over 64 px.
 
 ## [0.8.0] - 2026-12-16
 
@@ -408,7 +416,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.9.0
 [0.8.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.8.0
 [0.7.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.1
 [0.7.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.0
