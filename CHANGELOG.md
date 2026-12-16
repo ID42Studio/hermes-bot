@@ -10,7 +10,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Fixed
 
-- A new or duplicated bot whose create reply is lost (`request timed out: profiles.create`) no longer looks failed when the gateway did create it. Hermes Bot gives `profiles.create` two minutes instead of 30 seconds, then reads the bot list again; a bot that is listed opens as if the reply had arrived. A failed create stays in the New bot dialog and no longer shows up as a banner in the conversation that was open.
+- A new or duplicated bot whose create reply is lost (`request timed out: profiles.create`) no longer looks failed when the gateway did create it. A fresh profile seeds bundled skills and installs default plugins before the gateway answers, which can take minutes, so Hermes Bot now gives `profiles.create` five minutes instead of 30 seconds, as Hermes Desktop does, then reads the bot list again; a bot that is listed opens as if the reply had arrived. A failed create stays in the New bot dialog and no longer shows up as a banner in the conversation that was open.
 - The bot list is read again when the window regains focus or comes back into view, so a bot made elsewhere shows up without restarting the app.
 
 ## [0.10.0] - 2026-12-16

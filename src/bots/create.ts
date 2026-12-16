@@ -11,8 +11,12 @@
 import { FeatureError } from "../protocol/failure";
 import { RpcError } from "../protocol/frames";
 
-/** Creating a profile is slower than an ordinary call; give it two minutes. */
-export const PROFILE_CREATE_TIMEOUT_MS = 120_000;
+/**
+ * A fresh profile seeds the bundled skills in a subprocess (up to 60 s) and runs the
+ * default-plugins preflight (up to 120 s) before the gateway answers. Hermes uses
+ * five minutes for this call (CREATE_RPC_TIMEOUT in hermes_cli/profile_provision_gateway.py).
+ */
+export const PROFILE_CREATE_TIMEOUT_MS = 300_000;
 
 /** Times the list is read after an ambiguous failure, and the wait between reads. */
 const CONFIRM_ATTEMPTS = 3;
