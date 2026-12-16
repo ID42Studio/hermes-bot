@@ -4,6 +4,7 @@ import {
   arrangeModelMenu,
   placeModelMenu,
   providerLabel,
+  revealScrollDelta,
   readRecentModelIds,
   reasoningChoices,
   rememberRecentModel,
@@ -132,5 +133,12 @@ describe("model menu arrangement", () => {
     expect(above.left).toBeGreaterThanOrEqual(8);
     expect(above.bottom).toBeGreaterThan(0);
     expect(above.width).toBeLessThanOrEqual(390 - 16);
+  });
+
+  it("scrolls a chip row only far enough to reveal the selection", () => {
+    const view = { left: 10, right: 350 };
+    expect(revealScrollDelta(view, { left: 20, right: 80 })).toBe(0);
+    expect(revealScrollDelta(view, { left: -40, right: 30 })).toBe(-50);
+    expect(revealScrollDelta(view, { left: 300, right: 420 })).toBe(70);
   });
 });

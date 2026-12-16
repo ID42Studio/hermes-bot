@@ -201,6 +201,20 @@ export function placeModelMenu(input: {
   };
 }
 
+/**
+ * How far a horizontal scroller must move so the child is fully visible.
+ * Zero when it already fits. A child that is already on screen stays put,
+ * so the start of the row is not scrolled away to center the selection.
+ */
+export function revealScrollDelta(
+  view: { left: number; right: number },
+  child: { left: number; right: number },
+): number {
+  if (child.left < view.left) return child.left - view.left;
+  if (child.right > view.right) return child.right - view.right;
+  return 0;
+}
+
 /** Levels the segmented control should offer. One level is not a choice. */
 export function reasoningChoices(levels: string[]): string[] {
   const known = REASONING_EFFORTS.filter((level) => levels.includes(level));

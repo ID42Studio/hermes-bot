@@ -14,6 +14,7 @@ import {
   arrangeModelMenu,
   placeModelMenu,
   providerLabel,
+  revealScrollDelta,
   readRecentModelIds,
   reasoningChoices,
   rememberRecentModel,
@@ -165,9 +166,15 @@ export function ModelPicker(props: {
 
   useEffect(() => {
     if (!shown) return;
-    layer.current
-      ?.querySelector<HTMLElement>(".model-levels [aria-checked=true]")
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
+    const selected = layer.current?.querySelector<HTMLElement>(".model-levels [aria-checked=true]");
+    const scroller = selected?.closest<HTMLElement>(".model-levels");
+    if (!selected || !scroller) return;
+    // Scroll only the chip row. scrollIntoView would also scroll the menu,
+    // and centering the selection clips the start of the row.
+    scroller.scrollLeft += revealScrollDelta(
+      scroller.getBoundingClientRect(),
+      selected.getBoundingClientRect(),
+    );
   }, [shown, props.reasoning, levelKey]);
 
   const pickModel = (id: string) => {
