@@ -2087,36 +2087,40 @@ export function useChat() {
     [serverUrl],
   );
 
-  const loadModels = useCallback(async () => {
-    const client = clientRef.current;
-    if (!client) return;
-    try {
-      const result = await client.request("model.options", {
-        profile: profileRef.current,
-        session_id: sessionRef.current ?? "",
-      });
-      const parsed = modelOptions(result);
-      setModels(parsed.models);
-      setModelId(parsed.current);
-      setReasoning(parsed.reasoning);
-      setFastMode(parsed.fast);
-    } catch (error) {
+  /** Quiet loads run in the background and leave a failure for the menu to report. */
+  const loadModels = useCallback(
+    async (options?: { quiet?: boolean }) => {
+      const client = clientRef.current;
+      if (!client) return;
       try {
-        const base = credentialsRef.current?.serverUrl || serverUrl;
-        const url = new URL("/api/model/options", base.endsWith("/") ? base : `${base}/`);
-        url.searchParams.set("profile", profileRef.current);
-        const response = await fetch(url, { credentials: "include" });
-        if (!response.ok) throw error;
-        const parsed = modelOptions(await response.json());
+        const result = await client.request("model.options", {
+          profile: profileRef.current,
+          session_id: sessionRef.current ?? "",
+        });
+        const parsed = modelOptions(result);
         setModels(parsed.models);
         setModelId(parsed.current);
         setReasoning(parsed.reasoning);
         setFastMode(parsed.fast);
-      } catch {
-        noteAction("model.options", error);
+      } catch (error) {
+        try {
+          const base = credentialsRef.current?.serverUrl || serverUrl;
+          const url = new URL("/api/model/options", base.endsWith("/") ? base : `${base}/`);
+          url.searchParams.set("profile", profileRef.current);
+          const response = await fetch(url, { credentials: "include" });
+          if (!response.ok) throw error;
+          const parsed = modelOptions(await response.json());
+          setModels(parsed.models);
+          setModelId(parsed.current);
+          setReasoning(parsed.reasoning);
+          setFastMode(parsed.fast);
+        } catch {
+          if (!options?.quiet) noteAction("model.options", error);
+        }
       }
-    }
-  }, [noteAction, serverUrl]);
+    },
+    [noteAction, serverUrl],
+  );
 
   const applyModel = useCallback(
     async (patch: { model?: string; reasoning?: string; fast?: boolean }) => {
