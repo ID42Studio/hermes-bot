@@ -39,6 +39,8 @@ export function useDocumentPanel(): PanelApi | null {
 /**
  * Holds the document that replaced the conversation. A new bot or session
  * clears it. The panel itself is rendered inside the chat column.
+ * The library sits outside that column, so it has to render under this
+ * provider too. Without it, a library tap never reaches the preview.
  */
 export function DocumentSession(props: { scope: string; children: (open: boolean) => ReactNode }) {
   const [state, dispatch] = useReducer(reduceDocumentPanel, { scope: props.scope, doc: null });

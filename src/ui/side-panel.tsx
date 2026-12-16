@@ -21,6 +21,8 @@ export function SidePanel(props: {
   settings: boolean;
   settingsLabel: string;
   identity?: ReactNode;
+  /** Phone layouts cover the window with this panel. Ignore it while a preview is on top. */
+  inert?: boolean;
   onSettings: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -29,7 +31,12 @@ export function SidePanel(props: {
   useOverlay("tasks", props.open, props.onClose);
   if (!props.open) return null;
   return (
-    <aside className="side-panel open" data-testid="side-panel" aria-label={t("panel.label")}>
+    <aside
+      className="side-panel open"
+      data-testid="side-panel"
+      aria-label={t("panel.label")}
+      inert={props.inert ? true : undefined}
+    >
       <header className="side-head" data-tauri-drag-region>
         <div className="side-identity" data-testid="panel-identity" data-tauri-drag-region>
           {props.identity}

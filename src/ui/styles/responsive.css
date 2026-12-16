@@ -81,10 +81,13 @@
   .shell.with-panel {
     grid-template-columns: 1fr;
   }
+  /* Above the full-screen side panel (z-index: 90). The preview lives in the
+     chat column, which this panel covers, so a library file would open
+     underneath it and look like the tap did nothing. */
   .document-panel {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: 100;
     background: var(--bg);
     padding-top: env(safe-area-inset-top, 0px);
     padding-right: env(safe-area-inset-right, 0px);
@@ -319,6 +322,18 @@ html.phone-app .side-panel {
   border-left: 0;
   border-radius: 0;
   box-shadow: none;
+}
+/* Landscape phones are wider than the 800px shell, and the library is still a
+   full-screen layer. Keep the preview above that layer there too. */
+html.phone-app .document-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
 }
 html.phone-app .sidebar {
   position: fixed;
