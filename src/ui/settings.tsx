@@ -12,6 +12,7 @@ import {
 } from "./pending-action";
 import { useTheme, type Theme } from "./theme";
 import { InsecureServerNote } from "./insecure-server-note";
+import { useAppVersion } from "./about";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -27,6 +28,7 @@ export function Settings(props: {
   onDebug: (enabled: boolean) => void;
   notifyEnabled: boolean;
   onNotify: (enabled: boolean) => void;
+  onAbout: () => void;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
 }) {
@@ -39,6 +41,7 @@ export function Settings(props: {
   const cloud = props.authMode === "oauth";
   const dirty = cloud ? server.trim() !== props.serverUrl.trim() : Boolean(password);
   const busy = action.pending || providerBusy;
+  const version = useAppVersion();
   const close = () => {
     if (busy) return;
     props.onClose();
@@ -187,6 +190,22 @@ export function Settings(props: {
               <p className="note">{props.t("settings.accountNote")}</p>
             </>
           )}
+          <h3 className="form-section">{props.t("settings.about")}</h3>
+          <button
+            type="button"
+            className="about-row"
+            data-testid="settings-about"
+            onClick={props.onAbout}
+          >
+            <span>
+              <strong>{props.t("app.name")}</strong>
+              <small>{props.t("about.version").replace("{version}", version.app)}</small>
+            </span>
+            <span className="about-row-go">
+              {props.t("about.open")}
+              <span aria-hidden="true">›</span>
+            </span>
+          </button>
         </LockedFields>
         <FormError text={action.error} />
         <PendingNote show={action.slow} text={props.t("pending.slowSaveSettings")} />

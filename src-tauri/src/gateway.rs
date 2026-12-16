@@ -588,7 +588,9 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         || bare.starts_with("/api/profiles")
         || bare.starts_with("/api/cron/")
         || bare.starts_with("/api/sessions")
-        || bare.starts_with("/api/model/");
+        || bare.starts_with("/api/model/")
+        // Public gateway status. The About dialog reads its version.
+        || (bare == "/api/status" && verb == reqwest::Method::GET);
     if !allowed {
         return Err("invalid_url|Refused path".into());
     }
@@ -1022,6 +1024,9 @@ mod tests {
         assert!(allowed_api_path("GET", "/api/files/download?path=../secret").is_err());
         assert!(allowed_api_path("GET", "https://evil.example/api/skills").is_err());
         assert!(allowed_api_path("TRACE", "/api/skills").is_err());
+        assert!(allowed_api_path("GET", "/api/status").is_ok());
+        assert!(allowed_api_path("POST", "/api/status").is_err());
+        assert!(allowed_api_path("GET", "/api/status/secret").is_err());
     }
 
     struct KillOnDrop(std::process::Child);

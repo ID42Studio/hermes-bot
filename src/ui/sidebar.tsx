@@ -102,6 +102,7 @@ export function Sidebar(props: {
   onNewBot: () => void;
   onNewRoom: () => void;
   onSettings: () => void;
+  onAbout: () => void;
   onLogout: () => Promise<void> | void;
   onDeleteBot: (name: string) => Promise<void>;
   attention: Attention;
@@ -384,6 +385,11 @@ export function Sidebar(props: {
                 label: props.t("nav.settings"),
                 testId: "account-settings",
                 onSelect: props.onSettings,
+              },
+              {
+                label: props.t("about.open"),
+                testId: "account-about",
+                onSelect: props.onAbout,
               },
               {
                 label: props.t("nav.logout"),

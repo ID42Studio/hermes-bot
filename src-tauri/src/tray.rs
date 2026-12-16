@@ -30,6 +30,7 @@ const TRAY_ID: &str = "hermes";
 const RECENT_ITEM_ID: &str = "hermes-tray-recent";
 const OPEN_ITEM_ID: &str = "hermes-tray-open";
 const SETTINGS_ITEM_ID: &str = "hermes-tray-settings";
+const ABOUT_ITEM_ID: &str = "hermes-tray-about";
 const QUIT_ITEM_ID: &str = "hermes-tray-quit";
 const CONVERSATION_ITEM_PREFIX: &str = "hermes-tray-conv-";
 const RECENT_LIMIT: usize = 5;
@@ -51,6 +52,7 @@ const LINUX_INTERVAL_MIN_MS: u64 = 300;
 const FALLBACK_RECENT_LABEL: &str = "Bots recentes";
 const FALLBACK_OPEN_LABEL: &str = "Abrir Hermes Bot";
 const FALLBACK_SETTINGS_LABEL: &str = "Configurações…";
+const FALLBACK_ABOUT_LABEL: &str = "Sobre o Hermes Bot";
 const FALLBACK_QUIT_LABEL: &str = "Encerrar Hermes Bot";
 
 /// One tray icon for this process. A window recreate or a frontend reload must
@@ -82,6 +84,9 @@ pub struct TrayMenuPayload {
     recent_title: String,
     open_label: String,
     settings_label: String,
+    /// Optional so a webview from an older build still publishes its menu.
+    #[serde(default)]
+    about_label: Option<String>,
     quit_label: String,
     tooltip: String,
     conversations: Vec<TrayConversationDto>,
@@ -226,6 +231,7 @@ fn fallback_menu() -> &'static [FallbackItem] {
         FallbackItem::Separator,
         FallbackItem::Action(OPEN_ITEM_ID, FALLBACK_OPEN_LABEL),
         FallbackItem::Action(SETTINGS_ITEM_ID, FALLBACK_SETTINGS_LABEL),
+        FallbackItem::Action(ABOUT_ITEM_ID, FALLBACK_ABOUT_LABEL),
         FallbackItem::Separator,
         FallbackItem::Action(QUIT_ITEM_ID, FALLBACK_QUIT_LABEL),
     ]
@@ -443,6 +449,14 @@ fn rebuild(
         None::<&str>,
     )?;
     menu.append(&settings)?;
+    let about_label = payload
+        .about_label
+        .as_deref()
+        .map(plain_label)
+        .filter(|label| !label.is_empty())
+        .unwrap_or_else(|| FALLBACK_ABOUT_LABEL.to_string());
+    let about = MenuItem::with_id(app, ABOUT_ITEM_ID, about_label, true, None::<&str>)?;
+    menu.append(&about)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     let quit = MenuItem::with_id(
         app,
@@ -477,6 +491,7 @@ fn append_bot_row(
 enum MenuCommand {
     Reveal,
     Settings,
+    About,
     Quit,
     Conversation(usize),
     Ignore,
@@ -486,6 +501,7 @@ fn menu_command(id: &str) -> MenuCommand {
     match id {
         OPEN_ITEM_ID => MenuCommand::Reveal,
         SETTINGS_ITEM_ID => MenuCommand::Settings,
+        ABOUT_ITEM_ID => MenuCommand::About,
         QUIT_ITEM_ID => MenuCommand::Quit,
         other => other
             .strip_prefix(CONVERSATION_ITEM_PREFIX)
@@ -503,6 +519,16 @@ fn on_menu(app: &AppHandle, id: &str) {
                 "tray://action",
                 TrayAction {
                     action: "settings".into(),
+                    id: None,
+                },
+            );
+        }
+        MenuCommand::About => {
+            reveal(app);
+            let _ = app.emit(
+                "tray://action",
+                TrayAction {
+                    action: "about".into(),
                     id: None,
                 },
             );
@@ -796,8 +822,9 @@ mod tests {
         deep_links_from_launch, fallback_menu, icon_png, menu_command, menu_image,
         menu_opens_on_left_click, normalize_conversations, plain_label, png_dimensions,
         release_tray, reserve_tray, FallbackItem, MenuCommand, TrayConversationDto, WindowStep,
-        FALLBACK_OPEN_LABEL, FALLBACK_QUIT_LABEL, FALLBACK_RECENT_LABEL, FALLBACK_SETTINGS_LABEL,
-        OPEN_ITEM_ID, QUIT_ITEM_ID, SETTINGS_ITEM_ID,
+        ABOUT_ITEM_ID, FALLBACK_ABOUT_LABEL, FALLBACK_OPEN_LABEL, FALLBACK_QUIT_LABEL,
+        FALLBACK_RECENT_LABEL, FALLBACK_SETTINGS_LABEL, OPEN_ITEM_ID, QUIT_ITEM_ID,
+        SETTINGS_ITEM_ID,
     };
 
     fn row(id: &str, title: &str) -> TrayConversationDto {
@@ -875,10 +902,13 @@ mod tests {
                 FallbackItem::Separator,
                 FallbackItem::Action(OPEN_ITEM_ID, FALLBACK_OPEN_LABEL),
                 FallbackItem::Action(SETTINGS_ITEM_ID, FALLBACK_SETTINGS_LABEL),
+                FallbackItem::Action(ABOUT_ITEM_ID, FALLBACK_ABOUT_LABEL),
                 FallbackItem::Separator,
                 FallbackItem::Action(QUIT_ITEM_ID, FALLBACK_QUIT_LABEL),
             ]
         );
+        assert_eq!(FALLBACK_ABOUT_LABEL, "Sobre o Hermes Bot");
+        assert_eq!(menu_command(ABOUT_ITEM_ID), MenuCommand::About);
         assert_eq!(FALLBACK_RECENT_LABEL, "Bots recentes");
         assert_eq!(FALLBACK_OPEN_LABEL, "Abrir Hermes Bot");
         assert_eq!(FALLBACK_SETTINGS_LABEL, "Configurações…");

@@ -20,6 +20,16 @@ describe("locale detection", () => {
     expect(translate("en", "tray.settings")).toBe("Settings…");
   });
 
+  it("names the About dialog and its tray item in both languages", () => {
+    expect(translate("en", "about.title")).toBe("About Hermes Bot");
+    expect(translate("pt-BR", "about.title")).toBe("Sobre o Hermes Bot");
+    expect(translate("en", "tray.about")).toBe("About Hermes Bot");
+    expect(translate("pt-BR", "tray.about")).toBe("Sobre o Hermes Bot");
+    expect(translate("en", "about.version").replace("{version}", "0.8.0")).toBe("Version 0.8.0");
+    expect(translate("pt-BR", "about.version").replace("{version}", "0.8.0")).toBe("Versão 0.8.0");
+    expect(translate("pt-BR", "about.copy")).toBe("Copiar detalhes");
+  });
+
   it("names an untitled attachment in the active language", () => {
     expect(translate("en", "attach.untitled")).toBe("Attachment");
     expect(translate("pt-BR", "attach.untitled")).toBe("Anexo");

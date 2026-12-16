@@ -330,3 +330,160 @@ button.quiet.danger-text {
 .switch-row .switch {
   flex: none;
 }
+/* About: the brand, a short list of facts, links out, and the copy button. */
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+.about-hero .wing {
+  width: 48px;
+  flex: none;
+}
+.about-hero > div {
+  min-width: 0;
+  flex: 1;
+}
+.about-hero strong {
+  display: block;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+.about-owner {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+.about-version {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.about-version small {
+  font-weight: 500;
+}
+.about-facts {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.about-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  font-size: var(--fs-md);
+}
+.about-facts > div + div {
+  border-top: 1px solid var(--border);
+}
+.about-facts dt {
+  color: var(--text-muted);
+}
+.about-facts dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.about-facts dd.muted {
+  color: var(--text-faint);
+}
+.about-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.about-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 4px;
+  border-radius: var(--r-md);
+  color: var(--link);
+  font-size: var(--fs-md);
+  text-decoration: none;
+}
+.about-links a:hover {
+  background: var(--bg-2);
+}
+.about-links a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.about-links svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-faint);
+}
+.about .choices {
+  align-items: center;
+}
+.about-copied {
+  margin-right: auto;
+  color: var(--success-text);
+  font-size: var(--fs-sm);
+}
+.about-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.about-copy svg {
+  width: 16px;
+  height: 16px;
+}
+/* Settings: one row that opens the About dialog. */
+.about-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  font-size: var(--fs-md);
+}
+.about-row:hover {
+  background: var(--bg-2);
+}
+.about-row > span:first-child {
+  display: grid;
+  gap: 2px;
+}
+.about-row strong {
+  font-weight: 500;
+}
+.about-row small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.about-row-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--link);
+  font-size: var(--fs-sm);
+}
+.about-row-go > span {
+  font-size: var(--fs-lg);
+  line-height: 1;
+}
