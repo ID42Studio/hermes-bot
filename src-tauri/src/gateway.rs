@@ -579,7 +579,10 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         return Err("invalid_url|Refused path".into());
     }
     let bare = path.split('?').next().unwrap_or(path);
-    let allowed = bare.starts_with("/api/skills")
+    // /api/env is the dashboard credential write. Match it exactly so
+    // /api/env/reveal, the token-gated secret read, stays refused.
+    let allowed = bare == "/api/env"
+        || bare.starts_with("/api/skills")
         || bare.starts_with("/api/tools/toolsets")
         || bare.starts_with("/api/mcp/servers")
         || bare.starts_with("/api/profiles")
@@ -1009,6 +1012,13 @@ mod tests {
         assert!(allowed_api_path("GET", "/api/cron/jobs?profile=default").is_ok());
         assert!(allowed_api_path("DELETE", "/api/profiles/pesquisa").is_ok());
         assert!(allowed_api_path("POST", "/api/sessions/s1/export").is_ok());
+        assert!(allowed_api_path("GET", "/api/env").is_ok());
+        assert!(allowed_api_path("PUT", "/api/env").is_ok());
+        assert!(allowed_api_path("DELETE", "/api/env?profile=default").is_ok());
+        assert!(allowed_api_path("POST", "/api/model/set").is_ok());
+        assert!(allowed_api_path("GET", "/api/env/reveal").is_err());
+        assert!(allowed_api_path("POST", "/api/env/reveal").is_err());
+        assert!(allowed_api_path("PUT", "/api/env/extra").is_err());
         assert!(allowed_api_path("GET", "/api/files/download?path=../secret").is_err());
         assert!(allowed_api_path("GET", "https://evil.example/api/skills").is_err());
         assert!(allowed_api_path("TRACE", "/api/skills").is_err());

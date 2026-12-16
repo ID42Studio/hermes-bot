@@ -2,6 +2,7 @@ import { useState } from "react";
 import { EXAMPLE_SERVER_URL } from "../config";
 import type { MessageKey } from "../i18n";
 import { Modal, ModalHead } from "./modal";
+import { ProviderConnection } from "./provider-connection";
 import {
   FormError,
   LockedFields,
@@ -17,6 +18,7 @@ export function Settings(props: {
   locale: string;
   setLocale: (locale: "pt-BR" | "en") => void;
   serverUrl: string;
+  profile: string;
   username: string;
   authMode: "password" | "oauth";
   onCloudSignIn: (serverUrl: string) => Promise<"connected" | "cancelled">;
@@ -32,25 +34,27 @@ export function Settings(props: {
   const [server, setServer] = useState(props.serverUrl);
   const [user, setUser] = useState(props.username);
   const [theme, setTheme] = useTheme();
+  const [providerBusy, setProviderBusy] = useState(false);
   const action = usePendingAction();
   const cloud = props.authMode === "oauth";
   const dirty = cloud ? server.trim() !== props.serverUrl.trim() : Boolean(password);
+  const busy = action.pending || providerBusy;
   const close = () => {
-    if (action.pending) return;
+    if (busy) return;
     props.onClose();
   };
   return (
     <Modal
       labelledBy="settings-title"
       testId="settings"
-      closeOnBackdrop={!dirty && !action.pending}
-      locked={action.pending}
+      closeOnBackdrop={!dirty && !busy}
+      locked={busy}
       onClose={close}
     >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (action.pending) return;
+          if (busy) return;
           if (cloud) {
             void action.run(async () => {
               const result = await props.onCloudSignIn(server.trim());
@@ -70,10 +74,10 @@ export function Settings(props: {
           title={props.t("settings.title")}
           closeLabel={props.t("nav.close")}
           closeTestId="settings-close"
-          closeDisabled={action.pending}
+          closeDisabled={busy}
           onClose={close}
         />
-        <LockedFields locked={action.pending}>
+        <LockedFields locked={busy}>
           <h3 className="form-section">{props.t("settings.preferences")}</h3>
           <div className="field">
             <span id="settings-language">{props.t("onboarding.language")}</span>
@@ -118,6 +122,12 @@ export function Settings(props: {
             </p>
           ) : null}
           <p className="note">{props.t("settings.preferencesNote")}</p>
+          <ProviderConnection
+            t={props.t}
+            serverUrl={props.serverUrl}
+            profile={props.profile}
+            onBusy={setProviderBusy}
+          />
           <h3 className="form-section">{props.t("settings.account")}</h3>
           {cloud ? (
             <>
@@ -181,7 +191,7 @@ export function Settings(props: {
         <FormError text={action.error} />
         <PendingNote show={action.slow} text={props.t("pending.slowSaveSettings")} />
         <div className="choices">
-          <button className="quiet" type="button" disabled={action.pending} onClick={close}>
+          <button className="quiet" type="button" disabled={busy} onClick={close}>
             {dirty ? props.t("nav.cancel") : props.t("nav.close")}
           </button>
           <PendingButton

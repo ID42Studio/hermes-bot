@@ -6,6 +6,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Added
 
+- Settings can save a provider key and the main model on the gateway. Hermes Bot does not keep the key. New chats use that main model, and the open chat keeps the model chosen in the header.
 - Hermes Cloud on the sign-in card. Paste a dashboard address and the installed app opens the system browser for the gateway's native PKCE sign-in. The access token and refresh token stay in the same keychain entry as a password. The websocket ticket is minted with `Authorization: Bearer`, then the chat uses `hermes-gateway-v1` as before. Username and password login is unchanged.
 
 ### Changed

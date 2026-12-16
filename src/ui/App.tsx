@@ -868,6 +868,7 @@ export function App() {
           locale={chat.locale}
           setLocale={chat.setLocale}
           serverUrl={chat.serverUrl}
+          profile={chat.profile}
           username={chat.username}
           authMode={chat.authMode}
           onCloudSignIn={async (serverUrl) => {

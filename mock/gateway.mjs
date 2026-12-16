@@ -452,6 +452,10 @@ export function startMock(options = {}) {
     allowOrigins: new Set(options.allowOrigins ?? []),
     tokens: new Set(),
     tickets: new Map(),
+    // Credential values stay in this map. HTTP responses only report whether a name is set.
+    envSecrets: new Map(),
+    mainModel: { provider: "mock", model: "mock-model" },
+    customBase: "",
     nativeCodes: new Map(),
     oauthRefresh: new Map(),
     sessions: seedSessions(),
@@ -1168,6 +1172,97 @@ async function handleAdmin(req, res, state, url, path) {
   return false;
 }
 
+const PROVIDER_ENV = {
+  OPENAI_API_KEY: {
+    provider: "openai-api",
+    provider_label: "OpenAI API",
+    provider_primary: true,
+    is_password: true,
+    category: "provider",
+  },
+  ANTHROPIC_API_KEY: {
+    provider: "anthropic",
+    provider_label: "Anthropic",
+    provider_primary: true,
+    is_password: true,
+    category: "provider",
+  },
+  GEMINI_API_KEY: {
+    provider: "gemini",
+    provider_label: "Google Gemini",
+    provider_primary: true,
+    is_password: true,
+    category: "provider",
+  },
+  XAI_API_KEY: {
+    provider: "xai",
+    provider_label: "xAI",
+    provider_primary: true,
+    is_password: true,
+    category: "provider",
+  },
+};
+
+const CURATED_MODELS = {
+  "openai-api": [
+    { id: "example-small", name: "Example small" },
+    { id: "example-large", name: "Example large" },
+  ],
+  anthropic: [{ id: "example-sonnet", name: "Example sonnet" }],
+  gemini: [{ id: "example-flash", name: "Example flash" }],
+  xai: [{ id: "example-grok", name: "Example grok" }],
+};
+
+function redactedPreview(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return false;
+  if (text.includes("•")) return true;
+  if (/^\[redacted\]$/i.test(text)) return true;
+  return /^[•*.\s]+$/.test(text) && text.length >= 4;
+}
+
+function envPayload(state) {
+  const rows = {};
+  for (const [key, meta] of Object.entries(PROVIDER_ENV)) {
+    const set = state.envSecrets.has(key);
+    rows[key] = {
+      ...meta,
+      is_set: set,
+      redacted_value: set ? "••••" : "",
+      custom: false,
+    };
+  }
+  return rows;
+}
+
+function settingsCatalog(state) {
+  const payload = modelCatalog(null);
+  payload.model = state.mainModel.model;
+  payload.provider = state.mainModel.provider;
+  const extras = [
+    ["openai-api", "OpenAI API", "OPENAI_API_KEY", "api_key"],
+    ["anthropic", "Anthropic", "ANTHROPIC_API_KEY", "api_key"],
+    ["gemini", "Google Gemini", "GEMINI_API_KEY", "api_key"],
+    ["xai", "xAI", "XAI_API_KEY", "api_key"],
+    ["example-oauth", "Example OAuth", "", "oauth"],
+  ];
+  for (const [slug, name, key, authType] of extras) {
+    const set = key ? state.envSecrets.has(key) : false;
+    const models = set ? CURATED_MODELS[slug] || [] : [];
+    payload.providers.push({
+      slug,
+      name,
+      models,
+      total_models: models.length,
+      source: "canonical",
+      authenticated: set,
+      auth_type: authType,
+      key_env: key,
+    });
+  }
+  return payload;
+}
+
 function modelCatalog(row) {
   const cloud = [
     "deepseek-v4.1-flash",
@@ -1260,6 +1355,18 @@ async function route(req, res, state) {
 
   if (req.method === "GET" && path === "/mock/health") {
     sendJson(res, 200, { ok: true, session_authority: true });
+    return;
+  }
+  if (req.method === "GET" && path === "/mock/provider") {
+    if (!requireSession(req, res, state)) return;
+    const keys = {};
+    for (const key of state.envSecrets.keys()) keys[key] = true;
+    sendJson(res, 200, {
+      provider: state.mainModel.provider,
+      model: state.mainModel.model,
+      customBase: state.customBase,
+      keys,
+    });
     return;
   }
   if (req.method === "GET" && path === "/mock/calls") {
@@ -1400,7 +1507,86 @@ async function route(req, res, state) {
 
   if (req.method === "GET" && path === "/api/model/options") {
     if (!requireSession(req, res, state)) return;
-    sendJson(res, 200, modelCatalog(null));
+    const include = url.searchParams.get("include_unconfigured") === "true";
+    sendJson(res, 200, include ? settingsCatalog(state) : modelCatalog(null));
+    return;
+  }
+
+  if (path === "/api/env/reveal") {
+    sendJson(res, 403, { detail: "Reveal is not available to this client." });
+    return;
+  }
+
+  if (path === "/api/env" && req.method === "GET") {
+    if (!requireSession(req, res, state)) return;
+    sendJson(res, 200, envPayload(state));
+    return;
+  }
+
+  if (path === "/api/env" && req.method === "PUT") {
+    if (!requireSession(req, res, state)) return;
+    const body = await readBody(req);
+    const key = typeof body.key === "string" ? body.key.trim() : "";
+    const value = typeof body.value === "string" ? body.value : "";
+    if (!/^[A-Z][A-Z0-9_]{0,127}$/.test(key) || !value.trim() || redactedPreview(value)) {
+      sendJson(res, 400, { detail: "Refusing a redacted credential preview" });
+      return;
+    }
+    state.envSecrets.set(key, value);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (path === "/api/env" && req.method === "DELETE") {
+    if (!requireSession(req, res, state)) return;
+    const body = await readBody(req);
+    const key = typeof body.key === "string" ? body.key.trim() : "";
+    if (!state.envSecrets.has(key)) {
+      sendJson(res, 404, { detail: `${key} not found in .env` });
+      return;
+    }
+    state.envSecrets.delete(key);
+    sendJson(res, 200, { found: true, key });
+    return;
+  }
+
+  if (path === "/api/model/set" && req.method === "POST") {
+    if (!requireSession(req, res, state)) return;
+    const body = await readBody(req);
+    const scope = typeof body.scope === "string" ? body.scope.trim().toLowerCase() : "";
+    const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+    const model = typeof body.model === "string" ? body.model.trim() : "";
+    const baseUrl = typeof body.base_url === "string" ? body.base_url.trim() : "";
+    const apiKey = typeof body.api_key === "string" ? body.api_key.trim() : "";
+    if (scope !== "main" && scope !== "auxiliary") {
+      sendJson(res, 400, { detail: "scope must be 'main' or 'auxiliary'" });
+      return;
+    }
+    if (!provider || !model) {
+      sendJson(res, 400, { detail: "provider and model are required" });
+      return;
+    }
+    if (model === "needs-confirm" && body.confirm_expensive_model !== true) {
+      sendJson(res, 200, {
+        ok: false,
+        scope,
+        provider,
+        model,
+        confirm_required: true,
+        confirm_message: "This demo model is marked expensive.",
+      });
+      return;
+    }
+    if (apiKey) {
+      if (redactedPreview(apiKey)) {
+        sendJson(res, 400, { detail: "Refusing a redacted credential preview" });
+        return;
+      }
+      state.envSecrets.set("CUSTOM_ENDPOINT_API_KEY", apiKey);
+    }
+    if (baseUrl) state.customBase = baseUrl;
+    if (scope === "main") state.mainModel = { provider, model };
+    sendJson(res, 200, { ok: true, scope, provider, model });
     return;
   }
 
