@@ -111,6 +111,9 @@ export function Sidebar(props: {
   /** The open gateway on the host; empty is the host's own. */
   gatewayRoute: string;
   onSwitchGateway: (id: string) => void;
+  /** Chats that moved while another gateway was open. */
+  news?: { bots: string[]; rooms: string[] };
+  onDismissNews?: () => void;
   onDeleteBot: (name: string) => Promise<void>;
   attention: Attention;
   waitingByBot: Record<string, number>;
@@ -139,6 +142,12 @@ export function Sidebar(props: {
   const switchable = multiGateway
     ? gatewayRows.filter((item) => item.id !== props.gatewayRoute)
     : [];
+  const newsNames = [
+    ...(props.news?.bots ?? []).map(nameOf),
+    ...(props.news?.rooms ?? []).map(
+      (id) => props.rooms.find((room) => room.room_id === id)?.name ?? id,
+    ),
+  ];
   return (
     <aside className={props.open ? "sidebar open" : "sidebar"} data-testid="sidebar">
       <div className="brand" data-tauri-drag-region>
@@ -156,6 +165,24 @@ export function Sidebar(props: {
           onOpenBot={props.onProfile}
           onOpenTasks={() => props.onOpenTasks(props.profile)}
         />
+        {newsNames.length > 0 ? (
+          <div className="gateway-news" role="status" data-testid="gateway-news">
+            <p>
+              <strong>{props.t("gateways.newsTitle")}</strong>
+              <span>{newsNames.join(", ")}</span>
+            </p>
+            <button
+              className="ghost"
+              type="button"
+              aria-label={props.t("gateways.newsDismiss")}
+              title={props.t("gateways.newsDismiss")}
+              data-testid="gateway-news-dismiss"
+              onClick={props.onDismissNews}
+            >
+              ×
+            </button>
+          </div>
+        ) : null}
         <div className="section-head">
           <h2>{props.t("nav.bots")}</h2>
           <button

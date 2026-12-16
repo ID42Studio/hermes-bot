@@ -435,6 +435,8 @@ export function App() {
         gateways={chat.hostGateways}
         gatewayRoute={chat.gatewayRoute}
         onSwitchGateway={requestSwitch}
+        news={chat.gatewayNews}
+        onDismissNews={chat.dismissGatewayNews}
         onDeleteBot={(name) => chat.deleteBot(name)}
       />
       {/* The library opens a file through this session, so the panel is a child of it. */}
