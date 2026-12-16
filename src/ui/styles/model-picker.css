@@ -162,10 +162,17 @@
 }
 .model-foot {
   display: grid;
+  /* A nowrap chip row must not widen this grid. The menu clips overflow, so
+     the extra width was scrolled away and the model names left the screen. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
   margin: 6px -8px -8px;
   padding: 10px 10px 8px;
   border-top: 1px solid var(--border);
+}
+.model-foot > * {
+  min-width: 0;
 }
 .model-foot-label {
   margin: 0 0 6px;
@@ -177,6 +184,8 @@
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
 }
