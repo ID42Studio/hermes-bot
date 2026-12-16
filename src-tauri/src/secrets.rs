@@ -230,6 +230,22 @@ fn load_keyring(slot: Slot<'_>) -> Result<Option<Login>, String> {
     }
 }
 
+/// Read the entry back after a save. A keychain that accepts a write and then
+/// returns nothing (keyring's mock store, a locked or full vault, a Windows
+/// Credential Manager blob over its size limit) must not count as saved.
+fn verify_keyring(slot: Slot<'_>, login: &Login) -> Result<(), String> {
+    let expected = serde_json::to_string(login).map_err(|error| error.to_string())?;
+    match load_keyring(slot)? {
+        Some(stored)
+            if serde_json::to_string(&stored).map_err(|error| error.to_string())? == expected =>
+        {
+            Ok(())
+        }
+        Some(_) => Err("the keychain returned a different entry".into()),
+        None => Err("the keychain did not keep the entry".into()),
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 fn clear_keyring(slot: Slot<'_>) -> Result<(), String> {
     let entry = keyring_entry(slot)?;
@@ -268,10 +284,17 @@ pub fn save(dir: &Path, slot: Slot<'_>, login: &Login) -> Result<(), String> {
                 Err("locked|Android Keystore is only available on Android".into())
             }
         }
-        _ => match save_keyring(slot, login) {
-            Ok(()) => Ok(()),
+        _ => match save_keyring(slot, login).and_then(|()| verify_keyring(slot, login)) {
+            Ok(()) => {
+                // A file left by an earlier fallback would otherwise outlive
+                // the secret it stood in for.
+                let _ = remove_file(dir, slot);
+                Ok(())
+            }
             Err(error) => {
                 eprintln!("hermes-bot: system keychain unavailable ({error}); storing credentials in a private file");
+                // A stale keychain entry is read before the file, so it goes.
+                let _ = clear_keyring(slot);
                 save_file(dir, slot, login)
             }
         },
