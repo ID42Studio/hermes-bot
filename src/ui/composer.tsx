@@ -16,7 +16,7 @@ import {
 import { uploadFile, uploadImage } from "../attach/upload";
 import { isTauri } from "../bridge/link";
 import { type SendMode, type SlashCommand } from "../chat/native";
-import type { QuoteDraft } from "../chat/quote";
+import { quoteExcerpt, type QuoteDraft } from "../chat/quote";
 import { formatBytes as formatSize } from "../files/refs";
 import type { MessageKey } from "../i18n";
 import {
@@ -433,7 +433,7 @@ export function Composer(props: {
         <div className="quote-bar" data-testid="quote-bar">
           <span>
             <strong>{props.quote.author}</strong>
-            <span>{props.quote.excerpt}</span>
+            <span>{quoteExcerpt(props.quote.excerpt)}</span>
           </span>
           <button
             type="button"

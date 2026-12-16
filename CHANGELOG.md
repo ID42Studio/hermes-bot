@@ -11,6 +11,11 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - Activity rows no longer repeat the bot name, which the panel header already shows.
 - A delegation group draws its guide line from its label down its cards. The + in New schedule sits on the text line.
 - Conversations rows have inner padding, so the open row's highlight no longer touches the text. Archived is a small caps label.
+- An older conversation shows a neutral "Back to continuous chat" button above the messages. The yellow bar that repeated the conversation name, which the header already shows, is gone.
+
+### Fixed
+
+- A reply quote in the composer shows plain text instead of raw Markdown such as table pipes and dashes.
 
 ### Added
 

@@ -526,3 +526,28 @@
   background: var(--accent);
   border-color: var(--accent);
 }
+/* An older conversation is open. The header already names it, so this row only
+   offers the way back, in neutral colours: it is not a warning. */
+.stored-bar {
+  margin: 8px max(16px, calc((100% - 840px) / 2)) 0;
+}
+.stored-bar .quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.stored-bar .quiet:hover {
+  background: var(--bg-2);
+  color: var(--text);
+}
+.stored-bar svg {
+  width: 16px;
+  height: 16px;
+}
