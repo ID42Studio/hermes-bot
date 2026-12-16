@@ -31,8 +31,11 @@ http = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tauri-plugin-notification = "2"
 
+# keyring 3 has no store unless one is turned on for each OS. Without
+# windows-native or apple-native it falls back to its in-memory mock there:
+# the save "works" and the next read finds nothing.
 [target.'cfg(not(target_os = "android"))'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service"] }
+keyring = { version = "3", features = ["sync-secret-service", "windows-native", "apple-native"] }
 rfd = "0.15"
 
 # Tray and single-instance are desktop-only. Android and iOS keep both off so

@@ -10,6 +10,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Fixed
 
+- Signing in with a username and password on Windows (and macOS) no longer fails with "Usuário ou senha incorretos. (Sign in first)" while the same login works in the browser and on Linux. The `keyring` crate had only its Linux store turned on, so on Windows and macOS it used its in-memory mock: the sign-in was "saved", and the next step that reads it back to open the gateway found nothing. Windows Credential Manager and the macOS Keychain are now turned on, and every keychain save is read back; a keychain that does not keep the entry falls back to the private credentials file instead of losing the sign-in.
 - A new or duplicated bot whose create reply is lost (`request timed out: profiles.create`) no longer looks failed when the gateway did create it. A fresh profile seeds bundled skills and installs default plugins before the gateway answers, which can take minutes, so Hermes Bot now gives `profiles.create` five minutes instead of 30 seconds, as Hermes Desktop does, then reads the bot list again; a bot that is listed opens as if the reply had arrived. A failed create stays in the New bot dialog and no longer shows up as a banner in the conversation that was open.
 - The bot list is read again when the window regains focus or comes back into view, so a bot made elsewhere shows up without restarting the app.
 
