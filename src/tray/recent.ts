@@ -1,4 +1,5 @@
 import { AVATAR_SHAPES } from "../bots/avatar-shapes";
+import type { AvatarVisual } from "../bots/avatar-state";
 import { AVATAR_SWATCHES } from "../bots/colors";
 
 /** How many rows the tray's recent section keeps. */
@@ -21,6 +22,10 @@ export interface TrayCandidate {
   color: string;
   /** SVG path in the 32×32 avatar view, filled with `color`. */
   shape: string;
+  /** Where the state symbol sits, relative to the center. Most shapes are centered. */
+  signal?: readonly [number, number];
+  /** Same value the sidebar avatar paints. Missing means idle. */
+  visual?: AvatarVisual;
 }
 
 export interface TrayConversation {
@@ -28,6 +33,8 @@ export interface TrayConversation {
   title: string;
   color: string;
   shape: string;
+  signal?: readonly [number, number];
+  visual?: AvatarVisual;
 }
 
 interface StorageLike {
@@ -68,7 +75,16 @@ export function conversationsForOrder(
   return order.flatMap((id) => {
     const row = byId.get(id);
     if (!row) return [];
-    return [{ id: row.id, title: row.title, color: row.color, shape: row.shape }];
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        color: row.color,
+        shape: row.shape,
+        signal: row.signal,
+        visual: row.visual,
+      },
+    ];
   });
 }
 
@@ -107,18 +123,24 @@ export function trayItemLabel(title: string): string {
   return `${chars.slice(0, 40).join("")}…`;
 }
 
-/** Changes when the locale, the recent list, a name, a color, or a shape changes. */
+/**
+ * Changes when the locale, the recent list, a name, a color, a shape, a state,
+ * or the tooltip changes. A state change redraws that bot's menu icon.
+ */
 export function trayPublishKey(
   locale: string,
-  rows: readonly Pick<TrayConversation, "id" | "title" | "color" | "shape">[],
+  rows: readonly Pick<TrayConversation, "id" | "title" | "color" | "shape" | "visual">[],
+  tooltip = "",
 ): string {
   return JSON.stringify({
     locale,
+    tooltip,
     rows: rows.map((row) => ({
       id: row.id,
       title: row.title,
       color: row.color,
       shape: row.shape,
+      visual: row.visual ?? "idle",
     })),
   });
 }

@@ -21,6 +21,7 @@ fn main() {
             "debug_set",
             "move_task_to_back",
             "tray_set_menu",
+            "tray_set_activity",
         ]),
     ))
     .expect("failed to run tauri-build");

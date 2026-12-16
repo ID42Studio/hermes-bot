@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "../bridge/link";
+import type { AvatarVisual } from "../bots/avatar-state";
+import { AVATAR_LABEL_KEY } from "../bots/avatar-state";
 import { translate, type Locale } from "../i18n";
+import {
+  rasterizeTrayFrames,
+  trayActivityBot,
+  trayActivityKey,
+  trayAnimation,
+  type TrayActivityCandidate,
+} from "./activity";
 import { rasterizeTrayIcon } from "./icon";
 import {
   conversationsForOrder,
@@ -32,9 +41,46 @@ interface TrayAction {
   id?: string | null;
 }
 
+interface TrayActivityPayload {
+  /** Base64 PNGs. Empty puts the app icon back. */
+  frames: string[];
+  intervalMs: number;
+}
+
 async function publishTray(menu: TrayMenuPayload): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("tray_set_menu", { menu });
+}
+
+async function publishActivity(activity: TrayActivityPayload): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("tray_set_activity", { activity });
+}
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(
+    () => typeof matchMedia === "function" && matchMedia(REDUCED_MOTION).matches,
+  );
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const query = matchMedia(REDUCED_MOTION);
+    const sync = () => setReduced(query.matches);
+    query.addEventListener?.("change", sync);
+    return () => query.removeEventListener?.("change", sync);
+  }, []);
+  return reduced;
+}
+
+/** "Hermes Bot", or "Hermes Bot · Atlas: Working" while a bot is busy. */
+export function trayTooltip(
+  locale: Locale,
+  active: { title: string; visual: AvatarVisual } | null,
+): string {
+  const app = translate(locale, "app.name");
+  if (!active || active.visual === "idle") return app;
+  return `${app} · ${active.title}: ${translate(locale, AVATAR_LABEL_KEY[active.visual])}`;
 }
 
 /**
@@ -44,6 +90,8 @@ async function publishTray(menu: TrayMenuPayload): Promise<void> {
 export function useDesktopTray(input: {
   locale: Locale;
   conversations: readonly TrayCandidate[];
+  /** State per conversation id. Missing means idle. */
+  visuals: Readonly<Record<string, AvatarVisual>>;
   focusedId: string | null;
   onOpenConversation: (id: string) => void;
   onOpenSettings: () => void;
@@ -68,15 +116,63 @@ export function useDesktopTray(input: {
     storeRecentOrder(nextOrder);
   }, [nextOrder, order]);
 
+  // A fresh object arrives on every render. Key it so effects only rerun when a state changes.
+  const visualsKey = JSON.stringify(
+    input.conversations.map((row) => [row.id, input.visuals[row.id] ?? "idle"]),
+  );
+  const visualsRef = useRef(input.visuals);
+  visualsRef.current = input.visuals;
+
   const items = useMemo(() => {
     if (input.conversations.length === 0) return [];
+    const visuals = visualsRef.current;
     return conversationsForOrder(nextOrder, input.conversations).map((row) => ({
       id: row.id,
       title: trayItemLabel(row.title),
       color: row.color,
       shape: row.shape,
+      signal: row.signal,
+      visual: visuals[row.id] ?? "idle",
     }));
-  }, [input.conversations, nextOrder]);
+    // visualsKey stands in for the visuals object.
+  }, [input.conversations, nextOrder, visualsKey]);
+
+  // Every bot can drive the icon, not only the five in the menu. Recent ones win a tie.
+  const active = useMemo((): TrayActivityCandidate | null => {
+    const visuals = visualsRef.current;
+    const recent = new Set(nextOrder);
+    const ranked = [
+      ...conversationsForOrder(nextOrder, input.conversations),
+      ...input.conversations.filter((row) => !recent.has(row.id)),
+    ];
+    return trayActivityBot(
+      ranked.map((row) => ({
+        id: row.id,
+        title: trayItemLabel(row.title),
+        color: row.color,
+        shape: row.shape,
+        signal: row.signal,
+        visual: visuals[row.id] ?? "idle",
+      })),
+    );
+  }, [input.conversations, nextOrder, visualsKey]);
+
+  const reducedMotion = useReducedMotion();
+  const activityKey = trayActivityKey(active, reducedMotion);
+  const shownActivity = useRef("idle");
+  useEffect(() => {
+    if (!isDesktopShell()) return;
+    if (activityKey === shownActivity.current) return;
+    shownActivity.current = activityKey;
+    const animation = trayAnimation(active?.visual ?? "idle", reducedMotion);
+    const frames = active ? rasterizeTrayFrames(active, animation) : [];
+    void publishActivity({
+      frames: frames ?? [],
+      intervalMs: animation.intervalMs,
+    }).catch(() => {
+      shownActivity.current = "";
+    });
+  }, [active, activityKey, reducedMotion]);
 
   useEffect(() => {
     if (!isDesktopShell()) return;
@@ -99,7 +195,8 @@ export function useDesktopTray(input: {
     };
   }, []);
 
-  const fingerprint = trayPublishKey(input.locale, items);
+  const tooltip = trayTooltip(input.locale, active);
+  const fingerprint = trayPublishKey(input.locale, items, tooltip);
   const published = useRef("");
   useEffect(() => {
     if (!isDesktopShell()) return;
@@ -110,15 +207,15 @@ export function useDesktopTray(input: {
       openLabel: translate(input.locale, "tray.open"),
       settingsLabel: translate(input.locale, "tray.settings"),
       quitLabel: translate(input.locale, "tray.quit"),
-      tooltip: translate(input.locale, "app.name"),
+      tooltip,
       conversations: items.map((row) => ({
         id: row.id,
         title: row.title,
-        icon: rasterizeTrayIcon(row.shape, row.color),
+        icon: rasterizeTrayIcon(row),
       })),
     };
     void publishTray(menu).catch(() => {
       published.current = "";
     });
-  }, [fingerprint, input.locale, items]);
+  }, [fingerprint, input.locale, items, tooltip]);
 }
