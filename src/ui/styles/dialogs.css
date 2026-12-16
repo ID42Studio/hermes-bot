@@ -330,6 +330,40 @@ button.quiet.danger-text {
 .switch-row .switch {
   flex: none;
 }
+/* Above the phone side panel (90) and the document preview (100). */
+.modal.secure-modal {
+  z-index: 120;
+}
+.secure-form .secure-site,
+.secure-form .secure-origin,
+.secure-form .secure-var,
+.secure-form .note {
+  margin: 0;
+}
+.secure-form .secure-site {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.secure-form .secure-origin {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.secure-form .secure-var {
+  display: grid;
+  gap: 6px;
+}
+.secure-form .secure-var span {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.secure-form code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--bg-2);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
 /* About: the brand, a short list of facts, links out, and the copy button. */
 .about-hero {
   display: flex;

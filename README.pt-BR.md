@@ -54,7 +54,7 @@ A tela foi feita para ficar quieta. Você fala com um bot numa conversa contínu
 - Um Bot Chat contínuo por perfil. O histórico fica com aquele bot.
 - O fio acompanha a mensagem mais recente até você rolar para longe.
 - Salas, quando o gateway anuncia os métodos `groups`. Uma sala é um fio compartilhado, de dois a seis bots.
-- Aprovações, perguntas de esclarecimento e pedidos de segredo, respondidos no fio.
+- Aprovações e perguntas de esclarecimento, respondidas no fio. Um segredo, um acesso salvo, o desbloqueio de um gerenciador de senhas e um código de verificação abrem numa janela segura.
 - Respostas, anexos e comandos com barra.
 - Enquanto um turno roda: Ajustar a resposta, Colocar na fila, ou Parar e enviar.
 

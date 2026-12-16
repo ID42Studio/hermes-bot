@@ -260,6 +260,9 @@ describe("ephemeral status", () => {
     let waiting = applyRequest(thinkingActivity(1_000), "approval", 1_100);
     expect(waiting.slots[0]?.phase).toBe("waiting");
     expect(phaseForRequest("sudo")).toBe("waiting");
+    expect(phaseForRequest("vault.save_login")).toBe("answer");
+    expect(phaseForRequest("vault.unlock_prompt")).toBe("answer");
+    expect(phaseForRequest("vault.code")).toBe("answer");
     expect(livePhrase({ phase: "waiting", steps: 0, elapsedMs: 30_000 }).key).toBe(
       "live.waitingApproval",
     );

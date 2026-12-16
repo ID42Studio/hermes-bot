@@ -1,5 +1,6 @@
 import type { ServerRequest } from "../protocol/frames";
 import type { PreviewEntry } from "./preview";
+import { isVaultRequest } from "./native";
 import type { CronJob } from "../tasks/model";
 
 /** A server request still waiting for the user, wherever it came from. */
@@ -13,7 +14,7 @@ export interface Waiting {
 export function waitingKind(method: string): Waiting["kind"] | null {
   if (method === "approval" || method === "sudo") return "approval";
   if (method === "clarify") return "clarify";
-  if (method === "secret") return "secret";
+  if (method === "secret" || isVaultRequest(method)) return "secret";
   return null;
 }
 

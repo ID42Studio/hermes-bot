@@ -2307,7 +2307,17 @@ async function handleRpc(ws, frame, state, answers) {
     return;
   }
   if (method === "client.capabilities") {
-    ok(ws, id, { server_requests: ["approval", "clarify", "sudo", "secret"] });
+    ok(ws, id, {
+      server_requests: [
+        "approval",
+        "clarify",
+        "sudo",
+        "secret",
+        "vault.save_login",
+        "vault.unlock_prompt",
+        "vault.code",
+      ],
+    });
     return;
   }
   if (method === "profiles.list") {
@@ -2863,6 +2873,7 @@ async function runTurn(ws, state, answers, row, text) {
             profile: profileOf(state, row),
             request_id: `${kind}-1`,
             prompt: kind === "secret" ? "Enter the service token." : "sudo password.",
+            env_var: kind === "secret" ? "SERVICE_TOKEN" : undefined,
           },
     );
     row.openRequest = null;
@@ -2873,6 +2884,46 @@ async function runTurn(ws, state, answers, row, text) {
       row.running = false;
       return;
     }
+  }
+
+  if (
+    text.includes("NEEDS_VAULT_SAVE") ||
+    text.includes("NEEDS_VAULT_UNLOCK") ||
+    text.includes("NEEDS_VAULT_CODE")
+  ) {
+    const kind = text.includes("NEEDS_VAULT_SAVE")
+      ? "vault.save_login"
+      : text.includes("NEEDS_VAULT_UNLOCK")
+        ? "vault.unlock_prompt"
+        : "vault.code";
+    const params =
+      kind === "vault.save_login"
+        ? {
+            session_id: row.id,
+            origin: "http://127.0.0.1:9",
+            site: "notes",
+          }
+        : kind === "vault.unlock_prompt"
+          ? {
+              session_id: row.id,
+              backend: "notes",
+              display_name: "Notes",
+            }
+          : {
+              session_id: row.id,
+              site: "notes",
+              hint: "Code from the sign-in message.",
+            };
+    const result = await ask(ws, state, answers, kind, params);
+    row.openRequest = null;
+    if (!result || result.closed) {
+      const denial = "No answer. Nothing ran.";
+      emit(state, row, "message.complete", { text: denial, status: "interrupted" });
+      row.messages.push({ role: "assistant", text: denial, row_id: row.messages.length + 1 });
+      row.running = false;
+      return;
+    }
+    // The value is a password or a code. It stays in the reply frame and is not copied here.
   }
 
   emit(state, row, "reasoning.delta", { text: "Vou consultar isso. " });

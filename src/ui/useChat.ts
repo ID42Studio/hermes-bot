@@ -16,7 +16,7 @@ import {
   followUp,
   redactValue,
   rpcResult,
-  secretText,
+  sensitiveText,
   slashCommands,
   type SendMode,
   type SlashCommand,
@@ -1686,7 +1686,7 @@ export function useChat() {
   const answer = useCallback(
     (id: string | number, result: unknown) => {
       const prompt = promptsRef.current.find((item) => String(item.request.id) === String(id));
-      const secret = secretText(result);
+      const secret = sensitiveText(result);
       clientRef.current?.answer(id, rpcResult(result));
       setWaiting((current) => removeWaiting(current, id));
       setIndicator((state) => afterRequest(state, clearRequest(state.activity), Date.now()));
@@ -1705,8 +1705,9 @@ export function useChat() {
       void clientRef.current.request(follow.method, follow.params).catch((error) => {
         if (follow.quiet) {
           const message = error instanceof Error ? error.message : String(error);
+          const cleaned = secret.reduce((line, piece) => redactValue(line, piece), message);
           console.warn(
-            `[hermes-bot] request failed method=${follow.method} code=error message=${redactValue(message, secret) === message ? "error" : "[redacted]"}`,
+            `[hermes-bot] request failed method=${follow.method} code=error message=${cleaned === message ? "error" : "[redacted]"}`,
           );
           setActionError("");
           return;

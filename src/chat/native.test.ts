@@ -4,10 +4,13 @@ import {
   acceptsServerRequest,
   approvalChoices,
   classifySlash,
+  declinedValue,
   followUp,
   modelOptions,
   redactValue,
   rpcResult,
+  saveLoginAnswer,
+  sensitiveText,
   slashCommands,
   slashQuery,
 } from "./native";
@@ -19,6 +22,9 @@ describe("hermes native prompts", () => {
     expect(acceptsServerRequest("clarify")).toBe(true);
     expect(acceptsServerRequest("sudo")).toBe(true);
     expect(acceptsServerRequest("secret")).toBe(true);
+    expect(acceptsServerRequest("vault.save_login")).toBe(true);
+    expect(acceptsServerRequest("vault.unlock_prompt")).toBe(true);
+    expect(acceptsServerRequest("vault.code")).toBe(true);
     expect(acceptsServerRequest("preview.open")).toBe(false);
     expect(approvalChoices(["once", "deny"])).toEqual(["once", "deny", "session", "always"]);
   });
@@ -50,6 +56,22 @@ describe("hermes native prompts", () => {
     const line = redact(redactValue("request failed secret=hunter2 token hunter2", "hunter2"));
     expect(line).not.toContain("hunter2");
     expect(line).toContain("[redacted]");
+
+    const saved = saveLoginAnswer("  ada@example.test  ", 'quo"te');
+    expect(JSON.parse(saved.value)).toEqual({
+      identifier: "ada@example.test",
+      password: 'quo"te',
+    });
+    expect(declinedValue()).toEqual({ value: "" });
+    expect(followUp("vault.save_login", { session_id: "s1" }, saved)).toBeNull();
+    expect(followUp("vault.unlock_prompt", { session_id: "s1" }, { value: "master" })).toBeNull();
+    expect(followUp("vault.code", { session_id: "s1" }, { value: "123456" })).toBeNull();
+    const quiet = sensitiveText(saved).reduce(
+      (text, piece) => redactValue(text, piece),
+      `failed ${saved.value} and quo"te`,
+    );
+    expect(quiet).not.toContain("quo");
+    expect(quiet).not.toContain("ada@example.test");
   });
 
   it("routes slash text, lists commands, and edits a queued prompt", () => {

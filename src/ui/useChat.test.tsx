@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startMock } from "../../mock/gateway.mjs";
+import { declinedValue, saveLoginAnswer } from "../chat/native";
 import { useChat } from "./useChat";
 
 // The page origin above and the mock port must match: the browser build talks to
@@ -32,6 +33,16 @@ function chat(): Chat {
 async function waitFor(check: (chat: Chat) => boolean, label: string, timeoutMs = 4000) {
   const started = Date.now();
   while (!check(chat())) {
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting for ${label}`);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+  }
+}
+
+async function waitUntil(check: () => Promise<boolean>, label: string, timeoutMs = 4000) {
+  const started = Date.now();
+  while (!(await check())) {
     if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting for ${label}`);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 15));
@@ -181,6 +192,116 @@ describe("useChat against the mock gateway", () => {
       (chat) => messages(chat, "assistant").includes("Got it: NEEDS_APPROVAL deploy"),
       "the reply after approval",
     );
+  });
+
+  it("accepts vault prompts and answers them without writing the secret into the chat", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+
+    await run((chat) => chat.send("NEEDS_VAULT_SAVE"));
+    await waitFor(
+      (chat) => chat.prompts.some((prompt) => prompt.request.method === "vault.save_login"),
+      "the save-login prompt",
+    );
+    const save = chat().prompts.find((prompt) => prompt.request.method === "vault.save_login")!;
+    expect(save.request.params).toMatchObject({ origin: "http://127.0.0.1:9", site: "notes" });
+    await run((chat) =>
+      chat.answer(save.request.id, saveLoginAnswer("ada@example.test", "fixture-pw")),
+    );
+    expect(chat().waiting).toEqual([]);
+    expect(chat().actionError).toBe("");
+    await waitUntil(async () => {
+      const replies = (await fetch(`${ORIGIN}/mock/replies`).then((response) =>
+        response.json(),
+      )) as Array<{ result?: { value?: string } }>;
+      return replies.some((reply) => {
+        if (typeof reply.result?.value !== "string" || !reply.result.value.startsWith("{"))
+          return false;
+        const body = JSON.parse(reply.result.value) as { identifier?: string; password?: string };
+        return body.password === "fixture-pw" && body.identifier === "ada@example.test";
+      });
+    }, "the save-login reply");
+    const calls = (await fetch(`${ORIGIN}/mock/calls`).then((response) =>
+      response.json(),
+    )) as Array<{
+      method: string;
+      params: unknown;
+    }>;
+    expect(JSON.stringify(calls)).not.toContain("fixture-pw");
+    expect(JSON.stringify(chat().items)).not.toContain("fixture-pw");
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: NEEDS_VAULT_SAVE"),
+      "the reply after saving",
+    );
+    expect(messages(chat(), "assistant").join("\n")).not.toContain("fixture-pw");
+
+    await fetch(`${ORIGIN}/mock/replies?clear=1`);
+    await run((chat) => chat.send("NEEDS_VAULT_UNLOCK"));
+    await waitFor(
+      (chat) => chat.prompts.some((prompt) => prompt.request.method === "vault.unlock_prompt"),
+      "the unlock prompt",
+    );
+    const unlock = chat().prompts.find(
+      (prompt) => prompt.request.method === "vault.unlock_prompt",
+    )!;
+    expect(unlock.request.params).toMatchObject({ display_name: "Notes" });
+    await run((chat) => chat.answer(unlock.request.id, declinedValue()));
+    await waitUntil(async () => {
+      const replies = (await fetch(`${ORIGIN}/mock/replies`).then((response) =>
+        response.json(),
+      )) as Array<{ result?: { value?: string } }>;
+      return replies.some((reply) => reply.result?.value === "");
+    }, "the unlock refusal");
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: NEEDS_VAULT_UNLOCK"),
+      "the reply after keeping it locked",
+    );
+
+    await fetch(`${ORIGIN}/mock/replies?clear=1`);
+    await run((chat) => chat.send("NEEDS_VAULT_CODE"));
+    await waitFor(
+      (chat) => chat.prompts.some((prompt) => prompt.request.method === "vault.code"),
+      "the code prompt",
+    );
+    const code = chat().prompts.find((prompt) => prompt.request.method === "vault.code")!;
+    await run((chat) => chat.answer(code.request.id, { value: "123456" }));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: NEEDS_VAULT_CODE"),
+      "the reply after the code",
+    );
+    expect(JSON.stringify(chat().items)).not.toContain("123456");
+    expect(chat().actionError).toBe("");
+  });
+
+  it("still answers a secret with the value and request.answer", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    await fetch(`${ORIGIN}/mock/calls?clear=1`);
+    await run((chat) => chat.send("NEEDS_SECRET"));
+    await waitFor(
+      (chat) => chat.prompts.some((prompt) => prompt.request.method === "secret"),
+      "the secret prompt",
+    );
+    const secret = chat().prompts.find((prompt) => prompt.request.method === "secret")!;
+    expect(secret.request.params).toMatchObject({
+      env_var: "SERVICE_TOKEN",
+      prompt: "Enter the service token.",
+    });
+    await run((chat) => chat.answer(secret.request.id, { value: "fixture-token" }));
+    await waitUntil(async () => {
+      const calls = (await fetch(`${ORIGIN}/mock/calls`).then((response) =>
+        response.json(),
+      )) as Array<{ method: string; params: { result?: { value?: string } } }>;
+      return calls.some(
+        (call) => call.method === "request.answer" && call.params.result?.value === "fixture-token",
+      );
+    }, "request.answer");
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: NEEDS_SECRET"),
+      "the reply after the secret",
+    );
+    expect(messages(chat(), "assistant").join("\n")).not.toContain("fixture-token");
+    expect(chat().actionError).toBe("");
   });
 
   it("creates a bot and opens its chat", async () => {
