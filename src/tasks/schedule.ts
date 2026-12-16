@@ -70,7 +70,7 @@ export function formatWhen(value: string | number | null | undefined, locale: st
   return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-/** "hoje 13:00" / "amanhã 13:00" in the given zone. Other days stay an absolute date. */
+/** "hoje 13:00" / "amanhã 13:00", then "qua. 13:00" within a week, then "24/12 13:00". Another year keeps the full date. */
 export function nextRunPhrase(
   value: string | number | null | undefined,
   locale: "pt-BR" | "en",
@@ -98,7 +98,21 @@ export function nextRunPhrase(
   if (day === dayKey(now)) return locale === "pt-BR" ? `hoje ${time}` : `today ${time}`;
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   if (day === dayKey(tomorrow)) return locale === "pt-BR" ? `amanhã ${time}` : `tomorrow ${time}`;
-  return formatWhen(value, locale);
+  const ahead = date.getTime() - now.getTime();
+  if (ahead > 0 && ahead < 7 * 24 * 60 * 60 * 1000) {
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone }).format(date);
+    return `${weekday} ${time}`;
+  }
+  const sameYear =
+    new Intl.DateTimeFormat("en-CA", { year: "numeric", timeZone }).format(date) ===
+    new Intl.DateTimeFormat("en-CA", { year: "numeric", timeZone }).format(now);
+  if (!sameYear) return formatWhen(value, locale);
+  const dayMonth = new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone,
+  }).format(date);
+  return `${dayMonth} ${time}`;
 }
 
 export function formatElapsed(seconds: number): string {

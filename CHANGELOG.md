@@ -6,6 +6,11 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Changed
 
+- A scheduled task card keeps its switch beside the title. Run now, now labeled, and the ⋯ menu sit in a row under the text, so the text gets the card's width.
+- The next run reads "qua. 09:00" within a week and "24/12 09:00" later in the year, instead of the full date.
+- Activity rows no longer repeat the bot name, which the panel header already shows.
+- A delegation group draws its guide line from its label down its cards. The + in New schedule sits on the text line.
+- Conversations rows have inner padding, so the open row's highlight no longer touches the text. Archived is a small caps label.
 - An older conversation shows a neutral "Back to continuous chat" button above the messages. The yellow bar that repeated the conversation name, which the header already shows, is gone.
 
 ### Fixed
