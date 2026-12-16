@@ -8,6 +8,7 @@ export const ptBR = {
   "nav.rooms": "Salas",
   "nav.settings": "Ajustes",
   "nav.logout": "Sair",
+  "nav.account": "Conta",
   "nav.newBot": "Novo bot",
   "nav.newRoom": "Nova sala",
   "nav.menu": "Abrir a lista de bots",
@@ -20,8 +21,7 @@ export const ptBR = {
   "status.reconnecting": "Reconectando",
   "status.closed": "Desconectado",
   "onboarding.title": "Entrar no Hermes",
-  "onboarding.lead":
-    "O aplicativo guarda a senha no chaveiro do sistema e entra no gateway sem passar pelo navegador do webview.",
+  "onboarding.lead": "A senha fica guardada no chaveiro deste aparelho.",
   "onboarding.server": "Endereço do servidor",
   "onboarding.username": "Usuário",
   "onboarding.password": "Senha",
@@ -29,8 +29,7 @@ export const ptBR = {
   "onboarding.demo": "Usar o servidor de demonstração",
   "onboarding.insecure":
     "Este endereço não é https. A senha e as mensagens vão trafegar sem criptografia, e qualquer pessoa na rede pode lê-las. Use https, a menos que o gateway rode neste aparelho ou numa rede de sua confiança.",
-  "onboarding.browserNote":
-    "Nesta prévia no navegador, o login só funciona com o gateway de demonstração local. O aplicativo instalado pede o endereço do seu gateway. A URL de exemplo é só uma dica.",
+  "onboarding.browserNote": "Esta prévia no navegador só entra no servidor de demonstração local.",
   "onboarding.language": "Idioma",
   "settings.langEn": "English",
   "settings.langPt": "Português (Brasil)",
