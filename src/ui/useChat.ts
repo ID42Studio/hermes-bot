@@ -1,69 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hermesBotMeta } from "../bots/avatar";
-import { saveHermesColor, type ColorSaveOutcome } from "../bots/avatar-sync";
 import { addWaiting, removeWaiting, type Waiting } from "../chat/attention";
 import { openBotChat } from "../bots/bot-chat";
-import {
-  exportSessionText,
-  loadProfileSessions,
-  runSessionChange,
-  type SessionChange,
-  type StoredSession,
-} from "../bots/history";
-import {
-  deleteProfile,
-  loadBotSettings,
-  saveProfileModel,
-  saveSoul,
-  setMcpEnabled,
-  setSkillEnabled,
-  setToolsetEnabled,
-  testMcpServer,
-} from "../bots/settings";
-import {
-  readAvatarColors,
-  renameAvatarColor,
-  writeAvatarColor,
-  type ColorBook,
-} from "../bots/colors";
-import { RenameError } from "../bots/edit-dialog";
-import { saveBotGroup } from "../bots/groups";
-import { profileIdProblem } from "../bots/names";
+import { readAvatarColors, type ColorBook } from "../bots/colors";
 import {
   mergeRoomEvents,
   roomSupport,
-  roomMember,
   roomSendParams,
   type RoomLogEvent,
   type RoomSummary,
 } from "../bots/rooms";
-import {
-  disconnectTauri,
-  isTauri,
-  openBrowserGateway,
-  openTauriGateway,
-  renameProfileOnServer,
-} from "../bridge/link";
+import { disconnectTauri, isTauri, openBrowserGateway, openTauriGateway } from "../bridge/link";
 import { planRetry, radioOnline, sleepUnlessStopped } from "../bridge/retry";
 import {
   classifySlash,
   followUp,
-  modelOptions,
   redactValue,
   rpcResult,
   secretText,
   slashCommands,
-  type ModelOption,
   type SendMode,
   type SlashCommand,
 } from "../chat/native";
-import {
-  changeSessionPolicy,
-  notePolicyEvent,
-  notePolicySnapshot,
-  selectionAfter,
-  type PolicyFences,
-} from "../chat/session-policy";
+import { notePolicyEvent, notePolicySnapshot, type PolicyFences } from "../chat/session-policy";
 import {
   lastAssistantPreview,
   noteReply,
@@ -123,16 +81,6 @@ import { outgoingText, type ComposerDraft } from "../attach/model";
 import type { ChatFile } from "../files/refs";
 import { fetchCronJobs, readTask, type TaskRead } from "../tasks/load";
 import {
-  loadCronDraft,
-  loadCronRuns,
-  loadDeliveryTargets,
-  saveCronJob,
-  deleteCronJob,
-  setCronPaused,
-  triggerCronJob,
-  type CronDraft,
-} from "../tasks/cron-edit";
-import {
   applyTaskEvent,
   assembleWorking,
   cronResponseScoped,
@@ -147,11 +95,16 @@ import {
   selectCronJobs,
   sessionIdsOf,
   TASK_PANEL_POLL_MS,
-  type CronJob,
   type TaskBoard,
 } from "../tasks/model";
 import { logRequestFailure } from "../debug";
 import { readLocale, storeLocale, translate, type Locale } from "../i18n";
+import { useBotActions } from "./useBotActions";
+import { useBotSettings } from "./useBotSettings";
+import { useModels } from "./useModels";
+import { useRoomActions } from "./useRoomActions";
+import { useSessionHistory } from "./useSessionHistory";
+import { useTaskActions } from "./useTaskActions";
 import { phoneApp } from "./phone-nav";
 import { readSidePanelOpen } from "./side-panel-state";
 import { ProtocolError } from "../protocol/auth";
@@ -175,15 +128,12 @@ import {
   type QueuedPrompt,
 } from "../chat/queue";
 import {
-  botChatRow,
-  createdSessionId,
   indicatorAfterSnapshot,
   interruptGeneration,
   rosterWithout,
   snapshotGeneration,
   snapshotItems,
   snapshotRunning,
-  storedView,
   type SessionSnapshot,
 } from "../chat/session";
 import {
@@ -305,10 +255,6 @@ export function useChat() {
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const settledRef = useRef<Map<string, ShownPrompt[]>>(new Map());
   const [queue, setQueue] = useState<QueuedPrompt[]>([]);
-  const [models, setModels] = useState<ModelOption[]>([]);
-  const [modelId, setModelId] = useState("");
-  const [reasoning, setReasoning] = useState("medium");
-  const [fastMode, setFastMode] = useState(false);
   const queueRef = useRef(queue);
   const promptsRef = useRef(prompts);
   const sendRef = useRef<
@@ -1359,256 +1305,39 @@ export function useChat() {
     [loadRoomLog, noteAction],
   );
 
-  const pushAvatarColor = useCallback(
-    async (client: HermesClient, server: string, name: string, color: string) => {
-      const current = profilesRef.current.find((row) => row.name === name);
-      if (current && hermesBotMeta(current).meta.color === color) {
-        setAvatarColors(writeAvatarColor(server, name, ""));
-        return;
-      }
-      let outcome: ColorSaveOutcome = "failed";
-      try {
-        outcome = await saveHermesColor(client, name, color);
-      } catch (error) {
-        logRequestFailure("profiles.configure", error);
-      }
-      if (outcome !== "saved") {
-        setAvatarColors(writeAvatarColor(server, name, color));
-        return;
-      }
-      setAvatarColors(writeAvatarColor(server, name, ""));
-      setProfiles((rows) =>
-        rows.map((row) => {
-          if (row.name !== name) return row;
-          const { meta } = hermesBotMeta(row);
-          return { ...row, ui_meta: { ...row.ui_meta, "hermes-bots": { ...meta, color } } };
-        }),
-      );
-    },
-    [],
-  );
+  const { createBot, updateBot, moveBotToGroup } = useBotActions({
+    clientRef,
+    credentialsRef,
+    profilesRef,
+    profileRef,
+    serverUrl,
+    setAvatarColors,
+    setProfiles,
+    setBotPreviews,
+    setActionError,
+    setDrawerOpen,
+    noteAction,
+    openProfileChat,
+    refreshBotPreviews,
+    refreshRoomList,
+    loadProfiles,
+  });
 
-  const createBot = useCallback(
-    async (input: NewBotInput) => {
-      const client = clientRef.current;
-      if (!client) return;
-      const name =
-        input.name.trim().toLowerCase() === "default" ? "default" : input.name.trim().toLowerCase();
-      try {
-        await client.request("profiles.create", {
-          name,
-          description: input.description.trim(),
-          ...(input.soul.trim() ? { soul: input.soul } : {}),
-          share_auth: true,
-        });
-        if (/^#[0-9a-f]{6}$/i.test(input.color)) {
-          await pushAvatarColor(
-            client,
-            credentialsRef.current?.serverUrl || serverUrl,
-            name,
-            input.color,
-          );
-        }
-        const listed = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {
-          include_sessions: false,
-        });
-        const rows = listed.profiles ?? [];
-        setProfiles(rows);
-        void refreshBotPreviews(client, rows);
-        await openProfileChat(client, name);
-        setDrawerOpen(false);
-      } catch (error) {
-        noteAction("profiles.create", error);
-        throw error;
-      }
-    },
-    [noteAction, openProfileChat, refreshBotPreviews, serverUrl],
-  );
-
-  const updateBot = useCallback(
-    async (
-      name: string,
-      input: { name: string; description: string; color: string },
-    ): Promise<ProfileRow | null> => {
-      const client = clientRef.current;
-      if (!client) return null;
-      const description = input.description.trim();
-      const current = profilesRef.current.find((row) => row.name === name);
-      const requested = input.name.trim();
-      const server = credentialsRef.current?.serverUrl || serverUrl;
-      const shown = (current?.display_name || current?.name || name).trim();
-      const renaming = name === "default" ? requested !== shown : requested !== name;
-      if (renaming && name !== "default" && profileIdProblem(requested)) {
-        throw new Error("invalid_profile|Refused profile");
-      }
-      // The color goes to Hermes (ui_meta "hermes-bots"), before the rename so a failed
-      // PATCH does not drop it. Only a gateway that refuses it leaves a copy on this device.
-      if (/^#[0-9a-f]{6}$/i.test(input.color)) {
-        await pushAvatarColor(client, server, name, input.color);
-      }
-      if (!current || (current.description ?? "") !== description) {
-        await client.request("profiles.configure", { name, description });
-        setProfiles((rows) =>
-          rows.map((row) => (row.name === name ? { ...row, description } : row)),
-        );
-      }
-      if (!renaming) {
-        setActionError("");
-        return { ...(current ?? { name }), name, description };
-      }
-      try {
-        const renamed = await renameProfileOnServer(name, requested);
-        if (name === "default") {
-          const display = renamed.display_name || requested;
-          setProfiles((rows) =>
-            rows.map((row) =>
-              row.name === name ? { ...row, display_name: display, description } : row,
-            ),
-          );
-          setActionError("");
-          return { ...(current ?? { name }), name, display_name: display, description };
-        }
-        const nextName = renamed.name || requested;
-        setAvatarColors(renameAvatarColor(server, name, nextName));
-        setBotPreviews((currentPreviews) => {
-          if (!currentPreviews[name]) return currentPreviews;
-          const next = { ...currentPreviews, [nextName]: currentPreviews[name] };
-          delete next[name];
-          return next;
-        });
-        let rows = profilesRef.current.map((row) =>
-          row.name === name ? { ...row, name: nextName, display_name: nextName, description } : row,
-        );
-        try {
-          const listed = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {
-            include_sessions: false,
-          });
-          if (listed.profiles?.length) rows = listed.profiles;
-        } catch {
-          // The profile directory move can pause the gateway. Keep the local row.
-        }
-        setProfiles(rows);
-        if (profileRef.current === name) {
-          try {
-            await openProfileChat(client, nextName);
-          } catch {
-            // The renamed profile's gateway may still be restarting.
-          }
-        }
-        try {
-          await refreshRoomList(client);
-        } catch {
-          // Rooms can be listed again on the next poll.
-        }
-        setActionError("");
-        return (
-          rows.find((row) => row.name === nextName) ?? {
-            name: nextName,
-            display_name: nextName,
-            description,
-          }
-        );
-      } catch (error) {
-        const raw = error instanceof Error ? error.message : String(error);
-        throw new RenameError(raw);
-      }
-    },
-    [openProfileChat, refreshRoomList, serverUrl],
-  );
-
-  /** Move a bot to a roster section, or out of one when `group` is null. */
-  const moveBotToGroup = useCallback(
-    async (name: string, group: string | null) => {
-      const client = clientRef.current;
-      if (!client) return;
-      let outcome: Awaited<ReturnType<typeof saveBotGroup>>;
-      try {
-        outcome = await saveBotGroup(client, name, group);
-      } catch (error) {
-        noteAction("profiles.configure", error);
-        throw error;
-      }
-      if (outcome === "saved") {
-        await loadProfiles(client);
-        setActionError("");
-        return;
-      }
-      noteAction(
-        "profiles.configure",
-        new Error(
-          outcome === "unsupported"
-            ? "This gateway cannot store roster groups."
-            : "The group was not saved.",
-        ),
-      );
-      throw new Error(outcome === "unsupported" ? "group_unsupported" : "group_failed");
-    },
-    [loadProfiles, noteAction],
-  );
-
-  const createRoom = useCallback(
-    async (name: string, memberNames: string[]) => {
-      const client = clientRef.current;
-      if (!client) return;
-      const members = memberNames.map((memberName) => {
-        const row = profiles.find((profileRow) => profileRow.name === memberName);
-        return roomMember(row ?? { name: memberName });
-      });
-      const id = `room-${crypto.randomUUID()}`;
-      try {
-        await client.request("groups.create", { room_id: id, name: name.trim(), members });
-        await refreshRoomList(client);
-        await selectRoom(id);
-      } catch (error) {
-        noteAction("groups.create", error);
-        throw error;
-      }
-    },
-    [noteAction, profiles, refreshRoomList, selectRoom],
-  );
-
-  const renameRoom = useCallback(
-    async (id: string, name: string) => {
-      const client = clientRef.current;
-      if (!client || !name.trim()) return;
-      try {
-        await client.request("groups.rename", {
-          room_id: id,
-          event_id: crypto.randomUUID(),
-          name: name.trim(),
-        });
-        await refreshRoomList(client);
-        setActionError("");
-      } catch (error) {
-        noteAction("groups.rename", error);
-        throw error;
-      }
-    },
-    [noteAction, refreshRoomList],
-  );
-
-  const disbandRoom = useCallback(
-    async (id: string) => {
-      const client = clientRef.current;
-      if (!client) return;
-      try {
-        await client.request("groups.disband", { room_id: id });
-        if (roomRef.current === id) {
-          roomRef.current = null;
-          setRoomId(null);
-          setRoomEvents([]);
-          surfaceRef.current = "bot";
-          setSurface("bot");
-          await openProfileChat(client, profileRef.current);
-        }
-        await refreshRoomList(client);
-      } catch (error) {
-        noteAction("groups.disband", error);
-        throw error;
-      }
-    },
-    [noteAction, openProfileChat, refreshRoomList],
-  );
+  const { createRoom, renameRoom, disbandRoom, roomAct } = useRoomActions({
+    clientRef,
+    roomRef,
+    surfaceRef,
+    profileRef,
+    profiles,
+    setRoomId,
+    setRoomEvents,
+    setSurface,
+    setActionError,
+    noteAction,
+    openProfileChat,
+    refreshRoomList,
+    selectRoom,
+  });
 
   const send = useCallback(
     async (
@@ -1988,71 +1717,32 @@ export function useChat() {
     if (changed) setOwnedSessions([]);
   }, []);
 
-  const stopSubagent = useCallback(
-    async (id: string) => {
-      const client = clientRef.current;
-      const name = taskProfileRef.current || profileRef.current;
-      const session = sessionForProfile(name);
-      if (!client || !session) return;
-      const read = await readTask(client, "subagent.interrupt", {
-        session_id: session,
-        subagent_id: id,
-        profile: name,
-      });
-      if (!read.ok) return;
-      setBoard((current) => ({
-        ...current,
-        subagents: current.subagents.filter((row) => row.id !== id),
-      }));
-      void loadRoster(client);
-    },
-    [loadRoster, sessionForProfile],
-  );
-
-  const stopProcess = useCallback(
-    async (id: string) => {
-      const client = clientRef.current;
-      const name = taskProfileRef.current || profileRef.current;
-      const session = sessionForProfile(name);
-      if (!client || !session) return;
-      const read = await readTask(client, "process.kill", { session_id: session, process_id: id });
-      if (!read.ok) return;
-      setBoard((current) => ({
-        ...current,
-        processes: current.processes.filter((row) => row.id !== id),
-      }));
-      void loadRoster(client);
-    },
-    [loadRoster, sessionForProfile],
-  );
-
   const gatewayBase = useCallback(
     () => credentialsRef.current?.serverUrl || serverUrl,
     [serverUrl],
   );
 
-  const toggleJob = useCallback(
-    async (job: CronJob) => {
-      const client = clientRef.current;
-      const name = taskProfileRef.current || profileRef.current;
-      if (!client) return;
-      try {
-        await setCronPaused(gatewayBase(), name, job.id, !job.enabled);
-      } catch (error) {
-        const read = await readTask(client, "cron.manage", {
-          action: job.enabled ? "pause" : "resume",
-          name: job.id,
-          profile: name,
-        });
-        if (!read.ok) {
-          noteAction("cron.manage", error);
-          return;
-        }
-      }
-      await loadCron(client, name);
-    },
-    [gatewayBase, loadCron, noteAction],
-  );
+  const {
+    stopSubagent,
+    stopProcess,
+    toggleJob,
+    saveJob,
+    deleteJob,
+    runJob,
+    jobRuns,
+    deliveryTargets,
+    loadJob,
+  } = useTaskActions({
+    clientRef,
+    profileRef,
+    taskProfileRef,
+    gatewayBase,
+    setBoard,
+    noteAction,
+    sessionForProfile,
+    loadCron,
+    loadRoster,
+  });
 
   const editQueue = useCallback((id: string, text: string) => {
     queueRef.current = updateQueueText(queueRef.current, id, text);
@@ -2064,114 +1754,19 @@ export function useChat() {
     setQueue(queueRef.current);
   }, []);
 
-  const loadProfileModels = useCallback(
-    async (profileName: string) => {
-      const client = clientRef.current;
-      const read = async (payload: unknown) => modelOptions(payload);
-      if (client) {
-        try {
-          return read(
-            await client.request("model.options", { profile: profileName, session_id: "" }),
-          );
-        } catch {
-          // The REST catalog is the same payload the Webapp reads.
-        }
-      }
-      const base = credentialsRef.current?.serverUrl || serverUrl;
-      const url = new URL("/api/model/options", base.endsWith("/") ? base : `${base}/`);
-      url.searchParams.set("profile", profileName);
-      const response = await fetch(url, { credentials: "include" });
-      if (!response.ok) throw new Error(`http|HTTP ${response.status}`);
-      return read(await response.json());
-    },
-    [serverUrl],
-  );
-
-  /** Quiet loads run in the background and leave a failure for the menu to report. */
-  const loadModels = useCallback(
-    async (options?: { quiet?: boolean }) => {
-      const client = clientRef.current;
-      if (!client) return;
-      try {
-        const result = await client.request("model.options", {
-          profile: profileRef.current,
-          session_id: sessionRef.current ?? "",
-        });
-        const parsed = modelOptions(result);
-        setModels(parsed.models);
-        setModelId(parsed.current);
-        setReasoning(parsed.reasoning);
-        setFastMode(parsed.fast);
-      } catch (error) {
-        try {
-          const base = credentialsRef.current?.serverUrl || serverUrl;
-          const url = new URL("/api/model/options", base.endsWith("/") ? base : `${base}/`);
-          url.searchParams.set("profile", profileRef.current);
-          const response = await fetch(url, { credentials: "include" });
-          if (!response.ok) throw error;
-          const parsed = modelOptions(await response.json());
-          setModels(parsed.models);
-          setModelId(parsed.current);
-          setReasoning(parsed.reasoning);
-          setFastMode(parsed.fast);
-        } catch {
-          if (!options?.quiet) noteAction("model.options", error);
-        }
-      }
-    },
-    [noteAction, serverUrl],
-  );
-
-  const applyModel = useCallback(
-    async (patch: { model?: string; reasoning?: string; fast?: boolean }) => {
-      const client = clientRef.current;
-      const sessionId = sessionRef.current ?? "";
-      const previous = { model: modelId, reasoning, fast: fastMode };
-      const picked = selectionAfter(previous, patch, true);
-      setModelId(picked.model);
-      setReasoning(picked.reasoning);
-      setFastMode(picked.fast);
-      const restore = () => {
-        const back = selectionAfter(previous, patch, false);
-        setModelId(back.model);
-        setReasoning(back.reasoning);
-        setFastMode(back.fast);
-        setActionError(translate(locale, "model.failed"));
-      };
-      if (!client || !sessionId) {
-        restore();
-        return;
-      }
-      const stored = fencesRef.current.get(sessionId) ?? { revision: 0, generation: 0 };
-      const live = turnRef.current.generation;
-      const fences = {
-        revision: stored.revision,
-        generation: live != null && live > stored.generation ? live : stored.generation,
-      };
-      const option = patch.model ? models.find((model) => model.id === patch.model) : undefined;
-      try {
-        const updated = await changeSessionPolicy(client, {
-          sessionId,
-          profile: profileRef.current,
-          fences,
-          change: patch.model
-            ? { kind: "model", model: patch.model, provider: option?.provider || "" }
-            : patch.reasoning
-              ? { kind: "reasoning", effort: patch.reasoning }
-              : { kind: "fast", enabled: patch.fast === true },
-        });
-        fencesRef.current.set(sessionId, updated);
-        if (updated.generation > (turnRef.current.generation ?? 0)) {
-          turnRef.current = { ...turnRef.current, generation: updated.generation };
-        }
-        setActionError("");
-      } catch (error) {
-        logRequestFailure(patch.model || patch.reasoning ? "session.mutate" : "config.set", error);
-        restore();
-      }
-    },
-    [fastMode, locale, modelId, models, reasoning],
-  );
+  const { models, modelId, reasoning, fastMode, loadProfileModels, loadModels, applyModel } =
+    useModels({
+      clientRef,
+      credentialsRef,
+      profileRef,
+      sessionRef,
+      fencesRef,
+      turnRef,
+      serverUrl,
+      locale,
+      setActionError,
+      noteAction,
+    });
 
   const completeSlash = useCallback(async (query: string): Promise<SlashCommand[]> => {
     const client = clientRef.current;
@@ -2195,179 +1790,40 @@ export function useChat() {
     }
   }, []);
 
-  const roomAct = useCallback(
-    async (method: string, params: Record<string, unknown> = {}): Promise<string> => {
-      const client = clientRef.current;
-      const id = roomRef.current;
-      if (!client || !id) return "";
-      try {
-        await client.request(method, { room_id: id, ...params });
-        setActionError("");
-        return "";
-      } catch (error) {
-        noteAction(method, error);
-        return error instanceof Error && error.message ? error.message : "error";
-      }
-    },
-    [noteAction],
-  );
+  const {
+    retryChat,
+    loadHistory,
+    changeSession,
+    exportSession,
+    openStoredSession,
+    startConversation,
+    backToBotChat,
+  } = useSessionHistory({
+    clientRef,
+    profileRef,
+    surfaceRef,
+    sessionRef,
+    viewingStoredRef,
+    botChatIds,
+    gatewayBase,
+    setSessionId,
+    setHistoryPending,
+    setViewingStored,
+    setStoredTitle,
+    setChatLookupFailed,
+    setActionError,
+    applySnapshot,
+    noteAction,
+    openProfileChat,
+  });
 
-  const retryChat = useCallback(async () => {
-    const client = clientRef.current;
-    if (!client) return;
-    try {
-      await openProfileChat(client, profileRef.current);
-    } catch (error) {
-      noteAction("session.list", error);
-    }
-  }, [noteAction, openProfileChat]);
-
-  const loadHistory = useCallback(
-    async (query: string) => {
-      return loadProfileSessions(clientRef.current, gatewayBase(), profileRef.current, query);
-    },
-    [gatewayBase],
-  );
-
-  const changeSession = useCallback(
-    async (sessionId: string, change: SessionChange) => {
-      const client = clientRef.current;
-      if (!client) return;
-      await runSessionChange(client, profileRef.current, sessionId, change, gatewayBase());
-    },
-    [gatewayBase],
-  );
-
-  const exportSession = useCallback(
-    async (sessionId: string) => {
-      return exportSessionText(gatewayBase(), profileRef.current, sessionId);
-    },
-    [gatewayBase],
-  );
-
-  const openStoredSession = useCallback(
-    async (row: StoredSession) => {
-      const client = clientRef.current;
-      if (!client) return;
-      const name = profileRef.current;
-      setHistoryPending(true);
-      viewingStoredRef.current = !row.botChat;
-      try {
-        const snapshot = await client.request<SessionSnapshot>("session.resume", {
-          profile: name,
-          session_id: row.id,
-        });
-        if (profileRef.current !== name || surfaceRef.current !== "bot") return;
-        sessionRef.current = row.id;
-        setSessionId(row.id);
-        if (row.botChat) botChatIds.current[name] = row.id;
-        applySnapshot(snapshot);
-        const view = storedView(row);
-        setViewingStored(view.viewingStored);
-        setStoredTitle(view.title);
-        setHistoryPending(false);
-        setChatLookupFailed(false);
-        setActionError("");
-      } catch (error) {
-        viewingStoredRef.current = false;
-        setHistoryPending(false);
-        noteAction("session.resume", error);
-      }
-    },
-    [applySnapshot, noteAction],
-  );
-
-  const startConversation = useCallback(
-    async (title: string) => {
-      const client = clientRef.current;
-      if (!client) throw new Error("offline");
-      const name = profileRef.current;
-      const label = title.trim();
-      const created = await client.request<SessionSnapshot & { stored_session_id?: string }>(
-        "session.create",
-        {
-          profile: name,
-          title: label,
-          source: "gui",
-        },
-      );
-      if (profileRef.current !== name || surfaceRef.current !== "bot") return;
-      const id = createdSessionId(created);
-      if (!id) throw new FeatureError("session.create", new Error("no session id"));
-      sessionRef.current = id;
-      setSessionId(id);
-      viewingStoredRef.current = true;
-      applySnapshot(created);
-      setViewingStored(true);
-      setStoredTitle(label);
-      setHistoryPending(false);
-      setChatLookupFailed(false);
-      setActionError("");
-    },
-    [applySnapshot],
-  );
-
-  const backToBotChat = useCallback(async () => {
-    const client = clientRef.current;
-    const name = profileRef.current;
-    const id = botChatIds.current[name];
-    if (client && id) {
-      await openStoredSession(botChatRow(id));
-      return;
-    }
-    if (!client) return;
-    try {
-      await openProfileChat(client, name);
-    } catch (error) {
-      noteAction("session.list", error);
-    }
-  }, [noteAction, openProfileChat, openStoredSession]);
-
-  const saveJob = useCallback(
-    async (draft: CronDraft) => {
-      const name = taskProfileRef.current || profileRef.current;
-      await saveCronJob(gatewayBase(), name, draft);
-      const client = clientRef.current;
-      if (client) await loadCron(client, name);
-    },
-    [gatewayBase, loadCron],
-  );
-
-  const deleteJob = useCallback(
-    async (id: string) => {
-      const name = taskProfileRef.current || profileRef.current;
-      await deleteCronJob(gatewayBase(), name, id);
-      const client = clientRef.current;
-      if (client) await loadCron(client, name);
-    },
-    [gatewayBase, loadCron],
-  );
-
-  const runJob = useCallback(
-    async (id: string) => {
-      await triggerCronJob(gatewayBase(), taskProfileRef.current || profileRef.current, id);
-    },
-    [gatewayBase],
-  );
-
-  const jobRuns = useCallback(
-    async (id: string) => {
-      return loadCronRuns(gatewayBase(), taskProfileRef.current || profileRef.current, id);
-    },
-    [gatewayBase],
-  );
-
-  const deliveryTargets = useCallback(
-    async () => loadDeliveryTargets(gatewayBase()),
-    [gatewayBase],
-  );
-
-  const loadJob = useCallback(
-    async (draft: CronDraft) => {
-      return loadCronDraft(gatewayBase(), taskProfileRef.current || profileRef.current, draft);
-    },
-    [gatewayBase],
-  );
+  const botSettings = useBotSettings({
+    clientRef,
+    profileRef,
+    gatewayBase,
+    setProfiles,
+    openProfileChat,
+  });
 
   return {
     locale,
@@ -2386,68 +1842,7 @@ export function useChat() {
     openStoredSession,
     startConversation,
     backToBotChat,
-    loadBotSettings: useCallback(
-      (name: string) => loadBotSettings(gatewayBase(), name),
-      [gatewayBase],
-    ),
-    setSkill: useCallback(
-      (name: string, skill: string, enabled: boolean) =>
-        setSkillEnabled(gatewayBase(), name, skill, enabled),
-      [gatewayBase],
-    ),
-    setToolset: useCallback(
-      (name: string, toolset: string, enabled: boolean) =>
-        setToolsetEnabled(gatewayBase(), name, toolset, enabled),
-      [gatewayBase],
-    ),
-    setMcp: useCallback(
-      (name: string, server: string, enabled: boolean) =>
-        setMcpEnabled(gatewayBase(), name, server, enabled),
-      [gatewayBase],
-    ),
-    testMcp: useCallback(
-      (name: string, server: string) => testMcpServer(gatewayBase(), name, server),
-      [gatewayBase],
-    ),
-    saveSoul: useCallback(
-      (name: string, content: string) => saveSoul(gatewayBase(), name, content),
-      [gatewayBase],
-    ),
-    saveProfileModel: useCallback(
-      (name: string, assignment: { provider: string; model: string }) =>
-        saveProfileModel(gatewayBase(), name, assignment),
-      [gatewayBase],
-    ),
-    duplicateBot: useCallback(
-      async (source: string, name: string) => {
-        const client = clientRef.current;
-        if (!client) return;
-        await client.request("profiles.create", {
-          name: name.trim().toLowerCase(),
-          clone_from: source,
-          share_auth: true,
-        });
-        const listed = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {
-          include_sessions: false,
-        });
-        setProfiles(listed.profiles ?? []);
-        await openProfileChat(client, name.trim().toLowerCase());
-      },
-      [openProfileChat],
-    ),
-    deleteBot: useCallback(
-      async (name: string) => {
-        await deleteProfile(gatewayBase(), name);
-        const client = clientRef.current;
-        if (!client) return;
-        const listed = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {
-          include_sessions: false,
-        });
-        setProfiles(listed.profiles ?? []);
-        if (profileRef.current === name) await openProfileChat(client, "default");
-      },
-      [gatewayBase, openProfileChat],
-    ),
+    ...botSettings,
     saveJob,
     deleteJob,
     runJob,
