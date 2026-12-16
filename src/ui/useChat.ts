@@ -112,6 +112,7 @@ import { HermesClient } from "../protocol/client";
 import { explainFailure, FeatureError, type Failure } from "../protocol/failure";
 import {
   classifyDialFailure,
+  connectFailure,
   dialStatus,
   phaseAfterDialFailure,
   reconnectLoop,
@@ -196,10 +197,21 @@ function readDebugFlag(): boolean {
   }
 }
 
+function normalizeThrown(error: unknown): unknown {
+  if (typeof error === "string") return new Error(error);
+  if (error && typeof error === "object" && !(error instanceof Error) && "message" in error) {
+    const message = (error as { message: unknown }).message;
+    if (typeof message === "string") return new Error(message);
+  }
+  return error;
+}
+
 async function readTauriStatus(): Promise<{
   server_url: string;
   username: string;
   has_password: boolean;
+  auth?: string;
+  has_session?: boolean;
 } | null> {
   if (!isTauri()) return null;
   const { invoke } = await import("@tauri-apps/api/core");
@@ -232,6 +244,8 @@ export function useChat() {
     document.documentElement.lang = locale;
   }, [locale]);
   const [phase, setPhase] = useState<AppPhase>("boot");
+  const phaseRef = useRef<AppPhase>("boot");
+  phaseRef.current = phase;
   const [status, setStatus] = useState<LinkStatus>("idle");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [actionError, setActionError] = useState("");
@@ -239,6 +253,7 @@ export function useChat() {
   // The example address is a placeholder in the form, not this value.
   const [serverUrl, setServerUrl] = useState("");
   const [username, setUsername] = useState("");
+  const [authMode, setAuthMode] = useState<"password" | "oauth">("password");
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [avatarColors, setAvatarColors] = useState<ColorBook>(() => readAvatarColors());
   const [profile, setProfile] = useState("default");
@@ -1082,12 +1097,15 @@ export function useChat() {
   );
 
   const connectWith = useCallback(
-    async (credentials?: {
-      serverUrl: string;
-      username: string;
-      password: string;
-    }): Promise<Failure | null> => {
-      if (connectingRef.current) return null;
+    async (
+      credentials?: {
+        serverUrl: string;
+        username: string;
+        password: string;
+      },
+      options?: { nested?: boolean },
+    ): Promise<Failure | null> => {
+      if (connectingRef.current && !options?.nested) return null;
       connectingRef.current = true;
       stoppedRef.current = false;
       setIndicator(freshIndicator());
@@ -1095,6 +1113,7 @@ export function useChat() {
         credentialsRef.current = credentials;
         setServerUrl(credentials.serverUrl);
         setUsername(credentials.username);
+        setAuthMode("password");
       }
       setStatus(dialStatus);
       setFailure(null);
@@ -1125,10 +1144,58 @@ export function useChat() {
         setPhase((current) => phaseAfterDialFailure(current, outcome.auth));
         return outcome.failure;
       } finally {
-        connectingRef.current = false;
+        if (!options?.nested) connectingRef.current = false;
       }
     },
     [attachClient, noteAction, openSocket],
+  );
+
+  const connectCloud = useCallback(
+    async (serverUrl: string): Promise<"connected" | "cancelled" | Failure> => {
+      if (!isTauri()) {
+        const failure = { code: "cloud_desktop", detail: "" };
+        setFailure(failure);
+        setStatus("closed");
+        setPhase("onboarding");
+        return failure;
+      }
+      if (connectingRef.current) {
+        return { code: "oauth", detail: "Sign-in is already running." };
+      }
+      connectingRef.current = true;
+      stoppedRef.current = false;
+      const wasChat = phaseRef.current === "chat";
+      setStatus(wasChat ? "reconnecting" : "connecting");
+      setFailure(null);
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const saved = await invoke<{ server_url: string }>("cloud_sign_in", { serverUrl });
+        setAuthMode("oauth");
+        setServerUrl(saved.server_url);
+        setUsername("");
+        const failure = await connectWith(undefined, { nested: true });
+        if (failure) return failure;
+        return "connected";
+      } catch (error) {
+        const failure = connectFailure(normalizeThrown(error));
+        if (failure.code === "cancelled") {
+          setFailure(null);
+          setStatus(wasChat ? "open" : "closed");
+          return "cancelled";
+        }
+        if (wasChat) {
+          setStatus("open");
+          return failure;
+        }
+        setFailure(failure);
+        setStatus("closed");
+        setPhase("onboarding");
+        return failure;
+      } finally {
+        connectingRef.current = false;
+      }
+    },
+    [connectWith],
   );
 
   const reconnect = useCallback(async () => {
@@ -1174,6 +1241,7 @@ export function useChat() {
       if (cancelled) return;
       if (saved?.server_url) setServerUrl(saved.server_url);
       if (saved?.username) setUsername(saved.username);
+      if (saved?.auth === "oauth") setAuthMode("oauth");
       if (isTauri()) {
         try {
           const { invoke } = await import("@tauri-apps/api/core");
@@ -1188,7 +1256,7 @@ export function useChat() {
         }
       }
       if (cancelled) return;
-      if (saved?.has_password) {
+      if (saved?.has_session ?? saved?.has_password) {
         await connectWith();
       } else {
         setPhase("onboarding");
@@ -1888,6 +1956,8 @@ export function useChat() {
     settingsOpen,
     setSettingsOpen,
     connectWith,
+    connectCloud,
+    authMode,
     selectProfile,
     selectRoom,
     createBot,

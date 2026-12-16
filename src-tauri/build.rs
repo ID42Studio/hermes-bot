@@ -4,6 +4,7 @@ fn main() {
             "credentials_status",
             "credentials_save",
             "credentials_clear",
+            "cloud_sign_in",
             "gateway_connect",
             "gateway_disconnect",
             "gateway_send",

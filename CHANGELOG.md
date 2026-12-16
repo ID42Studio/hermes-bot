@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Hermes Cloud on the sign-in card. Paste a dashboard address and the installed app opens the system browser for the gateway's native PKCE sign-in. The access token and refresh token stay in the same keychain entry as a password. The websocket ticket is minted with `Authorization: Bearer`, then the chat uses `hermes-gateway-v1` as before. Username and password login is unchanged.
+
 ### Changed
 
 - On a computer with a mouse, bot and room rows no longer show the ⋯ button; a right click opens the menu. Keyboard focus still shows it, and touch screens keep it visible.

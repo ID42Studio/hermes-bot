@@ -18,6 +18,7 @@
     "allow-credentials-status",
     "allow-credentials-save",
     "allow-credentials-clear",
+    "allow-cloud-sign-in",
     "allow-gateway-connect",
     "allow-gateway-disconnect",
     "allow-gateway-send",

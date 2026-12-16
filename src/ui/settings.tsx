@@ -18,6 +18,8 @@ export function Settings(props: {
   setLocale: (locale: "pt-BR" | "en") => void;
   serverUrl: string;
   username: string;
+  authMode: "password" | "oauth";
+  onCloudSignIn: (serverUrl: string) => Promise<"connected" | "cancelled">;
   debugEnabled: boolean;
   debugPath: string;
   onDebug: (enabled: boolean) => void;
@@ -31,6 +33,8 @@ export function Settings(props: {
   const [user, setUser] = useState(props.username);
   const [theme, setTheme] = useTheme();
   const action = usePendingAction();
+  const cloud = props.authMode === "oauth";
+  const dirty = cloud ? server.trim() !== props.serverUrl.trim() : Boolean(password);
   const close = () => {
     if (action.pending) return;
     props.onClose();
@@ -39,14 +43,22 @@ export function Settings(props: {
     <Modal
       labelledBy="settings-title"
       testId="settings"
-      closeOnBackdrop={!password && !action.pending}
+      closeOnBackdrop={!dirty && !action.pending}
       locked={action.pending}
       onClose={close}
     >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!password || action.pending) return;
+          if (action.pending) return;
+          if (cloud) {
+            void action.run(async () => {
+              const result = await props.onCloudSignIn(server.trim());
+              if (result === "cancelled") action.finish();
+            }, props.t("error.http"));
+            return;
+          }
+          if (!password) return;
           void action.run(
             () => props.onSave({ serverUrl: server.trim(), username: user.trim(), password }),
             props.t("error.http"),
@@ -107,50 +119,75 @@ export function Settings(props: {
           ) : null}
           <p className="note">{props.t("settings.preferencesNote")}</p>
           <h3 className="form-section">{props.t("settings.account")}</h3>
-          <label>
-            {props.t("onboarding.server")}
-            <input
-              value={server}
-              placeholder={EXAMPLE_SERVER_URL}
-              data-testid="settings-server"
-              onChange={(event) => setServer(event.target.value)}
-              autoComplete="url"
-              spellCheck={false}
-              required
-            />
-          </label>
-          <InsecureServerNote t={props.t} serverUrl={server} />
-          <label>
-            {props.t("onboarding.username")}
-            <input
-              value={user}
-              data-testid="settings-username"
-              onChange={(event) => setUser(event.target.value)}
-              required
-            />
-          </label>
-          <label>
-            {props.t("onboarding.password")}
-            <input
-              value={password}
-              data-testid="settings-password"
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              autoComplete="current-password"
-            />
-          </label>
-          <p className="note">{props.t("settings.accountNote")}</p>
+          {cloud ? (
+            <>
+              <label>
+                {props.t("onboarding.dashboard")}
+                <input
+                  value={server}
+                  placeholder={EXAMPLE_SERVER_URL}
+                  data-testid="settings-server"
+                  onChange={(event) => setServer(event.target.value)}
+                  autoComplete="url"
+                  spellCheck={false}
+                  required
+                />
+              </label>
+              <InsecureServerNote
+                t={props.t}
+                serverUrl={server}
+                message="onboarding.insecureCloud"
+              />
+              <p className="note">{props.t("settings.cloudNote")}</p>
+            </>
+          ) : (
+            <>
+              <label>
+                {props.t("onboarding.server")}
+                <input
+                  value={server}
+                  placeholder={EXAMPLE_SERVER_URL}
+                  data-testid="settings-server"
+                  onChange={(event) => setServer(event.target.value)}
+                  autoComplete="url"
+                  spellCheck={false}
+                  required
+                />
+              </label>
+              <InsecureServerNote t={props.t} serverUrl={server} />
+              <label>
+                {props.t("onboarding.username")}
+                <input
+                  value={user}
+                  data-testid="settings-username"
+                  onChange={(event) => setUser(event.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                {props.t("onboarding.password")}
+                <input
+                  value={password}
+                  data-testid="settings-password"
+                  onChange={(event) => setPassword(event.target.value)}
+                  type="password"
+                  autoComplete="current-password"
+                />
+              </label>
+              <p className="note">{props.t("settings.accountNote")}</p>
+            </>
+          )}
         </LockedFields>
         <FormError text={action.error} />
         <PendingNote show={action.slow} text={props.t("pending.slowSaveSettings")} />
         <div className="choices">
           <button className="quiet" type="button" disabled={action.pending} onClick={close}>
-            {password ? props.t("nav.cancel") : props.t("nav.close")}
+            {dirty ? props.t("nav.cancel") : props.t("nav.close")}
           </button>
           <PendingButton
             pending={action.pending}
-            disabled={!password}
-            label={props.t("settings.save")}
+            disabled={cloud ? !server.trim() : !password}
+            label={cloud ? props.t("settings.cloudAgain") : props.t("settings.save")}
             pendingLabel={props.t("pending.saving")}
             testId="settings-save"
           />
