@@ -4,25 +4,27 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
-### Fixed
-
-- The first time a provider is chosen, Settings can save the key on the gateway before any model is picked. The model list is loaded after that save. If the key is stored and the model save fails, the list and the key status still appear. An authenticated provider that omits its auth fields stays an API-key provider.
-- A saved provider key can be replaced from Settings. Paste the new key and save. Leaving the field blank keeps the saved key, and Remove saved key stays available. An authenticated catalog row that omits the key name still updates the env entry the listing names for that provider, or the only saved password when the listing names no provider. Several unnamed saved passwords are left as they are.
+## [0.10.0] - 2026-12-16
 
 ### Added
 
-- Gateways registered on the Hermes host (Settings > Gateways in Hermes Desktop) show up in Hermes Bot after one sign-in. The account menu and Settings list them, and choosing one reopens the app on that gateway through the host relay (`/api/relay/<id>`, websocket with a one-use `relay_ticket`). The list lives on the host, so Hermes Bot stores only which gateway was last chosen. If bots are still working, Hermes Bot asks before switching.
+- Gateways registered on the Hermes host (Settings > Gateways in Hermes Desktop) show up in Hermes Bot after one sign-in. The account menu and Settings list them, and choosing one reopens the app on that gateway through the host relay (`/api/relay/<id>`, websocket with a one-use `relay_ticket`). The list lives on the host, so Hermes Bot stores only which gateway was last chosen. If a reply or a request is still in progress, Hermes Bot asks before switching. The reply continues on the gateway, and an open vault window is declined.
 - The account footer, Settings > Provider and About name the gateway in use.
 - Ctrl+Shift+1 to 9 switch to the host's gateways in list order, own first. The account menu shows each shortcut on desktop.
-- When a gateway of the host does not answer, Hermes Bot says so by name, keeps the host sign-in, and offers "Try again" and "Back to <host>" instead of the sign-in form. A refused relayed socket reads as `relay_unreachable` (403 or 5xx) or `relay_missing` (404), not as a wrong password.
+- When a gateway of the host does not answer, Hermes Bot says so by name, keeps the host sign-in, and offers "Try again" and "Back to <host>" instead of the sign-in form. A refused relayed socket reads as `relay_unreachable` (403 or 5xx) or `relay_missing` (404), not as a wrong password. A host that does not open other gateways reports `relay_unsupported`.
 - Coming back to a gateway of the host shows what moved while another one was open: the bot chats and rooms with new messages get the unread dot, and a dismissible note at the top of the list names them. Hermes Bot writes down each chat's message count, last line and room log position when it leaves a gateway, and compares them once on return. A plain restart shows no news.
 
 ### Changed
 
-- Sign-ins are stored as saved gateway connections, one keychain entry (`conn:<id>` under `dev.hermes.bot`) or Android Keystore file per connection, listed in `connections.json` without secrets. The first launch moves the existing sign-in, password or Hermes Cloud, into a connection named "Padrão" and removes the old entry only after the new one reads back. Nothing changes on screen yet; switching between connections comes next.
+- Sign-ins are stored as saved gateway connections, one keychain entry (`conn:<id>` under `dev.hermes.bot`) or Android Keystore file per connection, listed in `connections.json` without secrets. The first launch moves the existing sign-in, password or Hermes Cloud, into a connection named "Padrão" and removes the old entry only after the new one reads back. The saved connections are not listed on screen. Switching uses the host's gateway list.
 - Signing out forgets the secret of the active connection and keeps its address and user name for the next sign-in.
 - A Hermes Cloud token refreshed by the gateway connection is written back to the connection it came from.
 - The tray's recent list, dismissed failures and recent models are kept per connection. Theme, language and notifications stay global.
+
+### Fixed
+
+- The first time a provider is chosen, Settings can save the key on the gateway before any model is picked. The model list is loaded after that save. If the key is stored and the model save fails, the list and the key status still appear. An authenticated provider that omits its auth fields stays an API-key provider.
+- A saved provider key can be replaced from Settings. Paste the new key and save. Leaving the field blank keeps the saved key, and Remove saved key stays available. An authenticated catalog row that omits the key name still updates the env entry the listing names for that provider, or the only saved password when the listing names no provider. Several unnamed saved passwords are left as they are.
 
 ## [0.9.0] - 2026-12-16
 
@@ -436,7 +438,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.10.0
 [0.9.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.9.0
 [0.8.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.8.0
 [0.7.1]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.7.1
