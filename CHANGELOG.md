@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Settings can save a provider key and the main model on the gateway. Hermes Bot does not keep the key. New chats use that main model, and the open chat keeps the model chosen in the header.
+
 ### Changed
 
 - On a computer with a mouse, bot and room rows no longer show the ⋯ button; a right click opens the menu. Keyboard focus still shows it, and touch screens keep it visible.

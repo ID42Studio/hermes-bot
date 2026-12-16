@@ -866,6 +866,7 @@ export function App() {
           locale={chat.locale}
           setLocale={chat.setLocale}
           serverUrl={chat.serverUrl}
+          profile={chat.profile}
           username={chat.username}
           debugEnabled={chat.debugEnabled}
           debugPath={chat.debugPath}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { EXAMPLE_SERVER_URL } from "../config";
 import type { MessageKey } from "../i18n";
 import { Modal, ModalHead } from "./modal";
+import { ProviderConnection } from "./provider-connection";
 import {
   FormError,
   LockedFields,
@@ -17,6 +18,7 @@ export function Settings(props: {
   locale: string;
   setLocale: (locale: "pt-BR" | "en") => void;
   serverUrl: string;
+  profile: string;
   username: string;
   debugEnabled: boolean;
   debugPath: string;
@@ -30,23 +32,25 @@ export function Settings(props: {
   const [server, setServer] = useState(props.serverUrl);
   const [user, setUser] = useState(props.username);
   const [theme, setTheme] = useTheme();
+  const [providerBusy, setProviderBusy] = useState(false);
   const action = usePendingAction();
+  const busy = action.pending || providerBusy;
   const close = () => {
-    if (action.pending) return;
+    if (busy) return;
     props.onClose();
   };
   return (
     <Modal
       labelledBy="settings-title"
       testId="settings"
-      closeOnBackdrop={!password && !action.pending}
-      locked={action.pending}
+      closeOnBackdrop={!password && !busy}
+      locked={busy}
       onClose={close}
     >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!password || action.pending) return;
+          if (!password || busy) return;
           void action.run(
             () => props.onSave({ serverUrl: server.trim(), username: user.trim(), password }),
             props.t("error.http"),
@@ -58,10 +62,10 @@ export function Settings(props: {
           title={props.t("settings.title")}
           closeLabel={props.t("nav.close")}
           closeTestId="settings-close"
-          closeDisabled={action.pending}
+          closeDisabled={busy}
           onClose={close}
         />
-        <LockedFields locked={action.pending}>
+        <LockedFields locked={busy}>
           <h3 className="form-section">{props.t("settings.preferences")}</h3>
           <div className="field">
             <span id="settings-language">{props.t("onboarding.language")}</span>
@@ -106,6 +110,12 @@ export function Settings(props: {
             </p>
           ) : null}
           <p className="note">{props.t("settings.preferencesNote")}</p>
+          <ProviderConnection
+            t={props.t}
+            serverUrl={props.serverUrl}
+            profile={props.profile}
+            onBusy={setProviderBusy}
+          />
           <h3 className="form-section">{props.t("settings.account")}</h3>
           <label>
             {props.t("onboarding.server")}
@@ -144,7 +154,7 @@ export function Settings(props: {
         <FormError text={action.error} />
         <PendingNote show={action.slow} text={props.t("pending.slowSaveSettings")} />
         <div className="choices">
-          <button className="quiet" type="button" disabled={action.pending} onClick={close}>
+          <button className="quiet" type="button" disabled={busy} onClick={close}>
             {password ? props.t("nav.cancel") : props.t("nav.close")}
           </button>
           <PendingButton

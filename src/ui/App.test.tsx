@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startMock } from "../../mock/gateway.mjs";
 import { App } from "./App";
-import { installOverlayEscape } from "./overlays";
+import { installOverlayEscape, resetOverlayState } from "./overlays";
 
 // The page origin above and the mock port must match: the demo button signs in
 // to window.location.origin, as it does in the browser preview.
@@ -388,6 +388,57 @@ describe("App against the mock gateway", () => {
     expect((get("settings-username") as HTMLInputElement).value).toBe("demo");
     await click(get("settings-close"));
     expect(find("settings")).toBeNull();
+  });
+
+  it("saves a provider key on the gateway and clears it from the form", async () => {
+    await demoSignIn();
+    await click(byLabel("Settings"));
+    await waitFor(() => {
+      const select = find("provider-select");
+      return (
+        select instanceof HTMLSelectElement &&
+        Array.from(select.options).some((option) => option.value === "openai-api")
+      );
+    }, "the provider list");
+    expect((get("settings-save") as HTMLButtonElement).disabled).toBe(true);
+    await type(get("provider-select"), "openai-api");
+    await waitFor(() => find("provider-model") instanceof HTMLInputElement, "the model name field");
+    await type(get("provider-model"), "example-small");
+    await type(get("provider-key"), "fixture-key");
+    await click(get("provider-save"));
+    await waitFor(() => find("provider-saved") !== null, "the provider to save");
+    expect((get("provider-key") as HTMLInputElement).value).toBe("");
+    expect((get("settings-password") as HTMLInputElement).value).toBe("");
+    expect(text()).not.toContain("fixture-key");
+    expect(JSON.stringify(localStorage)).not.toContain("fixture-key");
+    expect(get("provider-key-status").textContent).toContain("A key is saved on the gateway.");
+
+    const env = await fetch(`${ORIGIN}/api/env`, { credentials: "include" }).then((response) =>
+      response.json(),
+    );
+    expect(env.OPENAI_API_KEY.is_set).toBe(true);
+    expect(JSON.stringify(env)).not.toContain("fixture-key");
+    const stored = await fetch(`${ORIGIN}/mock/provider`, { credentials: "include" }).then(
+      (response) => response.json(),
+    );
+    expect(stored).toMatchObject({
+      provider: "openai-api",
+      model: "example-small",
+      keys: { OPENAI_API_KEY: true },
+    });
+    expect(JSON.stringify(stored)).not.toContain("fixture-key");
+
+    await click(get("settings-close"));
+    expect(find("settings")).toBeNull();
+    installOverlayEscape();
+    await click(get("model-open"));
+    await waitFor(
+      () => document.querySelector("[data-testid='model-pin-mock-model']") !== null,
+      "the session model in the menu",
+    );
+    await press("Escape");
+    expect(document.querySelector("[data-testid='model-menu']")).toBeNull();
+    resetOverlayState();
   });
 
   it("asks before signing out, and cancel keeps the session", async () => {

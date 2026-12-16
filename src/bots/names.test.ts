@@ -18,5 +18,8 @@ describe("request log redaction", () => {
     expect(redact("password=hunter2 ticket: abc cookie=sid")).toBe(
       "password=[redacted] ticket=[redacted] cookie=[redacted]",
     );
+    expect(redact('api_key=fixture-key {"api_key":"fixture-key"}')).toBe(
+      'api_key=[redacted] {"api_key":"[redacted]"}',
+    );
   });
 });

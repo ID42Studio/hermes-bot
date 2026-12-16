@@ -20,6 +20,11 @@
     padding-bottom: var(--modal-pad);
     padding-left: max(16px, env(safe-area-inset-left, 0px));
   }
+  .provider-fields input,
+  .provider-fields select,
+  .provider-fields button {
+    min-height: 44px;
+  }
   .modal > .inline-full {
     width: 100%;
     max-width: none;
