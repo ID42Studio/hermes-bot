@@ -264,6 +264,9 @@ export const ptBR = {
   "error.oauth": "O painel não concluiu o acesso.",
   "error.browser": "Não foi possível abrir o navegador.",
   "error.cloud_desktop": "O acesso ao Hermes Cloud funciona no aplicativo instalado.",
+  "error.relay_unreachable": "O host Hermes não conseguiu alcançar este gateway.",
+  "error.relay_missing": "Este gateway não está mais no host Hermes.",
+  "error.relay_unsupported": "Este host Hermes não abre outros gateways.",
   "debug.enable": "Registrar diagnóstico",
   "debug.hint": "O arquivo guarda só o método e o código do erro, sem senha nem ticket.",
   "attach.open": "Anexar",
@@ -554,6 +557,11 @@ export const ptBR = {
   "gateways.switch": "Trocar",
   "gateways.switching": "Trocando…",
   "gateways.failed": "Não foi possível trocar de gateway.",
+  "gateways.unavailableTitle": "{name} não respondeu",
+  "gateways.unavailableLead":
+    "Seu login no host Hermes continua valendo. O outro gateway pode estar desligado ou fora do alcance do host.",
+  "gateways.retry": "Tentar de novo",
+  "gateways.retrying": "Tentando…",
   "gateways.busyTitle": "Trocar com {name} ocupado?",
   "gateways.busyBody":
     "Há uma resposta ou um pedido em andamento. A resposta continua no gateway e aparece quando você voltar. Uma janela do cofre aberta é recusada.",

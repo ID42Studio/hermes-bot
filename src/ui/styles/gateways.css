@@ -81,3 +81,17 @@
   border-radius: 50%;
   flex: none;
 }
+
+.menu-hint {
+  margin-left: auto;
+  padding-left: 12px;
+  font: inherit;
+  font-size: 0.78em;
+  color: var(--muted);
+}
+
+@media (pointer: coarse) {
+  .menu-hint {
+    display: none;
+  }
+}

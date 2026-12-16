@@ -263,6 +263,9 @@ export const en = {
   "error.oauth": "The dashboard could not finish sign-in.",
   "error.browser": "The browser could not be opened.",
   "error.cloud_desktop": "Hermes Cloud sign-in runs in the installed app.",
+  "error.relay_unreachable": "The Hermes host could not reach this gateway.",
+  "error.relay_missing": "This gateway is no longer on the Hermes host.",
+  "error.relay_unsupported": "This Hermes host does not open other gateways.",
   "debug.enable": "Record a diagnostic log",
   "debug.hint": "The file stores only the method and the error code, never the password or ticket.",
   "attach.open": "Attach",
@@ -550,6 +553,11 @@ export const en = {
   "gateways.switch": "Switch",
   "gateways.switching": "Switching…",
   "gateways.failed": "The gateway could not be changed.",
+  "gateways.unavailableTitle": "{name} did not answer",
+  "gateways.unavailableLead":
+    "Your sign-in to the Hermes host still works. The other gateway may be off or out of reach of the host.",
+  "gateways.retry": "Try again",
+  "gateways.retrying": "Trying…",
   "gateways.busyTitle": "Switch while {name} is busy?",
   "gateways.busyBody":
     "A reply or a request is still in progress. The reply goes on on the gateway and shows up when you come back. An open vault window is declined.",

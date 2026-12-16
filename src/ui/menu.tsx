@@ -11,6 +11,8 @@ export type MenuItem = {
   testId?: string;
   /** A colored dot before the label (a saved gateway connection). */
   swatch?: string;
+  /** A keyboard shortcut shown at the end of the item. */
+  hint?: string;
 };
 
 /**
@@ -125,6 +127,7 @@ export function Menu(props: {
                       style={{ background: item.swatch }}
                     />
                     <span>{item.label}</span>
+                    {item.hint ? <kbd className="menu-hint">{item.hint}</kbd> : null}
                   </>
                 ) : (
                   item.label

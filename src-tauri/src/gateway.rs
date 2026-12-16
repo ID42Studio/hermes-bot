@@ -133,7 +133,17 @@ impl Gateway {
                 .await
                 .map_err(|error| {
                     let refs = secret_refs(&hidden);
-                    let message = format!("network|{}", redact(&error.to_string(), &refs));
+                    let relayed = match &error {
+                        tokio_tungstenite::tungstenite::Error::Http(answer)
+                            if !login.relay.is_empty() =>
+                        {
+                            relay_socket_failure(answer.status().as_u16())
+                        }
+                        _ => None,
+                    };
+                    let message = relayed.map(str::to_string).unwrap_or_else(|| {
+                        format!("network|{}", redact(&error.to_string(), &refs))
+                    });
                     let _ = app.emit("gateway://state", format!("error:{message}"));
                     message
                 })?;
@@ -1042,6 +1052,21 @@ async fn read_ticket(response: reqwest::Response) -> Result<String, String> {
         .ok_or_else(|| "ticket|The server did not return a ticket".into())
 }
 
+/// What the host's answer to a relayed socket means. The host refuses with
+/// 401 when its own sign-in is missing and with 403 when it could not reach
+/// the other gateway (`webapp_relay_proxy`), so a 403 here is not the user's
+/// fault and must not send them back to sign in.
+fn relay_socket_failure(status: u16) -> Option<&'static str> {
+    match status {
+        401 => Some("unauthorized|The Hermes host session expired"),
+        403 | 502 | 503 | 504 => {
+            Some("relay_unreachable|The gateway did not answer through the Hermes host")
+        }
+        404 => Some("relay_missing|This gateway is no longer on the Hermes host"),
+        _ => None,
+    }
+}
+
 fn map_status(status: u16, stage: &str) -> Result<(), String> {
     match status {
         200..=299 => Ok(()),
@@ -1057,6 +1082,23 @@ fn map_status(status: u16, stage: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use futures_util::StreamExt;
+
+    #[test]
+    fn a_relay_refusal_is_not_a_wrong_password() {
+        assert!(relay_socket_failure(403)
+            .unwrap()
+            .starts_with("relay_unreachable|"));
+        assert!(relay_socket_failure(502)
+            .unwrap()
+            .starts_with("relay_unreachable|"));
+        assert!(relay_socket_failure(404)
+            .unwrap()
+            .starts_with("relay_missing|"));
+        assert!(relay_socket_failure(401)
+            .unwrap()
+            .starts_with("unauthorized|"));
+        assert_eq!(relay_socket_failure(500), None);
+    }
 
     #[tokio::test]
     async fn a_refresh_that_ends_after_a_switch_stays_with_its_connection() {
