@@ -15,6 +15,7 @@ import { PromptCard } from "./prompt-card";
 import type { ShownPrompt } from "../chat/clarify";
 import { useStick } from "./useStick";
 import { LiveStatus, type StatusFace } from "./live-status";
+import { BotAvatar } from "./bot-avatar";
 import { useChat } from "./useChat";
 import { Wing } from "./app-shared";
 
@@ -114,6 +115,16 @@ export function RoomTranscript(props: {
             serverUrl={props.serverUrl}
             profile={item.handle || ""}
             you={props.t("preview.you")}
+            face={
+              item.kind === "message" && item.role === "assistant"
+                ? props.faces?.find(
+                    (face) =>
+                      face.profile.name === item.handle ||
+                      face.label === item.actor ||
+                      face.profile.name === item.actor,
+                  )
+                : undefined
+            }
             onReply={props.onReply}
             onReveal={(excerpt) => {
               stick.release();
@@ -179,6 +190,8 @@ function MessageBubble(props: {
   you: string;
   onReply: (quote: QuoteDraft) => void;
   onReveal: (excerpt: string) => void;
+  /** In a room, the speaking bot's own shape and color beside its name. */
+  face?: StatusFace;
 }) {
   const tight = props.tight ? " tight" : "";
   const quoted = props.item.role === "user" ? splitQuoted(props.item.text) : null;
@@ -229,7 +242,16 @@ function MessageBubble(props: {
     <div className={`assistant-wrap${tight}`} data-message-id={props.item.id}>
       {who && !props.tight ? (
         <div className="bubble-who">
-          <i aria-hidden="true">{who.slice(0, 1).toUpperCase()}</i>
+          {props.face ? (
+            <BotAvatar
+              size={18}
+              profile={props.face.profile}
+              color={props.face.color}
+              label={props.face.label}
+            />
+          ) : (
+            <i aria-hidden="true">{who.slice(0, 1).toUpperCase()}</i>
+          )}
           <span>{who}</span>
         </div>
       ) : null}

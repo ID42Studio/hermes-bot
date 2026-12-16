@@ -320,18 +320,53 @@
   overflow: auto;
   padding: 16px;
 }
-.room-panel-name {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 500;
+.room-panel .panel-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding: 0 10px 0 4px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  align-self: flex-start;
 }
+.room-panel .panel-back svg {
+  width: 16px;
+  height: 16px;
+}
+/* One card of plain rows, like a menu, instead of a stack of bordered buttons. */
 .room-panel-actions {
   display: grid;
-  gap: 8px;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
 }
-.room-panel-actions button {
+.room-panel-actions button.room-action {
   width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
   text-align: left;
+}
+.room-panel-actions button.room-action:hover {
+  background: var(--bg-2);
+}
+.room-panel-actions button.room-action.danger-text {
+  color: var(--danger);
+}
+.room-panel-actions button.room-action.danger-text:hover {
+  background: var(--danger-soft);
+}
+.room-panel-sep {
+  height: 1px;
+  margin: 4px 8px;
+  border: 0;
+  background: var(--border);
 }
 .room-panel.inline-rename input {
   width: 100%;

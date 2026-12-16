@@ -6,6 +6,8 @@ export type MenuItem = {
   label: string;
   onSelect: () => void;
   danger?: boolean;
+  /** Draw a rule above this item, to set it apart (a destructive action last). */
+  separated?: boolean;
   testId?: string;
 };
 
