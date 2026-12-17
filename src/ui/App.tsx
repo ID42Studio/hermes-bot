@@ -319,6 +319,17 @@ export function App() {
                   }
                 : null
           }
+          saved={
+            chat.connectionBook.connections.length > 1 ||
+            (chat.connectionBook.connections.length > 0 && !chat.serverUrl)
+              ? {
+                  connections: chat.connectionBook.connections,
+                  // A new connection's form belongs to none of them yet.
+                  active: chat.serverUrl ? activeConnectionId : "",
+                  onPick: (id) => void chat.switchConnection(id),
+                }
+              : null
+          }
           unavailable={
             chat.gatewayRoute
               ? {
@@ -974,6 +985,25 @@ export function App() {
           gateways={chat.hostGateways}
           gatewayRoute={chat.gatewayRoute}
           onSwitchGateway={requestSwitch}
+          connections={
+            chat.connectionBook.connections.length > 0
+              ? {
+                  book: chat.connectionBook,
+                  onSwitch: requestConnection,
+                  onNew: () => {
+                    chat.setSettingsOpen(false);
+                    void chat.startNewConnection();
+                  },
+                  onEdit: chat.editConnection,
+                  onDisconnect: chat.disconnectOther,
+                  onRemove: chat.forgetConnection,
+                  onSignOut: () => {
+                    chat.setSettingsOpen(false);
+                    void chat.logout();
+                  },
+                }
+              : undefined
+          }
         />
       ) : null}
       {switchTarget !== null ? (

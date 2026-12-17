@@ -58,3 +58,31 @@ describe("connection scope", () => {
     expect(storage.getItem("hermes-bot.recent-models")).toBeNull();
   });
 });
+
+describe("purgeConnection", () => {
+  it("removes a connection's keys and its gateways', and nothing else", async () => {
+    const { purgeConnection } = await import("./connection-scope");
+    const data = new Map<string, string>([
+      ["hermes-bot.a.tray-recent", "1"],
+      ["hermes-bot.a@homelab.recent-models", "1"],
+      ["hermes-bot.gateway-left.a", "{}"],
+      ["hermes-bot.gateway-left.a@homelab", "{}"],
+      ["hermes-bot.ab.tray-recent", "keep"],
+      ["hermes-bot.gateway-left.ab", "keep"],
+      ["hermes-bot.theme", "keep"],
+    ]);
+    const storage = {
+      get length() {
+        return data.size;
+      },
+      key: (index: number) => [...data.keys()][index] ?? null,
+      removeItem: (key: string) => void data.delete(key),
+    };
+    purgeConnection("a", storage);
+    expect([...data.keys()].sort()).toEqual([
+      "hermes-bot.ab.tray-recent",
+      "hermes-bot.gateway-left.ab",
+      "hermes-bot.theme",
+    ]);
+  });
+});

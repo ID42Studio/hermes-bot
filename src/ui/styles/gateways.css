@@ -125,3 +125,77 @@
   padding: 0 6px;
   line-height: 1.4;
 }
+
+/* Settings > Connections */
+.connection-row {
+  flex-wrap: wrap;
+}
+.connection-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.connection-edit {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.connection-colors {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.connection-swatch {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+}
+.connection-swatch[aria-checked="true"] {
+  border-color: var(--text);
+}
+.connection-confirm {
+  display: grid;
+  gap: 6px;
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+}
+.gateway-badge.muted {
+  opacity: 0.8;
+}
+
+/* Sign-in: saved connections to pick from */
+.saved-connections ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.connection-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: transparent;
+}
+.connection-card.current {
+  border-color: var(--text-muted);
+}
+.connection-card.current:disabled {
+  opacity: 1;
+}
+.connection-row > .gateway-text {
+  flex: 1 1 160px;
+}
+.connection-row > .connection-actions {
+  margin-left: auto;
+}
