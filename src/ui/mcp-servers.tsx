@@ -1,3 +1,4 @@
+import { gatewayFailure } from "../gateway-text";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { PendingButton } from "./pending-action";
 import { ConfirmDialog } from "./dialogs";
@@ -69,7 +70,7 @@ function summary(server: McpRow, t: (key: MessageKey) => string): string {
 }
 
 function testText(result: McpTestResult, t: (key: MessageKey) => string): Note {
-  if (!result.ok) return { ok: false, text: result.error || t("bot.mcpFail") };
+  if (!result.ok) return { ok: false, text: gatewayFailure(t, result.error) || t("bot.mcpFail") };
   if (result.tools.length === 0) return { ok: true, text: t("bot.mcpOk") };
   const shown = result.tools.slice(0, 8).join(", ");
   const more = result.tools.length > 8 ? ", …" : "";
@@ -136,7 +137,8 @@ export function McpServers(props: {
       const result = await api.test(name);
       if (alive.current) note(name, testText(result, t));
     } catch (failure) {
-      if (alive.current) note(name, { ok: false, text: modalErrorText(failure, t) });
+      if (alive.current)
+        note(name, { ok: false, text: gatewayFailure(t, modalErrorText(failure, t)) });
     } finally {
       if (alive.current) setBusyRow("");
     }
@@ -153,7 +155,7 @@ export function McpServers(props: {
     } catch (failure) {
       if (!alive.current) return;
       setSignIn(null);
-      note(name, { ok: false, text: modalErrorText(failure, t) });
+      note(name, { ok: false, text: gatewayFailure(t, modalErrorText(failure, t)) });
       return;
     }
     if (!alive.current) {
@@ -165,7 +167,7 @@ export function McpServers(props: {
     if (flow.status === "error" || !flow.url) {
       flowRef.current = "";
       setSignIn(null);
-      note(name, { ok: false, text: flow.error || t("mcp.signInFailed") });
+      note(name, { ok: false, text: gatewayFailure(t, flow.error) || t("mcp.signInFailed") });
       return;
     }
     void openExternal(flow.url).catch(() => undefined);
@@ -180,7 +182,7 @@ export function McpServers(props: {
         if (!alive.current || flowRef.current !== flow.id) return;
         flowRef.current = "";
         setSignIn(null);
-        note(name, { ok: false, text: modalErrorText(failure, t) });
+        note(name, { ok: false, text: gatewayFailure(t, modalErrorText(failure, t)) });
         return;
       }
       if (!alive.current || flowRef.current !== flow.id) return;
@@ -195,7 +197,7 @@ export function McpServers(props: {
       if (next.status === "error") {
         flowRef.current = "";
         setSignIn(null);
-        note(name, { ok: false, text: next.error || t("mcp.signInFailed") });
+        note(name, { ok: false, text: gatewayFailure(t, next.error) || t("mcp.signInFailed") });
         return;
       }
       if (Date.now() - started > OAUTH_GIVE_UP_MS) {
@@ -286,7 +288,7 @@ export function McpServers(props: {
         );
       })
       .catch((failure: unknown) =>
-        note(server.name, { ok: false, text: modalErrorText(failure, t) }),
+        note(server.name, { ok: false, text: gatewayFailure(t, modalErrorText(failure, t)) }),
       );
   };
 

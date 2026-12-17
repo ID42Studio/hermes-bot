@@ -8,6 +8,20 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - CI tests the installed app on Linux, Windows and macOS. After each desktop build on `main` and on a tag, it installs the package the way a user would (the `.deb` with apt, the setup `.exe` silently, the `.app` as built), starts the mock gateway, and launches the app with `HERMES_BOT_SMOKE` set. The app signs in through the same commands as the sign-in form, waits for `gateway.ready`, checks that the secret reads back from the system keychain and not from the private-file fallback, removes the test connection, and exits with a report. A build that fails it is not uploaded or published. This is the check that would have caught the v0.10.0 Windows sign-in bug. Run it locally with `node scripts/smoke-installed-app.mjs <app binary>` (on Linux, inside `xvfb-run -a scripts/with-test-keyring.sh`). Pull requests still run only the `check` job.
 
+### Changed
+
+- Settings opens on a short list instead of one long scroll: General (language, appearance, notifications, diagnostic log), Account and connections, and Gateway (model provider and the host's gateways), then Bot access and About. Each row says what is set ("English · Light", "Casa · ada@casa.example", "Open: “Homelab” · provider and gateways"). A section opens in place of the list, with "‹ Settings" above its title; Escape and the Android back key go back to the list first, then close. Every section keeps the same window height, so moving between them does not jump.
+- Account and connections no longer repeats the address and user fields when saved connections hold them. It shows who is signed in where, with Sign out (and Sign in again for Hermes Cloud), says that the sign-in form keeps the address and user for a change of either or of the password, and lists the connections. The browser preview, which has no saved connections, keeps the form.
+- Edit bot says how each tab saves. Profile and Model and persona say their changes apply when you save. Tools and Access say they save each change right away and show only Close, unless another tab still has unsaved edits ("Still to save: Profile."), which Save writes from any tab. The discard question says Tools and Access stay as they are. The notes at the top of Tools and Access that said the same are gone.
+- The account footer says where the app is as Connection › Gateway ("■ Casa › ● Homelab"), and screen readers hear "Connection “Casa”, Gateway “Homelab”". A saved connection (a host) has a rounded square mark and a gateway a round dot, in the footer, the account menu and Settings, so the two no longer look alike.
+- Switching to another connection or gateway shows a screen that names where it is going ("Switching connection · Cliente X") from the moment it starts until the next one shows its chat or its sign-in, instead of the old window sitting still while the app starts over.
+- Connector problems are written from the account's status code in the app's language ("The Google Calendar sign-in expired. Sign in again."), with the gateway's own words on hover. Known apps (Gmail, Google Calendar, Notion, Slack, GitHub and others) and catalog categories get a description in the app's language. Common MCP server failures read in the app's language too: 401, 403, 404, a refused connection, a timeout, an unknown address, a missing command, a certificate error and 5xx. Anything else still shows as the gateway wrote it.
+
+### Fixed
+
+- The account menu no longer runs off the left edge of the window when an entry has a long name and a shortcut: it opens from the footer's left edge and grows to the right.
+- Settings › Connections pointed to "Gateways", which is now the Gateway section; the note says Settings › Gateway.
+
 ## [0.13.0] - 2026-12-17
 
 ### Changed

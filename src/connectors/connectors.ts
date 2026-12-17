@@ -91,6 +91,8 @@ export interface ConnectorCard {
   state: ConnectorState;
   accounts: ConnectorAccount[];
   statusReason: string;
+  /** The status code behind `statusReason` ("expired"), or "" when none. */
+  statusCode: AccountStatus | "";
 }
 
 /** One app in an open sign-in (`ConnectionOperationTarget`). */
@@ -276,10 +278,9 @@ export function joinConnectors(input: {
     let state: ConnectorState = connection ?? "available";
     if (blockedAbove(input.policy, slug)) state = "blocked";
     else if (!enabledForBot(input.policy, slug) || row?.enabled === false) state = "off";
-    const reason =
-      accounts.find((account) => account.status !== "active")?.statusReason ||
-      row?.statusReason ||
-      "";
+    const troubled = accounts.find((account) => account.status !== "active");
+    const reason = troubled?.statusReason || row?.statusReason || "";
+    const code = troubled?.status ?? row?.connectionStatus ?? "";
     return {
       slug,
       name: entry?.name ?? humanName(slug),
@@ -289,6 +290,7 @@ export function joinConnectors(input: {
       state,
       accounts,
       statusReason: reason,
+      statusCode: code === "active" ? "" : code,
     };
   });
 }

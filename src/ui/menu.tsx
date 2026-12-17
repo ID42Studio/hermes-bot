@@ -9,8 +9,9 @@ export type MenuItem = {
   /** Draw a rule above this item, to set it apart (a destructive action last). */
   separated?: boolean;
   testId?: string;
-  /** A colored dot before the label (a saved gateway connection). */
+  /** A colored mark before the label: a gateway's dot, or a connection's square. */
   swatch?: string;
+  swatchShape?: "dot" | "square";
   /** A keyboard shortcut shown at the end of the item. */
   hint?: string;
 };
@@ -125,7 +126,9 @@ export function Menu(props: {
                   <>
                     <i
                       aria-hidden="true"
-                      className="connection-dot"
+                      className={
+                        item.swatchShape === "square" ? "connection-dot square" : "connection-dot"
+                      }
                       style={{ background: item.swatch }}
                     />
                     <span>{item.label}</span>

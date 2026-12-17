@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { findGateway, gatewayColor, GATEWAY_COLORS, parseHostGateways } from "./gateways";
+import {
+  arrivalDone,
+  findGateway,
+  gatewayColor,
+  GATEWAY_COLORS,
+  parseHostGateways,
+} from "./gateways";
 import { apiBase } from "./protocol/relay";
 
 const REGISTRY = {
@@ -56,5 +62,17 @@ describe("host gateways", () => {
       "https://h.example/api/relay/home%20lab",
     );
     expect(apiBase("https://h.example/sub", "a")).toBe("https://h.example/sub/api/relay/a");
+  });
+});
+
+describe("switch screen", () => {
+  const arrival = { kind: "connection" as const, name: "Casa", color: "#2a3cc7", from: 3 };
+  it("stays while the old app leaves and the new one boots", () => {
+    expect(arrivalDone(arrival, 3, false)).toBe(false);
+    expect(arrivalDone(arrival, 4, true)).toBe(false);
+  });
+  it("goes once the new app shows its chat or sign-in", () => {
+    expect(arrivalDone(arrival, 4, false)).toBe(true);
+    expect(arrivalDone(null, 4, false)).toBe(false);
   });
 });

@@ -128,6 +128,14 @@ describe("Connectors", () => {
     expect(get("connectors-account-conn_gmail_work").textContent).toContain("work");
     expect(get("connectors-state-google_calendar").textContent).toBe("Needs sign-in");
     expect(find("connectors-reconnect-conn_calendar")).not.toBeNull();
+    // The gateway's English reason gives way to one from the status code.
+    const calendar = get("connectors-app-google_calendar").textContent ?? "";
+    expect(calendar).toContain("The Google Calendar sign-in expired. Sign in again.");
+    expect(calendar).not.toContain("The Google sign-in expired.");
+    // The Access tab saves each change at once: the footer says so, with no Save.
+    expect(get("edit-save-mode").dataset.mode).toBe("instant");
+    expect(get("edit-save-mode").textContent).toBe("This tab saves each change right away.");
+    expect(find("save-bot")).toBeNull();
     // Slack is turned off for this bot, so it shows with a way back on.
     expect(get("connectors-state-slack").textContent).toBe("Off");
     expect(find("connectors-on-slack")).not.toBeNull();

@@ -197,6 +197,8 @@ describe("switching gateways on the Hermes host", () => {
   it("shows the gateways in Settings and names the provider's gateway", async () => {
     await click(get("account-menu"));
     await click(get("account-settings"));
+    expect(get("settings-open-gateway").textContent).toContain("Este computador");
+    await click(get("settings-open-gateway"));
     await waitFor(
       () => document.querySelector('[data-testid="gateways-section"]') !== null,
       "the section",

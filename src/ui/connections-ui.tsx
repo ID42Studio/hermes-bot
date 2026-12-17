@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { SavedConnection } from "../connections";
 import type { MessageKey } from "../i18n";
 import { hostOf } from "./app-shared";
-import { GatewayDot, named } from "./gateways-ui";
+import { ConnectionMark, named } from "./gateways-ui";
 import { StatusChip } from "./integration-row";
 import { Menu } from "./menu";
 
@@ -50,7 +50,7 @@ function ConnectionRow(props: {
   const id = `connection-${item.id}`;
   return (
     <li className="gateway-row connection-row" data-testid={id}>
-      <GatewayDot color={mode === "edit" ? color : item.color} size="md" />
+      <ConnectionMark color={mode === "edit" ? color : item.color} size="md" />
       {mode === "edit" ? (
         <span className="connection-edit">
           <input
@@ -263,7 +263,7 @@ export function SavedConnectionCards(props: {
               disabled={props.disabled || item.id === props.active}
               onClick={() => props.onPick(item.id)}
             >
-              <GatewayDot color={item.color} size="md" />
+              <ConnectionMark color={item.color} size="md" />
               <span className="gateway-text">
                 <strong>{item.name}</strong>
                 <small>{connectionWhere(t, item)}</small>

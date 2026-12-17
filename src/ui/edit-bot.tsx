@@ -17,6 +17,7 @@ import {
   modalErrorText,
   persistPersona,
   profileDirty,
+  saveMode,
   profileNameLiveProblem,
   soulDirty,
   type ModelChoice,
@@ -24,6 +25,12 @@ import {
 import type { BotSettings } from "../bots/settings";
 import type { MessageKey } from "../i18n";
 import type { ProfileRow } from "./useChat";
+
+/** The tabs a footer note can name. */
+const TAB_LABEL = {
+  profile: "bot.tabProfile",
+  soul: "bot.tabSoul",
+} as const satisfies Record<string, MessageKey>;
 
 function liveNameError(
   isDefault: boolean,
@@ -205,6 +212,7 @@ export function EditBotDialog(props: {
     setError("");
   };
 
+  const mode = saveMode(tab, { profile: profileChanged, soul: personaChanged });
   const profileReady = profileChanged && !nameError;
   const dirty = profileChanged || personaChanged;
   const canSave =
@@ -565,7 +573,6 @@ export function EditBotDialog(props: {
                 ) : null}
                 {tab === "tools" ? (
                   <div data-testid="settings-tools-panel">
-                    <p className="note tools-instant">{t("bot.toolsInstant")}</p>
                     {!settings ? <p className="note">{t("bot.modelLoading")}</p> : null}
                     {manyTools ? (
                       <label>
@@ -785,6 +792,22 @@ export function EditBotDialog(props: {
           </>
         ) : (
           <>
+            <p
+              className={
+                mode.kind === "instant" && !mode.pending.length ? "footer-note ok" : "footer-note"
+              }
+              data-testid="edit-save-mode"
+              data-mode={mode.kind}
+            >
+              {mode.kind === "form"
+                ? t("bot.saveForm")
+                : mode.pending.length
+                  ? t("bot.savePending").replace(
+                      "{tabs}",
+                      mode.pending.map((key) => t(TAB_LABEL[key])).join(", "),
+                    )
+                  : t("bot.saveInstant")}
+            </p>
             <button
               type="button"
               className="quiet"
@@ -793,15 +816,17 @@ export function EditBotDialog(props: {
             >
               {dirty ? t("nav.cancel") : t("nav.close")}
             </button>
-            <PendingButton
-              type="button"
-              pending={phase === "saving" && busy === "save"}
-              disabled={!canSave && !(phase === "saving" && busy === "save")}
-              label={phase === "saved" && !dirty ? t("bot.saved") : t("bot.save")}
-              pendingLabel={t("pending.saving")}
-              testId="save-bot"
-              onClick={saveAll}
-            />
+            {mode.showSave || phase === "saving" ? (
+              <PendingButton
+                type="button"
+                pending={phase === "saving" && busy === "save"}
+                disabled={!canSave && !(phase === "saving" && busy === "save")}
+                label={phase === "saved" && !dirty ? t("bot.saved") : t("bot.save")}
+                pendingLabel={t("pending.saving")}
+                testId="save-bot"
+                onClick={saveAll}
+              />
+            ) : null}
           </>
         )}
       </footer>

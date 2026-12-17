@@ -24,6 +24,8 @@ import { TasksPanel } from "./tasks-panel";
 import { EditBotDialog } from "./edit-bot";
 import { ModelPicker } from "./model-picker";
 import { allGateways } from "./gateways-ui";
+import { announceArrival, gatewayColor } from "../gateways";
+import { useSwitchScreen } from "./switch-screen";
 import { switchTargets } from "../connections";
 import { QuickSwitcher, useAttention, useShortcuts } from "./attention-ui";
 import { ensureNotifyPermission, readNotifyEnabled, storeNotifyEnabled } from "./notify";
@@ -71,8 +73,29 @@ export function App() {
     id: string;
   } | null>(null);
   const multiGateway = Boolean(chat.hostGateways && chat.hostGateways.others.length > 0);
-  const runSwitch = (target: { kind: "gateway" | "connection"; id: string }) =>
-    target.kind === "gateway" ? chat.switchGateway(target.id) : chat.switchConnection(target.id);
+  /** Name the destination on the switch screen, then leave for it. */
+  const runSwitch = (target: { kind: "gateway" | "connection"; id: string }) => {
+    announceSwitch(target);
+    return target.kind === "gateway"
+      ? chat.switchGateway(target.id)
+      : chat.switchConnection(target.id);
+  };
+  const announceSwitch = (target: { kind: "gateway" | "connection"; id: string }) => {
+    if (target.kind === "connection") {
+      const item = chat.connectionBook.connections.find((row) => row.id === target.id);
+      if (item) announceArrival({ kind: "connection", name: item.name, color: item.color });
+      return;
+    }
+    const list = chat.hostGateways;
+    const gateway = list ? allGateways(list).find((row) => row.id === target.id) : undefined;
+    if (gateway && list) {
+      announceArrival({
+        kind: "gateway",
+        name: gateway.label,
+        color: gatewayColor(gateway.id, list.others),
+      });
+    }
+  };
   const askSwitch = (target: { kind: "gateway" | "connection"; id: string }) => {
     chat.setSettingsOpen(false);
     const busy =
@@ -279,9 +302,19 @@ export function App() {
   }, [modelsWanted, loadModels, chat.profile, chat.sessionId]);
 
   const chrome = frame === "system" ? null : <WindowChrome mode={frame} t={t} dragStrip />;
+  const switchScreen = useSwitchScreen(t, chat.phase === "boot");
 
   if (showAvatars) return <AvatarGallery />;
   if (showIndicators) return <IndicatorGallery t={t} />;
+
+  if (switchScreen) {
+    return (
+      <>
+        {chrome}
+        {switchScreen}
+      </>
+    );
+  }
 
   if (chat.phase === "boot") {
     return (
@@ -316,7 +349,7 @@ export function App() {
             chat.gatewayRoute
               ? {
                   label: chat.hostGateways?.own.label || hostOf(chat.serverUrl),
-                  onBack: () => void chat.switchGateway(""),
+                  onBack: () => void runSwitch({ kind: "gateway", id: "" }),
                 }
               : chat.returnConnection
                 ? {
@@ -332,7 +365,7 @@ export function App() {
                   connections: chat.connectionBook.connections,
                   // A new connection's form belongs to none of them yet.
                   active: chat.serverUrl ? activeConnectionId : "",
-                  onPick: (id) => void chat.switchConnection(id),
+                  onPick: (id) => void runSwitch({ kind: "connection", id }),
                 }
               : null
           }

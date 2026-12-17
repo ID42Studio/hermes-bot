@@ -9,6 +9,7 @@ import {
   groupModels,
   modalErrorText,
   persistPersona,
+  saveMode,
   profileDirty,
   profileNameLiveProblem,
   soulDirty,
@@ -205,5 +206,23 @@ describe("edit bot dialog rules", () => {
     ];
     expect(filterNamed(rows, "web")).toEqual([rows[0]]);
     expect(filterNamed(rows, "")).toEqual(rows);
+  });
+});
+
+describe("saveMode", () => {
+  const clean = { profile: false, soul: false };
+  it("keeps Save on the form tabs", () => {
+    expect(saveMode("profile", clean)).toEqual({ kind: "form", pending: [], showSave: true });
+    expect(saveMode("soul", { profile: false, soul: true }).showSave).toBe(true);
+  });
+
+  it("drops Save on the tabs that save at once, unless a form tab waits", () => {
+    expect(saveMode("tools", clean)).toEqual({ kind: "instant", pending: [], showSave: false });
+    expect(saveMode("access", clean).showSave).toBe(false);
+    expect(saveMode("access", { profile: true, soul: true })).toEqual({
+      kind: "instant",
+      pending: ["profile", "soul"],
+      showSave: true,
+    });
   });
 });

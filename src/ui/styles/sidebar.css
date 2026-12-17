@@ -293,11 +293,16 @@
   background: var(--accent);
   vertical-align: middle;
 }
+/* What Save covers on the open tab, on its own line above the buttons. */
 .edit-footer .footer-note {
+  flex: 1 0 100%;
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--text-muted);
-  text-align: right;
+}
+.edit-footer .footer-note.ok::before {
+  content: "✓ ";
+  color: var(--success);
 }
 .edit-tabs button[aria-selected="true"] {
   background: var(--bg);
@@ -480,7 +485,7 @@
   min-width: 0;
   flex: 1;
 }
-.account-id i {
+.account-id > i {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -511,20 +516,27 @@
   gap: 2px;
 }
 
-.tools-instant {
-  margin: 0 0 8px;
-}
 /* A long press opens the row menu on touch: no text selection or callout. */
 .bot-line {
   -webkit-touch-callout: none;
   user-select: none;
 }
-.account-actions {
+/* The account menu opens from the footer's left edge and grows to the right,
+   so a wide entry (a name and its shortcut) no longer runs off the window. */
+.account {
   position: relative;
+}
+.account-actions {
+  position: static;
 }
 .account-menu {
   top: auto;
   bottom: calc(100% + 4px);
+  left: 0;
+  right: auto;
+  min-width: 100%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
 }
 /* Edit bot > Access: the MCP server form. Rows come from access.css. */
 .mcp-form {

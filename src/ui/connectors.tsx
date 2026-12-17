@@ -1,3 +1,4 @@
+import { connectorAbout, connectorCategory, connectorProblem } from "../gateway-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey } from "../i18n";
 import { isMethodNotFound } from "../protocol/frames";
@@ -504,10 +505,11 @@ function AppRow(props: {
         testId: `connectors-state-${card.slug}`,
       }}
       detail={
-        card.state === "attention" && card.statusReason
-          ? card.statusReason
-          : card.description || card.category
+        card.state === "attention" && (card.statusCode || card.statusReason)
+          ? connectorProblem(t, card.statusCode, card.name, card.statusReason)
+          : connectorAbout(t, card.slug, card.description) || connectorCategory(t, card.category)
       }
+      detailTitle={card.state === "attention" ? card.statusReason || undefined : undefined}
       action={action}
       menu={{
         label: fill(t("access.moreFor"), { name: card.name }),
@@ -601,7 +603,11 @@ function Catalog(props: {
               testId={`connectors-catalog-${card.slug}`}
               mark={<AppMark card={card} />}
               title={card.name}
-              detail={card.description || card.category || undefined}
+              detail={
+                connectorAbout(t, card.slug, card.description) ||
+                connectorCategory(t, card.category) ||
+                undefined
+              }
               action={{
                 label: t("connectors.connect"),
                 testId: `connectors-pick-${card.slug}`,
