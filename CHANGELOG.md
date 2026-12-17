@@ -4,8 +4,15 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-17
+
+### Added
+
+- The macOS release is signed with a Developer ID certificate and notarized when the Apple secrets are set in the `release` environment. Without them it is built unsigned as before. See `docs/RELEASING.md`.
+
 ### Fixed
 
+- Editing an MCP server no longer loses it when the gateway refuses the new version. The gateway has no edit route, so an edit removes the server and adds it again; when the add fails, the old entry is now added back with its command or URL and secrets, and stays disabled if it was. If even that fails, the form says so and a retry adds the server.
 - A release no longer ends up without its `.dmg` when GitHub has no macOS runner free. When the macOS job of a release run is cancelled before it gets a runner, the new `retry macos` workflow re-runs that job (and the step that attaches the `.dmg`), up to three attempts in all. v0.13.0 and v0.14.0 hit this.
 
 ### Security
@@ -505,7 +512,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.15.0
 [0.14.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.14.0
 [0.13.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.13.0
 [0.12.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.12.0
