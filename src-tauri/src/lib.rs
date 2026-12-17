@@ -43,6 +43,9 @@ struct CredentialStatus {
     /// Gateway on the host the socket opens: an id from the host's list, or
     /// empty for the host's own gateway.
     route: String,
+    /// Name and color of the active saved connection; empty when none.
+    name: String,
+    color: String,
 }
 
 #[derive(Serialize)]
@@ -54,7 +57,7 @@ struct DebugStatus {
 #[tauri::command]
 fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, String> {
     match connections::active_login(&state.dir)? {
-        Some((connection, Some(login))) => Ok(status_of(&login, connection.id, connection.route)),
+        Some((connection, Some(login))) => Ok(status_of(&login, connection)),
         // Signed out of a saved connection: keep its address and user so the
         // form starts there, without a secret.
         Some((connection, None)) => Ok(CredentialStatus {
@@ -65,6 +68,8 @@ fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, St
             has_session: false,
             connection_id: connection.id,
             route: connection.route,
+            name: connection.name,
+            color: connection.color,
         }),
         // No saved login. Leave the address blank so the sign-in field asks
         // for one. The example URL is placeholder text in the webview, not a
@@ -77,11 +82,13 @@ fn credentials_status(state: State<'_, AppState>) -> Result<CredentialStatus, St
             has_session: false,
             connection_id: String::new(),
             route: String::new(),
+            name: String::new(),
+            color: String::new(),
         }),
     }
 }
 
-fn status_of(login: &Login, connection_id: String, route: String) -> CredentialStatus {
+fn status_of(login: &Login, connection: connections::Connection) -> CredentialStatus {
     CredentialStatus {
         server_url: login.server_url.clone(),
         username: login.username.clone(),
@@ -92,8 +99,10 @@ fn status_of(login: &Login, connection_id: String, route: String) -> CredentialS
             "password".into()
         },
         has_session: login.has_session(),
-        connection_id,
-        route,
+        connection_id: connection.id,
+        route: connection.route,
+        name: connection.name,
+        color: connection.color,
     }
 }
 
@@ -171,6 +180,13 @@ fn connections_update(
     color: String,
 ) -> Result<(), String> {
     connections::update(&state.dir, &id, &name, &color)
+}
+
+/// Forget a saved connection's secret and keep it in the list. The webview
+/// closes the socket first when it is the active one.
+#[tauri::command]
+fn connections_disconnect(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    connections::disconnect(&state.dir, &id)
 }
 
 #[tauri::command]
@@ -508,6 +524,7 @@ macro_rules! hermes_handler {
             connections_activate,
             connections_update,
             connections_remove,
+            connections_disconnect,
             host_gateways,
             gateway_select,
             cloud_sign_in,

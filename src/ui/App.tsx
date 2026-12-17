@@ -24,6 +24,7 @@ import { TasksPanel } from "./tasks-panel";
 import { EditBotDialog } from "./edit-bot";
 import { ModelPicker } from "./model-picker";
 import { allGateways } from "./gateways-ui";
+import { switchTargets } from "../connections";
 import { QuickSwitcher, useAttention, useShortcuts } from "./attention-ui";
 import { ensureNotifyPermission, readNotifyEnabled, storeNotifyEnabled } from "./notify";
 import { useChat } from "./useChat";
@@ -65,17 +66,25 @@ export function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [passwordsOpen, setPasswordsOpen] = useState(false);
   /** A switch that waits for the user to confirm, because a bot is busy. */
-  const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const [switchTarget, setSwitchTarget] = useState<{
+    kind: "gateway" | "connection";
+    id: string;
+  } | null>(null);
   const multiGateway = Boolean(chat.hostGateways && chat.hostGateways.others.length > 0);
-  const requestSwitch = (id: string) => {
+  const runSwitch = (target: { kind: "gateway" | "connection"; id: string }) =>
+    target.kind === "gateway" ? chat.switchGateway(target.id) : chat.switchConnection(target.id);
+  const askSwitch = (target: { kind: "gateway" | "connection"; id: string }) => {
     chat.setSettingsOpen(false);
     const busy =
       chat.streaming ||
       chat.workingBots.length > 0 ||
       chat.prompts.some((prompt) => prompt.status === "open");
-    if (busy) setSwitchTarget(id);
-    else void chat.switchGateway(id);
+    if (busy) setSwitchTarget(target);
+    else void runSwitch(target);
   };
+  const requestSwitch = (id: string) => askSwitch({ kind: "gateway", id });
+  const requestConnection = (id: string) => askSwitch({ kind: "connection", id });
+  const activeConnectionId = chat.connectionBook.active;
   const leaveGuard = useRef<() => boolean>(() => true);
   const bindLeave = useRef((ask: () => boolean) => {
     leaveGuard.current = ask;
@@ -216,9 +225,14 @@ export function App() {
       if (chat.phase === "chat" && row) void chat.selectProfile(row.name);
     },
     onGatewayIndex: (index) => {
-      if (chat.phase !== "chat" || !chat.hostGateways || !multiGateway) return;
-      const target = allGateways(chat.hostGateways)[index];
-      if (target && target.id !== chat.gatewayRoute) requestSwitch(target.id);
+      if (chat.phase !== "chat") return;
+      const gateways = chat.hostGateways && multiGateway ? allGateways(chat.hostGateways) : [];
+      const target = switchTargets(chat.connectionBook.connections, gateways)[index];
+      if (!target) return;
+      if (target.kind === "connection" && target.item.id !== activeConnectionId)
+        requestConnection(target.item.id);
+      if (target.kind === "gateway" && target.item.id !== chat.gatewayRoute)
+        requestSwitch(target.item.id);
     },
     onTasks: () => {
       if (chat.phase !== "chat") return;
@@ -298,7 +312,12 @@ export function App() {
                   label: chat.hostGateways?.own.label || hostOf(chat.serverUrl),
                   onBack: () => void chat.switchGateway(""),
                 }
-              : null
+              : chat.returnConnection
+                ? {
+                    label: chat.returnConnection.name,
+                    onBack: () => void chat.backToConnection(),
+                  }
+                : null
           }
           unavailable={
             chat.gatewayRoute
@@ -437,6 +456,10 @@ export function App() {
         gateways={chat.hostGateways}
         gatewayRoute={chat.gatewayRoute}
         onSwitchGateway={requestSwitch}
+        connections={chat.connectionBook.connections}
+        activeConnection={activeConnectionId}
+        onSwitchConnection={requestConnection}
+        onNewConnection={() => void chat.startNewConnection()}
         news={chat.gatewayNews}
         onDismissNews={chat.dismissGatewayNews}
         onDeleteBot={(name) => chat.deleteBot(name)}
@@ -968,7 +991,7 @@ export function App() {
           testId="confirm-switch-gateway"
           onCancel={() => setSwitchTarget(null)}
           onConfirm={async () => {
-            await chat.switchGateway(switchTarget);
+            await runSwitch(switchTarget);
           }}
         />
       ) : null}

@@ -51,6 +51,10 @@ pub struct Connection {
     /// for the host's own gateway.
     #[serde(default)]
     pub route: String,
+    /// The secret was forgotten (signed out or disconnected). The entry stays
+    /// so the form can start with its address and user name.
+    #[serde(default)]
+    pub signed_out: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -214,6 +218,7 @@ fn migrate(dir: &Path) -> Result<Book, String> {
         color: book.next_color(),
         last_used: now(),
         route: String::new(),
+        signed_out: false,
     });
     book.active = Some(id);
     write(dir, &book)?;
@@ -280,6 +285,7 @@ pub fn remember(dir: &Path, login: &Login) -> Result<String, String> {
                     color,
                     last_used: 0,
                     route: String::new(),
+                    signed_out: false,
                 });
                 id
             }
@@ -290,6 +296,7 @@ pub fn remember(dir: &Path, login: &Login) -> Result<String, String> {
             .expect("connection was just found or added");
         entry.username = login.username.clone();
         entry.last_used = now();
+        entry.signed_out = false;
         book.active = Some(id.clone());
         Ok(id)
     })
@@ -301,8 +308,22 @@ pub fn forget_active(dir: &Path) -> Result<(), String> {
     with_book(dir, |book| {
         if let Some(id) = book.active.clone() {
             secrets::clear(dir, Slot::Connection(&id))?;
+            if let Some(entry) = book.get_mut(&id) {
+                entry.signed_out = true;
+            }
         }
         Ok(())
+    })
+}
+
+/// Forget one connection's secret and keep the entry, active or not.
+pub fn disconnect(dir: &Path, id: &str) -> Result<(), String> {
+    with_book(dir, |book| {
+        let entry = book
+            .get_mut(id)
+            .ok_or_else(|| "invalid_connection|Unknown connection".to_string())?;
+        entry.signed_out = true;
+        secrets::clear(dir, Slot::Connection(id))
     })
 }
 
@@ -633,6 +654,40 @@ pub(crate) mod tests {
         assert_eq!(open(&sandbox.dir).unwrap().active().unwrap().route, "");
         assert!(set_route(&sandbox.dir, "a/b").is_err());
         let _ = b;
+    }
+
+    #[test]
+    fn disconnecting_one_connection_keeps_it_and_the_others() {
+        let sandbox = sandbox("disconnect");
+        let a = remember(&sandbox.dir, &password("https://a.example", "ada", "pa")).unwrap();
+        let b = remember(&sandbox.dir, &password("https://b.example", "bob", "pb")).unwrap();
+        // A new host made a second connection; the first one kept its secret.
+        assert_ne!(a, b);
+        assert!(secrets::load(&sandbox.dir, Slot::Connection(&a))
+            .unwrap()
+            .is_some());
+
+        disconnect(&sandbox.dir, &a).unwrap();
+        let book = open(&sandbox.dir).unwrap();
+        assert_eq!(book.connections.len(), 2);
+        assert_eq!(book.active.as_deref(), Some(b.as_str()));
+        assert!(book.connections.iter().any(|c| c.id == a && c.signed_out));
+        assert!(book.connections.iter().any(|c| c.id == b && !c.signed_out));
+        assert!(secrets::load(&sandbox.dir, Slot::Connection(&a))
+            .unwrap()
+            .is_none());
+        assert!(secrets::load(&sandbox.dir, Slot::Connection(&b))
+            .unwrap()
+            .is_some());
+
+        // Signing in again clears the mark.
+        remember(&sandbox.dir, &password("https://a.example", "ada", "pa2")).unwrap();
+        let book = open(&sandbox.dir).unwrap();
+        assert!(book.connections.iter().all(|c| !c.signed_out));
+        assert!(disconnect(&sandbox.dir, "missing").is_err());
+
+        forget_active(&sandbox.dir).unwrap();
+        assert!(open(&sandbox.dir).unwrap().active().unwrap().signed_out);
     }
 
     #[test]

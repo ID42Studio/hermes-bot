@@ -171,6 +171,15 @@ import {
   type HostGateways,
 } from "../gateways";
 import { setRelayRoute } from "../protocol/relay";
+import {
+  EMPTY_BOOK,
+  activateConnection,
+  clearReturnTo,
+  loadConnections,
+  returnTarget,
+  setReturnTo,
+  type ConnectionBook,
+} from "../connections";
 import { openEventStore } from "../chat/store";
 import type { FrameSocket } from "../protocol/socket";
 
@@ -241,6 +250,8 @@ async function readTauriStatus(): Promise<{
   has_session?: boolean;
   connection_id?: string;
   route?: string;
+  name?: string;
+  color?: string;
 } | null> {
   if (!isTauri()) return null;
   const { invoke } = await import("@tauri-apps/api/core");
@@ -303,6 +314,15 @@ export function useChat() {
   const pendingNews = useRef<Partial<GatewayMarks> | null>(null);
   /** The latest mark of each bot chat and room, written down when leaving. */
   const liveMarks = useRef<GatewayMarks>({ bots: {}, rooms: {} });
+  /** Saved connections of the installed app (independent hosts). */
+  const [connectionBook, setConnectionBook] = useState<ConnectionBook>(EMPTY_BOOK);
+  /** The connection to go back to from the sign-in form, if any. */
+  const [returnConnection, setReturnConnection] = useState("");
+  const refreshConnections = useCallback(() => {
+    void loadConnections()
+      .then(setConnectionBook)
+      .catch((error) => logRequestFailure("connections_list", error));
+  }, []);
   /** Chats that moved while another gateway was open. */
   const [gatewayNews, setGatewayNews] = useState<{ bots: string[]; rooms: string[] }>({
     bots: [],
@@ -1348,6 +1368,18 @@ export function useChat() {
         }
       }
       if (cancelled) return;
+      refreshConnections();
+      const back = returnTarget();
+      if (back.id && back.id !== saved?.connection_id) setReturnConnection(back.id);
+      else if (back.blankForm && back.id) setReturnConnection(back.id);
+      if (back.blankForm) {
+        // "New connection": start from an empty form, the active one untouched.
+        setServerUrl("");
+        setUsername("");
+        setAuthMode("password");
+        setPhase("onboarding");
+        return;
+      }
       const carried = isTauri() ? null : carriedPreviewSignIn();
       if (carried) {
         setServerUrl(carried.serverUrl);
@@ -1851,6 +1883,15 @@ export function useChat() {
     [noteAction],
   );
 
+  // Once a gateway opens, the way back is no longer needed, and the list may
+  // hold a connection that was just made.
+  useEffect(() => {
+    if (status !== "open") return;
+    clearReturnTo();
+    setReturnConnection("");
+    refreshConnections();
+  }, [status, refreshConnections]);
+
   // The host's gateway list, read once the socket is up, or when another
   // gateway of the host failed to open, to name it and offer the way back.
   const listWanted = status === "open" || (status === "closed" && gatewayRoute !== "");
@@ -1872,7 +1913,8 @@ export function useChat() {
    * An open vault or secret window is declined so the gateway is not left
    * waiting; a reply in progress goes on on the gateway.
    */
-  const switchGateway = useCallback(async (id: string) => {
+  /** Close everything on this gateway before the app starts over elsewhere. */
+  const leaveGateway = useCallback(() => {
     for (const prompt of promptsRef.current) {
       const method = prompt.request.method;
       if (prompt.status === "open" && (isVaultRequest(method) || method === "secret")) {
@@ -1888,14 +1930,65 @@ export function useChat() {
     if (!isTauri()) carryPreviewSignIn(credentialsRef.current);
     clientRef.current?.close();
     socketRef.current?.close();
+  }, []);
+
+  const switchGateway = useCallback(
+    async (id: string) => {
+      leaveGateway();
+      try {
+        await disconnectTauri();
+        await chooseGateway(id);
+      } finally {
+        // On failure the app starts over on the gateway that is still chosen.
+        restartApp();
+      }
+    },
+    [leaveGateway],
+  );
+
+  /**
+   * Start the app over on another saved connection: another host, with its
+   * own sign-in. A connection without its secret opens the sign-in form,
+   * with a way back to this one.
+   */
+  const switchConnection = useCallback(
+    async (id: string) => {
+      const from = activeConnection().split("@")[0];
+      leaveGateway();
+      try {
+        await disconnectTauri();
+        await activateConnection(id);
+        setReturnTo(from);
+      } finally {
+        restartApp();
+      }
+    },
+    [leaveGateway],
+  );
+
+  /** Open an empty sign-in form for another host; the active one stays saved. */
+  const startNewConnection = useCallback(async () => {
+    const from = activeConnection().split("@")[0];
+    leaveGateway();
     try {
       await disconnectTauri();
-      await chooseGateway(id);
     } finally {
-      // On failure the app starts over on the gateway that is still chosen.
+      setReturnTo(from, { blankForm: true });
       restartApp();
     }
-  }, []);
+  }, [leaveGateway]);
+
+  /** Leave the sign-in form for the connection the user came from. */
+  const backToConnection = useCallback(async () => {
+    const target = returnConnection;
+    clearReturnTo();
+    if (!target) return;
+    try {
+      await activateConnection(target);
+    } finally {
+      restartApp();
+    }
+  }, [returnConnection]);
 
   const logout = useCallback(async () => {
     stoppedRef.current = true;
@@ -2204,6 +2297,13 @@ export function useChat() {
     botPreviews,
     roomPreviews,
     gatewayNews,
+    connectionBook,
+    returnConnection:
+      connectionBook.connections.find((item) => item.id === returnConnection) ?? null,
+    switchConnection,
+    startNewConnection,
+    backToConnection,
+    refreshConnections,
     dismissGatewayNews: () => setGatewayNews({ bots: [], rooms: [] }),
     tauri: isTauri(),
   };
