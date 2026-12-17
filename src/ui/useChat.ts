@@ -10,8 +10,7 @@ import {
   type RoomLogEvent,
   type RoomSummary,
 } from "../bots/rooms";
-import { disconnectTauri, isTauri, openBrowserGateway, openTauriGateway } from "../bridge/link";
-import { planRetry, radioOnline, sleepUnlessStopped } from "../bridge/retry";
+import { isTauri } from "../bridge/link";
 import {
   classifySlash,
   declinedValue,
@@ -110,19 +109,9 @@ import { useSessionHistory } from "./useSessionHistory";
 import { useTaskActions } from "./useTaskActions";
 import { phoneApp } from "./phone-nav";
 import { readSidePanelOpen } from "./side-panel-state";
-import { ProtocolError } from "../protocol/auth";
 import { HermesClient } from "../protocol/client";
 import { explainFailure, FeatureError, type Failure } from "../protocol/failure";
-import {
-  classifyDialFailure,
-  connectFailure,
-  dialStatus,
-  phaseAfterDialFailure,
-  reconnectLoop,
-  shouldRedial,
-  type AppPhase,
-  type LinkStatus,
-} from "../chat/connection";
+import { shouldRedial, type LinkStatus } from "../chat/connection";
 import {
   dequeuePrompt,
   enqueuePrompt,
@@ -149,42 +138,9 @@ import {
   upsertPrompt,
   type ShownPrompt,
 } from "../chat/clarify";
-import { activeConnection, purgeConnection, setActiveConnection } from "../connection-scope";
-import {
-  botMark,
-  changedSince,
-  roomMark,
-  saveLeftMarks,
-  takeLeftMarks,
-  type GatewayMarks,
-} from "../gateway-news";
-import { hostOf as hostOfUrl } from "./app-shared";
-import {
-  carriedPreviewSignIn,
-  carryPreviewSignIn,
-  chooseGateway,
-  findGateway,
-  gatewayColor,
-  loadHostGateways,
-  previewGateway,
-  restartApp,
-  type HostGateways,
-} from "../gateways";
-import { setRelayRoute } from "../protocol/relay";
-import {
-  EMPTY_BOOK,
-  activateConnection,
-  disconnectConnection,
-  removeConnection,
-  updateConnection,
-  clearReturnTo,
-  loadConnections,
-  returnTarget,
-  setReturnTo,
-  type ConnectionBook,
-} from "../connections";
+import { botMark, changedSince, roomMark } from "../gateway-news";
 import { openEventStore } from "../chat/store";
-import type { FrameSocket } from "../protocol/socket";
+import { useConnection } from "./useConnection";
 
 export interface ProfileRow {
   name: string;
@@ -236,37 +192,7 @@ function readDebugFlag(): boolean {
   }
 }
 
-function normalizeThrown(error: unknown): unknown {
-  if (typeof error === "string") return new Error(error);
-  if (error && typeof error === "object" && !(error instanceof Error) && "message" in error) {
-    const message = (error as { message: unknown }).message;
-    if (typeof message === "string") return new Error(message);
-  }
-  return error;
-}
-
-async function readTauriStatus(): Promise<{
-  server_url: string;
-  username: string;
-  has_password: boolean;
-  auth?: string;
-  has_session?: boolean;
-  connection_id?: string;
-  route?: string;
-  name?: string;
-  color?: string;
-} | null> {
-  if (!isTauri()) return null;
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke("credentials_status");
-}
-
 export function useChat() {
-  const clientRef = useRef<HermesClient | null>(null);
-  const socketRef = useRef<FrameSocket | null>(null);
-  const credentialsRef = useRef<{ serverUrl: string; username: string; password: string } | null>(
-    null,
-  );
   const profileRef = useRef("default");
   const sessionRef = useRef<string | null>(null);
   const surfaceRef = useRef<Surface>("bot");
@@ -279,53 +205,35 @@ export function useChat() {
   /** A session.info idle may release a queued send once the grace window holds. */
   const releaseQueueRef = useRef(false);
   const transcriptOwner = useRef<string | null>(null);
-  const stoppedRef = useRef(false);
-  const connectingRef = useRef(false);
-  const reconnectRef = useRef<() => Promise<void>>(async () => undefined);
   const [locale, setLocaleState] = useState<Locale>(() => readLocale());
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
-  const [phase, setPhase] = useState<AppPhase>("boot");
-  const phaseRef = useRef<AppPhase>("boot");
-  phaseRef.current = phase;
-  const [status, setStatus] = useState<LinkStatus>("idle");
-  const [failure, setFailure] = useState<Failure | null>(null);
   const [actionError, setActionError] = useState("");
-  // Empty until the user types a gateway URL, or a saved login is loaded.
-  // The example address is a placeholder in the form, not this value.
-  const [serverUrl, setServerUrl] = useState("");
-  const [username, setUsername] = useState("");
-  const [authMode, setAuthMode] = useState<"password" | "oauth">("password");
-  /** Gateway on the host this mount works with; empty is the host's own. */
-  const [gatewayRoute, setGatewayRoute] = useState("");
-  const [hostGateways, setHostGateways] = useState<HostGateways | null>(null);
-  /**
-   * Point everything kept per gateway at the saved connection and the host
-   * gateway in use: browser REST URLs, avatar colors and local preferences.
-   */
-  const applyScope = (connection: string, route: string) => {
-    setRelayRoute(route);
-    setGatewayRoute(route);
-    const owner = connection || (route ? "preview" : "");
-    setActiveConnection(route ? `${owner}@${route}` : owner);
-    // Boot and a sign-in both set the scope; only the first finds the marks.
-    const left = takeLeftMarks(activeConnection());
-    if (left) pendingNews.current = { ...left };
-  };
-  /** Marks of the gateway as it was left, until the first previews are compared. */
-  const pendingNews = useRef<Partial<GatewayMarks> | null>(null);
-  /** The latest mark of each bot chat and room, written down when leaving. */
-  const liveMarks = useRef<GatewayMarks>({ bots: {}, rooms: {} });
-  /** Saved connections of the installed app (independent hosts). */
-  const [connectionBook, setConnectionBook] = useState<ConnectionBook>(EMPTY_BOOK);
-  /** The connection to go back to from the sign-in form, if any. */
-  const [returnConnection, setReturnConnection] = useState("");
-  const refreshConnections = useCallback(() => {
-    void loadConnections()
-      .then(setConnectionBook)
-      .catch((error) => logRequestFailure("connections_list", error));
-  }, []);
+  // The callbacks below are declared further down; the link calls them only
+  // after this render, once they exist.
+  const link = useConnection({
+    createClient: () => createClient(),
+    afterAttach: (client) => afterAttach(client),
+    onLinkLost: () => {
+      releaseQueueRef.current = false;
+    },
+    onDial: () => setIndicator(freshIndicator()),
+    beforeLeave: () => declineOpenSecrets(),
+    onLogout: () => clearGatewayState(),
+    prepareBoot: (cancelled) => prepareBoot(cancelled),
+    noteAction: (method, error) => noteAction(method, error),
+  });
+  const {
+    clientRef,
+    credentialsRef,
+    stoppedRef,
+    pendingNews,
+    liveMarks,
+    reconnect,
+    ...connection
+  } = link;
+  const { phase, status, serverUrl } = connection;
   /** Chats that moved while another gateway was open. */
   const [gatewayNews, setGatewayNews] = useState<{ bots: string[]; rooms: string[] }>({
     bots: [],
@@ -1030,150 +938,136 @@ export function useChat() {
     [refreshRoomList, refreshRoomPreviews],
   );
 
-  const attachClient = useCallback(
-    async (socket: FrameSocket) => {
-      let client = clientRef.current;
-      if (!client) {
-        client = new HermesClient();
-        openEventStore(client, {
-          context: () => ({
-            surface: surfaceRef.current,
-            sessionId: sessionRef.current,
-            roomId: roomRef.current,
-          }),
-          notePolicy: (event) => {
-            const previous = fencesRef.current.get(event.session_id ?? "") ?? {
-              revision: 0,
-              generation: 0,
-            };
-            fencesRef.current.set(event.session_id ?? "", notePolicyEvent(previous, event));
-          },
-          noteWork: (event) => {
-            setWorking((current) => applyWorkingEvent(current, event, ownersRef.current));
-          },
-          cronChanged: () => {
-            const active = clientRef.current;
-            const owner = taskProfileRef.current || profileRef.current;
-            if (active && tasksOpenRef.current)
-              void loadPanel(active, owner, sessionForProfile(owner));
-          },
-          task: (event) => {
-            busyRef.current = true;
-            setBoard((current) =>
-              applyTaskEvent(current, event, sessionRef.current, profileSessionsRef.current),
-            );
-            const active = clientRef.current;
-            if (
-              active &&
-              (tasksOpenRef.current ||
-                event.payload?.kind === "process" ||
-                event.type.startsWith("subagent."))
-            ) {
-              void loadPanel(
-                active,
-                taskProfileRef.current || profileRef.current,
-                sessionForProfile(taskProfileRef.current || profileRef.current),
-              );
-            }
-          },
-          roomsChanged: (_ids, relevant) => {
-            const active = clientRef.current;
-            const currentRoom = roomRef.current;
-            if (!active) return;
-            void refreshRoomList(active)
-              .then((listed) => refreshRoomPreviews(active, listed))
-              .catch((error) => logRequestFailure("groups.list", error));
-            if (relevant && currentRoom && surfaceRef.current === "room") {
-              void loadRoomLog(active, currentRoom, roomCursorRef.current).catch((error) =>
-                logRequestFailure("groups.log", error),
-              );
-            }
-          },
-          turnComplete: (sessionId, reply) => {
-            setBotPreviews((current) =>
-              noteReply(
-                current,
-                sessionId,
-                reply,
-                surfaceRef.current === "bot" ? profileRef.current : null,
-              ),
-            );
-          },
-          requestCancelled: (id) => {
-            setWaiting((current) => removeWaiting(current, id));
-            setPrompts((current) => {
-              const next = expirePrompt(current, id);
-              rememberPrompt(
-                settledRef.current,
-                sessionRef.current || roomRef.current || "",
-                next.find((prompt) => String(prompt.request.id) === String(id)),
-              );
-              return next;
-            });
-            setIndicator((state) => afterRequest(state, clearRequest(state.activity), Date.now()));
-          },
-          replayGap: () => {
-            const active = clientRef.current;
-            if (!active) return;
-            void active
-              .request<SessionSnapshot>("session.resume", {
-                profile: profileRef.current,
-                session_id: sessionRef.current,
-              })
-              .then((snapshot) => applySnapshot(snapshot))
-              .catch((error) => logRequestFailure("session.resume", error));
-          },
-          gatewayEvent: (event) => {
-            lastEventAtRef.current = Date.now();
-            const wasStreaming = turnRef.current.streaming;
-            const decision = onGatewayEvent(turnRef.current, event);
-            const kind = classifyRunEvent(event);
-            const keepStreaming = kind === "idle" && wasStreaming && decision.view.held == null;
-            const view = keepStreaming ? { ...decision.view, streaming: true } : decision.view;
-            if (kind === "idle") releaseQueueRef.current = keepStreaming;
-            else if (kind !== "ignore") releaseQueueRef.current = false;
-            turnRef.current = view;
-            if (shouldReleaseQueue(wasStreaming, view.streaming, queueRef.current.length)) {
-              const { next, rest } = dequeuePrompt(queueRef.current);
-              queueRef.current = rest;
-              setQueue(queueRef.current);
-              void sendRef.current(next?.text ?? "", [], "send");
-            }
-            setStreaming(view.streaming);
-            const showLive =
-              view.held == null &&
-              (decision.showLive || (kind === "working" && (wasStreaming || view.streaming)));
-            setIndicator((state) => nextIndicator(state, event, showLive, Date.now()));
-            setItems((current) => applyEvent(current, event));
-          },
-        });
-        client.onServerRequest((request) => {
-          setPrompts((current) => upsertPrompt(current, request));
-          setWaiting((current) => addWaiting(current, request, Date.now()));
-          setIndicator((state) =>
-            reduceIndicator(state, {
-              type: "working",
-              activity: applyRequest(state.activity, request.method, Date.now()),
-              now: Date.now(),
-            }),
+  /** The client with the chat's event handlers on it; useConnection makes it once. */
+  const createClient = useCallback(() => {
+    const client = new HermesClient();
+    openEventStore(client, {
+      context: () => ({
+        surface: surfaceRef.current,
+        sessionId: sessionRef.current,
+        roomId: roomRef.current,
+      }),
+      notePolicy: (event) => {
+        const previous = fencesRef.current.get(event.session_id ?? "") ?? {
+          revision: 0,
+          generation: 0,
+        };
+        fencesRef.current.set(event.session_id ?? "", notePolicyEvent(previous, event));
+      },
+      noteWork: (event) => {
+        setWorking((current) => applyWorkingEvent(current, event, ownersRef.current));
+      },
+      cronChanged: () => {
+        const active = clientRef.current;
+        const owner = taskProfileRef.current || profileRef.current;
+        if (active && tasksOpenRef.current) void loadPanel(active, owner, sessionForProfile(owner));
+      },
+      task: (event) => {
+        busyRef.current = true;
+        setBoard((current) =>
+          applyTaskEvent(current, event, sessionRef.current, profileSessionsRef.current),
+        );
+        const active = clientRef.current;
+        if (
+          active &&
+          (tasksOpenRef.current ||
+            event.payload?.kind === "process" ||
+            event.type.startsWith("subagent."))
+        ) {
+          void loadPanel(
+            active,
+            taskProfileRef.current || profileRef.current,
+            sessionForProfile(taskProfileRef.current || profileRef.current),
           );
+        }
+      },
+      roomsChanged: (_ids, relevant) => {
+        const active = clientRef.current;
+        const currentRoom = roomRef.current;
+        if (!active) return;
+        void refreshRoomList(active)
+          .then((listed) => refreshRoomPreviews(active, listed))
+          .catch((error) => logRequestFailure("groups.list", error));
+        if (relevant && currentRoom && surfaceRef.current === "room") {
+          void loadRoomLog(active, currentRoom, roomCursorRef.current).catch((error) =>
+            logRequestFailure("groups.log", error),
+          );
+        }
+      },
+      turnComplete: (sessionId, reply) => {
+        setBotPreviews((current) =>
+          noteReply(
+            current,
+            sessionId,
+            reply,
+            surfaceRef.current === "bot" ? profileRef.current : null,
+          ),
+        );
+      },
+      requestCancelled: (id) => {
+        setWaiting((current) => removeWaiting(current, id));
+        setPrompts((current) => {
+          const next = expirePrompt(current, id);
+          rememberPrompt(
+            settledRef.current,
+            sessionRef.current || roomRef.current || "",
+            next.find((prompt) => String(prompt.request.id) === String(id)),
+          );
+          return next;
         });
-        client.onClose(() => {
-          if (stoppedRef.current) return;
-          releaseQueueRef.current = false;
-          // Keep the last visual. The gateway is gone, so the rows stay frozen
-          // until the link returns instead of dropping to idle or a stuck timer.
-          setStatus("reconnecting");
-          void reconnectRef.current();
-        });
-        clientRef.current = client;
-      }
-      socketRef.current?.close();
-      socketRef.current = socket;
-      await client.attach(socket);
-      setStatus("open");
-      setFailure(null);
-      setPhase("chat");
+        setIndicator((state) => afterRequest(state, clearRequest(state.activity), Date.now()));
+      },
+      replayGap: () => {
+        const active = clientRef.current;
+        if (!active) return;
+        void active
+          .request<SessionSnapshot>("session.resume", {
+            profile: profileRef.current,
+            session_id: sessionRef.current,
+          })
+          .then((snapshot) => applySnapshot(snapshot))
+          .catch((error) => logRequestFailure("session.resume", error));
+      },
+      gatewayEvent: (event) => {
+        lastEventAtRef.current = Date.now();
+        const wasStreaming = turnRef.current.streaming;
+        const decision = onGatewayEvent(turnRef.current, event);
+        const kind = classifyRunEvent(event);
+        const keepStreaming = kind === "idle" && wasStreaming && decision.view.held == null;
+        const view = keepStreaming ? { ...decision.view, streaming: true } : decision.view;
+        if (kind === "idle") releaseQueueRef.current = keepStreaming;
+        else if (kind !== "ignore") releaseQueueRef.current = false;
+        turnRef.current = view;
+        if (shouldReleaseQueue(wasStreaming, view.streaming, queueRef.current.length)) {
+          const { next, rest } = dequeuePrompt(queueRef.current);
+          queueRef.current = rest;
+          setQueue(queueRef.current);
+          void sendRef.current(next?.text ?? "", [], "send");
+        }
+        setStreaming(view.streaming);
+        const showLive =
+          view.held == null &&
+          (decision.showLive || (kind === "working" && (wasStreaming || view.streaming)));
+        setIndicator((state) => nextIndicator(state, event, showLive, Date.now()));
+        setItems((current) => applyEvent(current, event));
+      },
+    });
+    client.onServerRequest((request) => {
+      setPrompts((current) => upsertPrompt(current, request));
+      setWaiting((current) => addWaiting(current, request, Date.now()));
+      setIndicator((state) =>
+        reduceIndicator(state, {
+          type: "working",
+          activity: applyRequest(state.activity, request.method, Date.now()),
+          now: Date.now(),
+        }),
+      );
+    });
+    return client;
+  }, [applySnapshot, loadPanel, loadRoomLog, refreshRoomList, refreshRoomPreviews]);
+
+  const afterAttach = useCallback(
+    async (client: HermesClient) => {
       try {
         await loadProfiles(client);
       } catch (error) {
@@ -1181,223 +1075,24 @@ export function useChat() {
       }
       await loadRoomsCapability(client);
     },
-    [
-      applySnapshot,
-      loadCron,
-      loadPanel,
-      loadProfiles,
-      loadRoomLog,
-      loadRoomsCapability,
-      noteAction,
-      refreshRoomList,
-      refreshRoomPreviews,
-    ],
+    [loadProfiles, loadRoomsCapability, noteAction],
   );
 
-  const openSocket = useCallback(
-    async (credentials?: { serverUrl: string; username: string; password: string }) => {
-      if (isTauri()) return openTauriGateway();
-      const remembered = credentials ?? credentialsRef.current;
-      if (!remembered) throw new ProtocolError("needs_login", "Sign in first.");
-      return openBrowserGateway(remembered.serverUrl, remembered.username, remembered.password);
-    },
-    [],
-  );
-
-  const connectWith = useCallback(
-    async (
-      credentials?: {
-        serverUrl: string;
-        username: string;
-        password: string;
-      },
-      options?: { nested?: boolean },
-    ): Promise<Failure | null> => {
-      if (connectingRef.current && !options?.nested) return null;
-      connectingRef.current = true;
-      stoppedRef.current = false;
-      setIndicator(freshIndicator());
-      if (credentials) {
-        credentialsRef.current = credentials;
-        setServerUrl(credentials.serverUrl);
-        setUsername(credentials.username);
-        setAuthMode("password");
-      }
-      setStatus(dialStatus);
-      setFailure(null);
-      try {
-        if (isTauri() && credentials) {
-          const { invoke } = await import("@tauri-apps/api/core");
-          const connection = await invoke<string>("credentials_save", {
-            serverUrl: credentials.serverUrl,
-            username: credentials.username,
-            password: credentials.password,
-          });
-          const status = await readTauriStatus();
-          applyScope(status?.connection_id ?? connection, status?.route ?? "");
-        }
-        const socket = await openSocket(credentials);
-        await attachClient(socket);
-        return null;
-      } catch (error) {
-        logRequestFailure("connect", error);
-        const outcome = classifyDialFailure(error, "connect");
-        if (outcome.kind === "feature") {
-          noteAction(outcome.method, error);
-          setStatus("open");
-          setPhase("chat");
-          setFailure(null);
-          return outcome.failure;
-        }
-        setFailure(outcome.failure);
-        setStatus("closed");
-        setPhase((current) => phaseAfterDialFailure(current, outcome.auth));
-        return outcome.failure;
-      } finally {
-        if (!options?.nested) connectingRef.current = false;
-      }
-    },
-    [attachClient, noteAction, openSocket],
-  );
-
-  const connectCloud = useCallback(
-    async (serverUrl: string): Promise<"connected" | "cancelled" | Failure> => {
-      if (!isTauri()) {
-        const failure = { code: "cloud_desktop", detail: "" };
-        setFailure(failure);
-        setStatus("closed");
-        setPhase("onboarding");
-        return failure;
-      }
-      if (connectingRef.current) {
-        return { code: "oauth", detail: "Sign-in is already running." };
-      }
-      connectingRef.current = true;
-      stoppedRef.current = false;
-      const wasChat = phaseRef.current === "chat";
-      setStatus(wasChat ? "reconnecting" : "connecting");
-      setFailure(null);
+  /** Boot: turn the Tauri debug log on before the first dial, as stored. */
+  const prepareBoot = useCallback(async (cancelled: () => boolean) => {
+    if (isTauri()) {
       try {
         const { invoke } = await import("@tauri-apps/api/core");
-        const saved = await invoke<{ server_url: string; connection_id: string }>("cloud_sign_in", {
-          serverUrl,
-        });
-        const status = await readTauriStatus();
-        applyScope(status?.connection_id ?? saved.connection_id ?? "", status?.route ?? "");
-        setAuthMode("oauth");
-        setServerUrl(saved.server_url);
-        setUsername("");
-        const failure = await connectWith(undefined, { nested: true });
-        if (failure) return failure;
-        return "connected";
+        if (readDebugFlag()) await invoke("debug_set", { enabled: true });
+        const status = await invoke<{ enabled: boolean; path: string }>("debug_status");
+        if (!cancelled()) {
+          setDebugPath(status.path);
+          if (status.enabled) setDebugEnabled(true);
+        }
       } catch (error) {
-        const failure = connectFailure(normalizeThrown(error));
-        if (failure.code === "cancelled") {
-          setFailure(null);
-          setStatus(wasChat ? "open" : "closed");
-          return "cancelled";
-        }
-        if (wasChat) {
-          setStatus("open");
-          return failure;
-        }
-        setFailure(failure);
-        setStatus("closed");
-        setPhase("onboarding");
-        return failure;
-      } finally {
-        connectingRef.current = false;
+        logRequestFailure("debug_status", error);
       }
-    },
-    [connectWith],
-  );
-
-  const reconnect = useCallback(async () => {
-    if (stoppedRef.current || connectingRef.current) return;
-    connectingRef.current = true;
-    try {
-      const end = await reconnectLoop({
-        dial: async () => attachClient(await openSocket()),
-        stopped: () => stoppedRef.current,
-        // A phone drops the link in a lift, a tunnel, a train. Wait with
-        // backoff and jitter instead of dialing without pause, and stay off the
-        // radio entirely while it reports no network: `online` will wake the
-        // visibility handler and dial for real.
-        wait: (attempt) =>
-          sleepUnlessStopped(planRetry(attempt, radioOnline()).delayMs, () => stoppedRef.current),
-        onError: (error) => logRequestFailure("reconnect", error),
-        onRetry: (failure) => {
-          setFailure(failure);
-          setStatus("reconnecting");
-        },
-      });
-      if (end.kind === "feature") {
-        noteAction(end.method, end.error);
-        setStatus("open");
-        setPhase("chat");
-        setFailure(null);
-      } else if (end.kind === "auth") {
-        setFailure(end.failure);
-        setPhase("onboarding");
-        setStatus("closed");
-      }
-    } finally {
-      connectingRef.current = false;
     }
-  }, [attachClient, noteAction, openSocket]);
-
-  reconnectRef.current = reconnect;
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const saved = await readTauriStatus();
-      if (cancelled) return;
-      applyScope(saved?.connection_id ?? "", isTauri() ? (saved?.route ?? "") : previewGateway());
-      if (saved?.server_url) setServerUrl(saved.server_url);
-      if (saved?.username) setUsername(saved.username);
-      if (saved?.auth === "oauth") setAuthMode("oauth");
-      if (isTauri()) {
-        try {
-          const { invoke } = await import("@tauri-apps/api/core");
-          if (readDebugFlag()) await invoke("debug_set", { enabled: true });
-          const status = await invoke<{ enabled: boolean; path: string }>("debug_status");
-          if (!cancelled) {
-            setDebugPath(status.path);
-            if (status.enabled) setDebugEnabled(true);
-          }
-        } catch (error) {
-          logRequestFailure("debug_status", error);
-        }
-      }
-      if (cancelled) return;
-      refreshConnections();
-      const back = returnTarget();
-      if (back.id && back.id !== saved?.connection_id) setReturnConnection(back.id);
-      else if (back.blankForm && back.id) setReturnConnection(back.id);
-      if (back.blankForm) {
-        // "New connection": start from an empty form, the active one untouched.
-        setServerUrl("");
-        setUsername("");
-        setAuthMode("password");
-        setPhase("onboarding");
-        return;
-      }
-      const carried = isTauri() ? null : carriedPreviewSignIn();
-      if (carried) {
-        setServerUrl(carried.serverUrl);
-        setUsername(carried.username);
-        await connectWith(carried);
-      } else if (saved?.has_session ?? saved?.has_password) {
-        await connectWith();
-      } else {
-        setPhase("onboarding");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // Boot once. connectWith identity changes must not loop the effect.
   }, []);
 
   const lastProfileSyncRef = useRef(0);
@@ -1886,38 +1581,8 @@ export function useChat() {
     [noteAction],
   );
 
-  // Once a gateway opens, the way back is no longer needed, and the list may
-  // hold a connection that was just made.
-  useEffect(() => {
-    if (status !== "open") return;
-    clearReturnTo();
-    setReturnConnection("");
-    refreshConnections();
-  }, [status, refreshConnections]);
-
-  // The host's gateway list, read once the socket is up, or when another
-  // gateway of the host failed to open, to name it and offer the way back.
-  const listWanted = status === "open" || (status === "closed" && gatewayRoute !== "");
-  useEffect(() => {
-    if (!listWanted) return;
-    let cancelled = false;
-    void loadHostGateways(serverUrl, hostOfUrl(serverUrl))
-      .then((list) => {
-        if (!cancelled) setHostGateways(list);
-      })
-      .catch((error) => logRequestFailure("gateway-connections", error));
-    return () => {
-      cancelled = true;
-    };
-  }, [listWanted, serverUrl]);
-
-  /**
-   * Leave this gateway and start the app over on another one of the host.
-   * An open vault or secret window is declined so the gateway is not left
-   * waiting; a reply in progress goes on on the gateway.
-   */
-  /** Close everything on this gateway before the app starts over elsewhere. */
-  const leaveGateway = useCallback(() => {
+  /** Decline an open vault or secret window so the gateway left behind is not kept waiting. */
+  const declineOpenSecrets = useCallback(() => {
     for (const prompt of promptsRef.current) {
       const method = prompt.request.method;
       if (prompt.status === "open" && (isVaultRequest(method) || method === "secret")) {
@@ -1928,105 +1593,10 @@ export function useChat() {
         }
       }
     }
-    stoppedRef.current = true;
-    saveLeftMarks(activeConnection(), liveMarks.current);
-    if (!isTauri()) carryPreviewSignIn(credentialsRef.current);
-    clientRef.current?.close();
-    socketRef.current?.close();
   }, []);
 
-  const switchGateway = useCallback(
-    async (id: string) => {
-      leaveGateway();
-      try {
-        await disconnectTauri();
-        await chooseGateway(id);
-      } finally {
-        // On failure the app starts over on the gateway that is still chosen.
-        restartApp();
-      }
-    },
-    [leaveGateway],
-  );
-
-  /**
-   * Start the app over on another saved connection: another host, with its
-   * own sign-in. A connection without its secret opens the sign-in form,
-   * with a way back to this one.
-   */
-  const switchConnection = useCallback(
-    async (id: string) => {
-      const from = activeConnection().split("@")[0];
-      leaveGateway();
-      try {
-        await disconnectTauri();
-        await activateConnection(id);
-        setReturnTo(from);
-      } finally {
-        restartApp();
-      }
-    },
-    [leaveGateway],
-  );
-
-  /** Open an empty sign-in form for another host; the active one stays saved. */
-  const startNewConnection = useCallback(async () => {
-    const from = activeConnection().split("@")[0];
-    leaveGateway();
-    try {
-      await disconnectTauri();
-    } finally {
-      setReturnTo(from, { blankForm: true });
-      restartApp();
-    }
-  }, [leaveGateway]);
-
-  /** Leave the sign-in form for the connection the user came from. */
-  const backToConnection = useCallback(async () => {
-    const target = returnConnection;
-    clearReturnTo();
-    if (!target) return;
-    try {
-      await activateConnection(target);
-    } finally {
-      restartApp();
-    }
-  }, [returnConnection]);
-
-  /** Rename a saved connection or change its color. */
-  const editConnection = useCallback(
-    async (id: string, name: string, color: string) => {
-      await updateConnection(id, name, color);
-      refreshConnections();
-    },
-    [refreshConnections],
-  );
-
-  /** Forget another connection's secret; it stays in the list. */
-  const disconnectOther = useCallback(
-    async (id: string) => {
-      await disconnectConnection(id);
-      refreshConnections();
-    },
-    [refreshConnections],
-  );
-
-  /** Remove another connection, its secret and what this device kept for it. */
-  const forgetConnection = useCallback(
-    async (id: string) => {
-      await removeConnection(id);
-      purgeConnection(id);
-      refreshConnections();
-    },
-    [refreshConnections],
-  );
-
-  const logout = useCallback(async () => {
-    stoppedRef.current = true;
-    credentialsRef.current = null;
-    carryPreviewSignIn(null);
-    setStatus("closed");
-    setPhase("onboarding");
+  /** What the chat holds of the gateway, dropped on sign-out. */
+  const clearGatewayState = useCallback(() => {
     setProfiles([]);
     setRooms([]);
     setItems([]);
@@ -2043,15 +1613,7 @@ export function useChat() {
     setSessionId(null);
     roomRef.current = null;
     setRoomId(null);
-    clientRef.current?.close();
-    socketRef.current?.close();
-    if (isTauri()) {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("credentials_clear");
-      await disconnectTauri();
-      refreshConnections();
-    }
-  }, [refreshConnections]);
+  }, []);
 
   const setDebug = useCallback(async (enabled: boolean) => {
     setDebugEnabled(enabled);
@@ -2200,11 +1762,9 @@ export function useChat() {
   });
 
   return {
+    ...connection,
     locale,
     setLocale,
-    phase,
-    status,
-    failure,
     actionError,
     chatLookupFailed,
     viewingStored,
@@ -2223,10 +1783,6 @@ export function useChat() {
     jobRuns,
     deliveryTargets,
     loadJob,
-    serverUrl,
-    setServerUrl,
-    username,
-    setUsername,
     profiles,
     avatarColors,
     profile,
@@ -2261,9 +1817,6 @@ export function useChat() {
     setDrawerOpen,
     settingsOpen,
     setSettingsOpen,
-    connectWith,
-    connectCloud,
-    authMode,
     selectProfile,
     selectRoom,
     createBot,
@@ -2278,12 +1831,6 @@ export function useChat() {
     answer,
     lockClarify,
     ackPrompt,
-    logout,
-    gatewayRoute,
-    hostGateways,
-    activeGateway: hostGateways ? findGateway(hostGateways, gatewayRoute) : null,
-    gatewayColor: gatewayColor(gatewayRoute, hostGateways?.others ?? []),
-    switchGateway,
     vaultRequest: useCallback(<T>(method: string, params: Record<string, unknown>): Promise<T> => {
       const client = clientRef.current;
       if (!client) return Promise.reject(new Error("offline"));
@@ -2330,16 +1877,6 @@ export function useChat() {
     botPreviews,
     roomPreviews,
     gatewayNews,
-    connectionBook,
-    returnConnection:
-      connectionBook.connections.find((item) => item.id === returnConnection) ?? null,
-    switchConnection,
-    startNewConnection,
-    backToConnection,
-    refreshConnections,
-    editConnection,
-    disconnectOther,
-    forgetConnection,
     dismissGatewayNews: () => setGatewayNews({ bots: [], rooms: [] }),
     tauri: isTauri(),
   };

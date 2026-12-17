@@ -17,6 +17,17 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
     },
   },
+  // Size ceilings. A module that hits one splits work out instead of raising it.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/i18n/**"],
+    rules: { "max-lines": ["error", { max: 1200 }] },
+  },
+  // useChat is still over the general ceiling. This one only goes down.
+  {
+    files: ["src/ui/useChat.ts"],
+    rules: { "max-lines": ["error", { max: 1900 }] },
+  },
   {
     files: ["mock/**", "scripts/**"],
     languageOptions: { globals: globals.node },
