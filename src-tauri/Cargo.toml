@@ -1,6 +1,6 @@
 [package]
 name = "hermes-bot"
-version = "0.13.0"
+version = "0.14.0"
 description = "Desktop and Android chat client for a self-hosted Hermes Agent gateway."
 authors = ["ID42 Studio"]
 license = "MIT"

@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
 ### Added
 
 - CI tests the installed app on Linux, Windows and macOS. After each desktop build on `main` and on a tag, it installs the package the way a user would (the `.deb` with apt, the setup `.exe` silently, the `.app` as built), starts the mock gateway, and launches the app with `HERMES_BOT_SMOKE` set. The app signs in through the same commands as the sign-in form, waits for `gateway.ready`, checks that the secret reads back from the system keychain and not from the private-file fallback, removes the test connection, and exits with a report. A build that fails it is not uploaded or published. This is the check that would have caught the v0.10.0 Windows sign-in bug. Run it locally with `node scripts/smoke-installed-app.mjs <app binary>` (on Linux, inside `xvfb-run -a scripts/with-test-keyring.sh`). Pull requests still run only the `check` job.
@@ -492,7 +494,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.14.0
 [0.13.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.13.0
 [0.12.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.12.0
 [0.11.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.11.0
