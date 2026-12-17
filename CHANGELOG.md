@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
 ### Added
 
 - Saved connections to independent Hermes hosts, each with its own sign-in. With two or more saved, the account menu lists the others ("Switch to <name>") and switching restarts the app on that host, with its bots, rooms, tasks, provider and vault. A connection that was signed out opens its sign-in form, with "Back to <previous>". "New connection…" in the account menu opens an empty sign-in form and keeps the current connection saved. Ctrl+Shift+1 to 9 follow the menu: saved connections first, then the host's gateways. The account footer names the active connection. The host's own gateway list keeps working inside the active connection.
@@ -458,7 +460,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.12.0
 [0.11.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.11.0
 [0.10.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.10.0
 [0.9.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.9.0
