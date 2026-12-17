@@ -193,3 +193,9 @@
 .connection-card.current:disabled {
   opacity: 1;
 }
+.connection-row > .gateway-text {
+  flex: 1 1 160px;
+}
+.connection-row > .connection-actions {
+  margin-left: auto;
+}
