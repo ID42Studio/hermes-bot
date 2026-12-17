@@ -284,7 +284,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    # Hosted macOS runners are often cancelled while queued. continue-on-error
+    # Hosted macOS runners are often cancelled while queued (see retry-macos.yml). continue-on-error
     # applies only to a release, so a main push still fails when this build fails.
     # The release job does not wait on this job. attach-macos uploads the .dmg later.
     needs: check

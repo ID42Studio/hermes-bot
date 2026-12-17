@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- A release no longer ends up without its `.dmg` when GitHub has no macOS runner free. When the macOS job of a release run is cancelled before it gets a runner, the new `retry macos` workflow re-runs that job (and the step that attaches the `.dmg`), up to three attempts in all. v0.13.0 and v0.14.0 hit this.
+
 ## [0.14.0] - 2026-12-17
 
 ### Added
