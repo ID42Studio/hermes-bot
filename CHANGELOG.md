@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-17
+
 ### Changed
 
 - Edit bot has a new Access tab with everything one bot can reach: its Connectors, its Passwords & Logins and its MCP servers. All three belong to one Hermes profile, and before they lived in three places: two windows in Settings, each with its own bot picker, and the Tools tab. The tab works on the open bot, so the bot pickers are gone, and every change on it goes to the gateway at once, so it says there is nothing to save. The app catalog, a sign-in, the login form and a manager unlock open in place of the list, with a way back named after the section, instead of a window on top of Settings.
@@ -472,7 +474,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.13.0
 [0.12.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.12.0
 [0.11.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.11.0
 [0.10.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.10.0
