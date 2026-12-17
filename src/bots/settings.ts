@@ -1,4 +1,7 @@
 import { gatewayRest } from "../protocol/rest";
+import { parseMcp, type McpRow } from "./mcp";
+
+export { parseMcp, type McpRow };
 
 export interface SkillRow {
   name: string;
@@ -9,11 +12,6 @@ export interface SkillRow {
 export interface ToolsetRow {
   name: string;
   description: string;
-  enabled: boolean;
-}
-
-export interface McpRow {
-  name: string;
   enabled: boolean;
 }
 
@@ -62,14 +60,6 @@ export function parseToolsets(value: unknown): ToolsetRow[] {
     const name = String(row.name ?? "").trim();
     if (!name) return [];
     return [{ name, description: String(row.description ?? ""), enabled: row.enabled !== false }];
-  });
-}
-
-export function parseMcp(value: unknown): McpRow[] {
-  return rows(value, "servers").flatMap((row) => {
-    const name = String(row.name ?? "").trim();
-    if (!name) return [];
-    return [{ name, enabled: row.enabled !== false }];
   });
 }
 

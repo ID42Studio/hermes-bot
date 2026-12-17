@@ -513,7 +513,17 @@ function freshState(options) {
       { name: "web", description: "Web tools", enabled: true },
       { name: "terminal", description: "Terminal", enabled: false },
     ],
-    mcpServers: [{ name: "docs", enabled: true, tools: ["search"] }],
+    mcpServers: [
+      {
+        name: "docs",
+        enabled: true,
+        tools: ["search"],
+        command: "npx",
+        args: ["-y", "docs-mcp"],
+        env: {},
+      },
+    ],
+    mcpFlows: {},
     souls: { default: "You are Hermes.", pesquisa: "You are Pesquisa, a research assistant." },
     profileModels: { default: "mock-model", pesquisa: "mock-model" },
     deliveryTargets: [
@@ -1067,6 +1077,24 @@ function profilePart(path) {
   return { name, extra: extra || "" };
 }
 
+function mcpSummary(row) {
+  const env = {};
+  for (const key of Object.keys(row.env ?? {})) env[key] = "***";
+  return {
+    name: row.name,
+    transport: row.url ? "http" : "stdio",
+    url: row.url || null,
+    command: row.command || null,
+    args: row.args ?? [],
+    env,
+    auth: row.auth ?? null,
+    enabled: row.enabled,
+    tools: null,
+    source: "config",
+    plugin: null,
+  };
+}
+
 function findJob(state, profile, id) {
   const jobs = state.jobs[profile] ?? [];
   return jobs.find((job) => job.job_id === id || job.name === id) ?? null;
@@ -1079,6 +1107,7 @@ async function handleAdmin(req, res, state, url, path) {
     path.startsWith("/api/skills") ||
     path.startsWith("/api/tools/toolsets") ||
     path.startsWith("/api/mcp/servers") ||
+    path.startsWith("/api/mcp/oauth/flows/") ||
     path.startsWith("/api/sessions") ||
     (path.startsWith("/api/cron/") && path !== "/api/cron/jobs") ||
     (path.startsWith("/api/profiles/") && method !== "PATCH");
@@ -1117,8 +1146,107 @@ async function handleAdmin(req, res, state, url, path) {
     return true;
   }
   if (method === "GET" && path === "/api/mcp/servers") {
+    sendJson(res, 200, { servers: state.mcpServers.map(mcpSummary) });
+    return true;
+  }
+  if (method === "POST" && path === "/api/mcp/servers") {
+    const body = await readBody(req);
+    const name = String(body.name ?? "").trim();
+    const url = String(body.url ?? "").trim();
+    const command = String(body.command ?? "").trim();
+    const auth = String(body.auth ?? "none");
+    if (!name) {
+      sendJson(res, 400, { detail: "Server name is required" });
+      return true;
+    }
+    if (!url === !command) {
+      sendJson(res, 400, { detail: "Provide exactly one of URL (HTTP/SSE) or command (stdio)" });
+      return true;
+    }
+    if (auth === "header" && !String(body.bearer_token ?? "").trim()) {
+      sendJson(res, 400, { detail: "Bearer token is required" });
+      return true;
+    }
+    if (state.mcpServers.some((row) => row.name === name)) {
+      sendJson(res, 409, { detail: `Server '${name}' already exists` });
+      return true;
+    }
+    const server = {
+      name,
+      enabled: true,
+      tools: ["search", "read"],
+      url,
+      command,
+      args: Array.isArray(body.args) ? body.args.map(String) : [],
+      env: body.env && typeof body.env === "object" ? { ...body.env } : {},
+      auth: url && auth !== "none" ? auth : undefined,
+      signedIn: false,
+    };
+    state.mcpServers.push(server);
+    sendJson(res, 200, mcpSummary(server));
+    return true;
+  }
+  if (method === "DELETE" && /^\/api\/mcp\/servers\/[^/]+$/.test(path)) {
+    const name = decodeURIComponent(path.slice("/api/mcp/servers/".length));
+    const before = state.mcpServers.length;
+    state.mcpServers = state.mcpServers.filter((row) => row.name !== name);
+    if (state.mcpServers.length === before) {
+      sendJson(res, 404, { detail: `Server '${name}' not found` });
+      return true;
+    }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+  if (method === "POST" && /^\/api\/mcp\/servers\/[^/]+\/auth$/.test(path)) {
+    const name = decodeURIComponent(path.slice("/api/mcp/servers/".length, -"/auth".length));
+    const server = state.mcpServers.find((row) => row.name === name);
+    if (!server) {
+      sendJson(res, 404, { detail: `Server '${name}' not found` });
+      return true;
+    }
+    if (!server.url) {
+      sendJson(res, 400, { detail: "stdio servers authenticate via env keys, not OAuth" });
+      return true;
+    }
+    const id = `flow-${Object.keys(state.mcpFlows).length + 1}`;
+    state.mcpFlows[id] = { id, name, reads: 0, status: "authorization_required" };
     sendJson(res, 200, {
-      servers: state.mcpServers.map((row) => ({ name: row.name, enabled: row.enabled })),
+      flow_id: id,
+      server_name: name,
+      status: "authorization_required",
+      authorization_url: `https://auth.example/authorize?flow=${id}`,
+      error: null,
+    });
+    return true;
+  }
+  if (path.startsWith("/api/mcp/oauth/flows/")) {
+    const id = decodeURIComponent(path.slice("/api/mcp/oauth/flows/".length));
+    const flow = state.mcpFlows[id];
+    if (method === "DELETE") {
+      if (flow && flow.status === "authorization_required") flow.status = "error";
+      sendJson(res, 200, { ok: true, status: flow ? flow.status : "expired" });
+      return true;
+    }
+    if (!flow) {
+      sendJson(res, 404, { detail: "OAuth flow not found or expired" });
+      return true;
+    }
+    // The mock's "browser" signs in on the second status read.
+    flow.reads += 1;
+    if (flow.status === "authorization_required" && flow.reads >= 2) {
+      flow.status = "approved";
+      const server = state.mcpServers.find((row) => row.name === flow.name);
+      if (server) {
+        server.auth = "oauth";
+        server.signedIn = true;
+      }
+    }
+    sendJson(res, 200, {
+      flow_id: id,
+      server_name: flow.name,
+      status: flow.status,
+      authorization_url: `https://auth.example/authorize?flow=${id}`,
+      error: flow.status === "error" ? "Cancelled by user" : null,
     });
     return true;
   }
@@ -1139,6 +1267,10 @@ async function handleAdmin(req, res, state, url, path) {
     const server = state.mcpServers.find((row) => row.name === name);
     if (!server) {
       sendJson(res, 404, { detail: "Unknown MCP server" });
+      return true;
+    }
+    if (server.auth === "oauth" && !server.signedIn) {
+      sendJson(res, 200, { ok: false, error: "Sign in first (401 Unauthorized)", tools: [] });
       return true;
     }
     sendJson(res, 200, {

@@ -9,6 +9,15 @@ import {
   setToolsetEnabled,
   testMcpServer,
 } from "../bots/settings";
+import {
+  addMcpServer,
+  cancelMcpOAuth,
+  listMcpServers,
+  readMcpOAuth,
+  removeMcpServer,
+  startMcpOAuth,
+} from "../bots/mcp";
+import type { McpApi } from "./mcp-servers";
 import { createProfile, listProfiles } from "../bots/create";
 import type { HermesClient } from "../protocol/client";
 import type { ProfileRow } from "./useChat";
@@ -39,13 +48,18 @@ export function useBotSettings(deps: BotSettingsDeps) {
         setToolsetEnabled(gatewayBase(), name, toolset, enabled),
       [gatewayBase],
     ),
-    setMcp: useCallback(
-      (name: string, server: string, enabled: boolean) =>
-        setMcpEnabled(gatewayBase(), name, server, enabled),
-      [gatewayBase],
-    ),
-    testMcp: useCallback(
-      (name: string, server: string) => testMcpServer(gatewayBase(), name, server),
+    /** One bot's MCP calls for the Edit bot dialog. */
+    mcpApi: useCallback(
+      (profile: string): McpApi => ({
+        list: () => listMcpServers(gatewayBase(), profile),
+        toggle: (server, enabled) => setMcpEnabled(gatewayBase(), profile, server, enabled),
+        test: (server) => testMcpServer(gatewayBase(), profile, server),
+        add: (body) => addMcpServer(gatewayBase(), profile, body),
+        remove: (server) => removeMcpServer(gatewayBase(), profile, server),
+        startAuth: (server) => startMcpOAuth(gatewayBase(), profile, server),
+        readAuth: (flowId) => readMcpOAuth(gatewayBase(), profile, flowId),
+        cancelAuth: (flowId) => cancelMcpOAuth(gatewayBase(), profile, flowId),
+      }),
       [gatewayBase],
     ),
     saveSoul: useCallback(

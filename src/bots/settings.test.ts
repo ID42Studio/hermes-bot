@@ -21,7 +21,17 @@ describe("bot settings parsers", () => {
       { name: "web", description: "", enabled: false },
     ]);
     expect(parseMcp({ servers: [{ name: "docs", enabled: true }] })).toEqual([
-      { name: "docs", enabled: true },
+      {
+        name: "docs",
+        enabled: true,
+        transport: "unknown",
+        url: "",
+        command: "",
+        args: [],
+        env: {},
+        auth: "none",
+        plugin: "",
+      },
     ]);
     expect(parseSoul({ content: "You are Hermes." })).toBe("You are Hermes.");
     expect(parseModel({ model: "mock-model" })).toBe("mock-model");
