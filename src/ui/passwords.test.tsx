@@ -65,10 +65,20 @@ const botName = () => find("bot-default")?.textContent ?? "";
 async function openPasswords() {
   await click(get("account-menu"));
   await click(get("account-settings"));
-  await waitFor(() => find("settings-passwords") !== null, "the Settings row");
-  await click(get("settings-passwords"));
-  await waitFor(() => find("passwords") !== null, "the window");
+  await waitFor(() => find("settings-access") !== null, "the Settings row");
+  await click(get("settings-access"));
+  await waitFor(() => find("settings-access-panel") !== null, "the Access tab");
+  await waitFor(() => find("passwords") !== null, "the section");
 }
+
+/** Opens a row's ⋯ menu and picks an item in it. */
+async function pick(more: string, item: string) {
+  await click(get(more));
+  await waitFor(() => find(item) !== null, item);
+  await click(get(item));
+}
+
+const accessText = () => find("settings-access-panel")?.textContent ?? "";
 
 describe("Passwords & Logins", () => {
   let mock: Awaited<ReturnType<typeof startMock>>;
@@ -107,7 +117,7 @@ describe("Passwords & Logins", () => {
   it("lists, adds, edits and removes the open bot's logins without a password coming back", async () => {
     await openPasswords();
     await waitFor(() => listText().includes("GitHub"), "the saved logins");
-    expect(get("passwords-gateway").textContent).toBe("Este computador");
+    expect(accessText()).toContain("Este computador");
     expect(listText()).toContain("demo@example.com · github.com");
     expect(listText()).toContain("2FA");
     const listCall = mock.state.calls.find((call) => call.method === "vault.list");
@@ -128,7 +138,7 @@ describe("Passwords & Logins", () => {
     expect(mock.state.vaultSecrets.get(added!.id)?.password).toBe("hunter2-secret");
     expect(document.body.innerHTML).not.toContain("hunter2-secret");
 
-    await click(get(`passwords-edit-${added!.id}`));
+    await pick(`passwords-more-${added!.id}`, `passwords-edit-${added!.id}`);
     await waitFor(() => find("passwords-form") !== null, "the edit form");
     expect((get("passwords-password") as HTMLInputElement).value).toBe("");
     await type("passwords-label", "GitLab");
@@ -141,18 +151,19 @@ describe("Passwords & Logins", () => {
     });
     expect(mock.state.vaultSecrets.get(added!.id)?.password).toBe("hunter2-secret");
 
-    await click(get(`passwords-remove-${added!.id}`));
+    await pick(`passwords-more-${added!.id}`, `passwords-remove-${added!.id}`);
     await waitFor(() => find("passwords-confirm-remove") !== null, "the confirmation");
     await submit("passwords-confirm-remove");
     await waitFor(() => !listText().includes("GitLab"), "the removal");
     expect(mock.state.vault.default.some((item) => item.id === added!.id)).toBe(false);
   });
 
-  it("works on the bot picked in the window", async () => {
+  it("works on the bot that is open", async () => {
+    await click(get("bot-pesquisa"));
+    await waitFor(() => get("bot-pesquisa").className.includes("selected"), "the other bot");
     await openPasswords();
-    await waitFor(() => listText().includes("GitHub"), "the default bot's logins");
-    await type("passwords-bot", "pesquisa");
     await waitFor(() => find("passwords-empty") !== null, "the other bot's empty vault");
+    expect(find("passwords-bot")).toBeNull();
     expect(
       mock.state.calls.some(
         (call) => call.method === "vault.list" && call.params.profile === "pesquisa",
@@ -189,7 +200,7 @@ describe("Passwords & Logins", () => {
     await waitFor(() => botName().includes("Atlas"), "the relayed gateway's bots");
     await openPasswords();
     await waitFor(() => find("passwords-empty") !== null, "Homelab's own, empty vault");
-    expect(get("passwords-gateway").textContent).toBe("Homelab");
+    expect(accessText()).toContain("Homelab");
     expect(find("passwords-managers")).toBeNull();
   });
 

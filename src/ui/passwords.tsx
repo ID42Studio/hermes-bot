@@ -19,9 +19,15 @@ import {
   type VaultRequest,
   type VaultSource,
 } from "../vault/vault";
-import { labelFor } from "./app-shared";
 import { ConfirmDialog } from "./dialogs";
-import { Modal, ModalHead } from "./modal";
+import {
+  AccessSection,
+  AccessSubHead,
+  IntegrationRow,
+  type RowAction,
+  type StatusTone,
+} from "./integration-row";
+import type { MenuItem } from "./menu";
 import {
   FormError,
   LockedFields,
@@ -29,7 +35,6 @@ import {
   PendingNote,
   usePendingAction,
 } from "./pending-action";
-import type { ProfileRow } from "./useChat";
 
 type T = (key: MessageKey) => string;
 
@@ -50,23 +55,23 @@ function fill(text: string, values: Record<string, string>): string {
 }
 
 /**
- * Settings > Passwords & Logins: the saved sign-ins of one bot on the open
- * gateway. Each Hermes profile keeps its own vault, so the window works on one
- * bot at a time and starts on the bot that is open. Passwords never come back
- * from the gateway; a password typed here goes out in one call and is dropped.
+ * Edit bot > Access > Passwords & Logins: the saved sign-ins of this bot on
+ * the open gateway. Each Hermes profile keeps its own vault. Passwords never
+ * come back from the gateway; a password typed here goes out in one call and
+ * is dropped. The login form and the unlock open in place of the list.
  */
-export function PasswordsWindow(props: {
+export function PasswordsSection(props: {
   t: T;
   request: VaultRequest;
   connected: boolean;
   /** Name of the open gateway. */
   gatewayName: string;
-  profiles: ProfileRow[];
   profile: string;
-  onClose: () => void;
+  botName: string;
+  /** Told when a child screen opens or closes, so the tab can show it alone. */
+  onFocus?: (open: boolean) => void;
 }) {
-  const { t } = props;
-  const [profile, setProfile] = useState(props.profile);
+  const { t, profile, botName } = props;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [view, setView] = useState<View>({ kind: "list" });
   const [query, setQuery] = useState("");
@@ -77,6 +82,8 @@ export function PasswordsWindow(props: {
   tRef.current = t;
   const requestRef = useRef(props.request);
   requestRef.current = props.request;
+  const focusRef = useRef(props.onFocus);
+  focusRef.current = props.onFocus;
   const generation = useRef(0);
 
   const api = useCallback(
@@ -112,19 +119,13 @@ export function PasswordsWindow(props: {
     void reload();
   }, [reload]);
 
+  const childOpen = view.kind !== "list";
+  useEffect(() => {
+    focusRef.current?.(childOpen);
+  }, [childOpen]);
+  useEffect(() => () => focusRef.current?.(false), []);
+
   const locked = busy || manager.pending;
-  const botName = (() => {
-    const row = props.profiles.find((item) => item.name === profile);
-    return row ? labelFor(row) : profile;
-  })();
-  const close = () => {
-    if (locked) return;
-    if (view.kind !== "list") {
-      setView({ kind: "list" });
-      return;
-    }
-    props.onClose();
-  };
 
   async function managerAction(work: () => Promise<void>) {
     const done = await manager.run(work, t("passwords.managerFailed"), {
@@ -136,129 +137,100 @@ export function PasswordsWindow(props: {
     }
   }
 
+  const managers = load.state === "ready" ? managerSources(load.sources) : [];
+  let body;
+  if (view.kind === "login") {
+    body = (
+      <LoginEditor
+        t={t}
+        editing={view.editing}
+        gatewayName={props.gatewayName}
+        botName={botName}
+        onBusy={setBusy}
+        onCancel={() => setView({ kind: "list" })}
+        onSave={async (form) => {
+          await api().saveLogin(form, view.editing);
+          setView({ kind: "list" });
+          await reload();
+        }}
+      />
+    );
+  } else if (view.kind === "unlock") {
+    body = (
+      <UnlockManager
+        t={t}
+        source={view.source}
+        onBusy={setBusy}
+        onCancel={() => setView({ kind: "list" })}
+        onUnlock={async (password) => {
+          await api().unlock(view.source.name, password);
+          setView({ kind: "list" });
+          await reload();
+        }}
+      />
+    );
+  } else {
+    body = (
+      <AccessSection
+        title={t("passwords.title")}
+        testId="passwords"
+        add={
+          load.state === "ready"
+            ? {
+                label: t("passwords.add"),
+                testId: "passwords-add",
+                disabled: locked,
+                onClick: () => setView({ kind: "login", editing: null }),
+              }
+            : null
+        }
+      >
+        <p className="note access-lead">{t("passwords.lead")}</p>
+        <PasswordsBody
+          t={t}
+          load={load}
+          query={query}
+          setQuery={setQuery}
+          locked={locked}
+          onRetry={() => {
+            setLoad({ state: "loading" });
+            void reload();
+          }}
+          onEdit={(item) => setView({ kind: "login", editing: item })}
+          onRemove={setRemoving}
+        />
+        {managers.length > 0 ? (
+          <div className="access-list-wrap" data-testid="passwords-managers">
+            <h4 className="access-subtitle">{t("passwords.managers")}</h4>
+            <ul className="access-list">
+              {managers.map((source) => (
+                <ManagerRow
+                  key={source.name}
+                  t={t}
+                  source={source}
+                  disabled={locked}
+                  onUnlock={() => {
+                    manager.setError("");
+                    setView({ kind: "unlock", source });
+                  }}
+                  onLock={() => void managerAction(() => api().lock(source.name))}
+                  onToggle={(enabled) =>
+                    void managerAction(() => api().setSource(source.name, enabled))
+                  }
+                />
+              ))}
+            </ul>
+            <p className="note">{t("passwords.managersNote")}</p>
+            <FormError text={manager.error} testId="passwords-manager-error" />
+          </div>
+        ) : null}
+      </AccessSection>
+    );
+  }
+
   return (
     <>
-      <Modal
-        labelledBy="passwords-title"
-        testId="passwords"
-        className="passwords-modal"
-        closeOnBackdrop={view.kind === "list" && !locked}
-        locked={locked}
-        onClose={close}
-      >
-        {view.kind === "login" ? (
-          <LoginEditor
-            t={t}
-            editing={view.editing}
-            gatewayName={props.gatewayName}
-            botName={botName}
-            onBusy={setBusy}
-            onCancel={() => setView({ kind: "list" })}
-            onSave={async (form) => {
-              await api().saveLogin(form, view.editing);
-              setView({ kind: "list" });
-              await reload();
-            }}
-          />
-        ) : view.kind === "unlock" ? (
-          <UnlockManager
-            t={t}
-            source={view.source}
-            onBusy={setBusy}
-            onCancel={() => setView({ kind: "list" })}
-            onUnlock={async (password) => {
-              await api().unlock(view.source.name, password);
-              setView({ kind: "list" });
-              await reload();
-            }}
-          />
-        ) : (
-          <form className="passwords" onSubmit={(event) => event.preventDefault()}>
-            <ModalHead
-              id="passwords-title"
-              title={t("passwords.title")}
-              closeLabel={t("nav.close")}
-              closeTestId="passwords-close"
-              closeDisabled={locked}
-              onClose={close}
-            />
-            <p className="note">{t("passwords.lead")}</p>
-            <div className="passwords-scope">
-              <div className="passwords-scope-row">
-                <span>{t("passwords.gateway")}</span>
-                <strong data-testid="passwords-gateway">{props.gatewayName}</strong>
-              </div>
-              {props.profiles.length > 1 ? (
-                <label className="passwords-scope-row">
-                  <span>{t("passwords.bot")}</span>
-                  <select
-                    data-testid="passwords-bot"
-                    value={profile}
-                    disabled={locked}
-                    onChange={(event) => setProfile(event.target.value)}
-                  >
-                    {props.profiles.map((row) => (
-                      <option key={row.name} value={row.name}>
-                        {labelFor(row)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <div className="passwords-scope-row">
-                  <span>{t("passwords.bot")}</span>
-                  <strong>{botName}</strong>
-                </div>
-              )}
-              <small>{t("passwords.botNote")}</small>
-            </div>
-            <PasswordsBody
-              t={t}
-              load={load}
-              query={query}
-              setQuery={setQuery}
-              locked={locked}
-              onRetry={() => {
-                setLoad({ state: "loading" });
-                void reload();
-              }}
-              onAdd={() => setView({ kind: "login", editing: null })}
-              onEdit={(item) => setView({ kind: "login", editing: item })}
-              onRemove={setRemoving}
-            />
-            {load.state === "ready" && managerSources(load.sources).length > 0 ? (
-              <section className="passwords-managers" data-testid="passwords-managers">
-                <h3 className="form-section">{t("passwords.managers")}</h3>
-                <ul className="gateway-list">
-                  {managerSources(load.sources).map((source) => (
-                    <ManagerRow
-                      key={source.name}
-                      t={t}
-                      source={source}
-                      disabled={locked}
-                      onUnlock={() => {
-                        manager.setError("");
-                        setView({ kind: "unlock", source });
-                      }}
-                      onLock={() => void managerAction(() => api().lock(source.name))}
-                      onToggle={(enabled) =>
-                        void managerAction(() => api().setSource(source.name, enabled))
-                      }
-                    />
-                  ))}
-                </ul>
-                <p className="note">{t("passwords.managersNote")}</p>
-                <FormError text={manager.error} testId="passwords-manager-error" />
-              </section>
-            ) : null}
-            <div className="choices">
-              <button type="button" className="quiet" disabled={locked} onClick={close}>
-                {t("nav.close")}
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      {body}
       {removing ? (
         <ConfirmDialog
           title={fill(t("passwords.removeTitle"), { name: removing.label })}
@@ -291,7 +263,6 @@ function PasswordsBody(props: {
   setQuery: (value: string) => void;
   locked: boolean;
   onRetry: () => void;
-  onAdd: () => void;
   onEdit: (item: VaultItem) => void;
   onRemove: (item: VaultItem) => void;
 }) {
@@ -312,14 +283,14 @@ function PasswordsBody(props: {
   }
   if (load.state === "unsupported") {
     return (
-      <p className="note passwords-unsupported" data-testid="passwords-unsupported">
+      <p className="note access-unsupported" data-testid="passwords-unsupported">
         {t("passwords.unsupported")}
       </p>
     );
   }
   if (load.state === "failed") {
     return (
-      <div className="passwords-failed">
+      <div className="access-failed">
         <FormError text={`${t("passwords.loadFailed")} ${load.error}`} testId="passwords-error" />
         <button type="button" className="quiet" onClick={props.onRetry}>
           {t("passwords.retry")}
@@ -329,35 +300,18 @@ function PasswordsBody(props: {
   }
   const shown = load.items.filter((item) => matchesQuery(item, props.query));
   return (
-    <section className="passwords-list" data-testid="passwords-list">
-      <div className="passwords-toolbar">
-        {load.items.length > 4 ? (
-          <input
-            type="search"
-            className="passwords-search"
-            placeholder={t("passwords.search")}
-            aria-label={t("passwords.search")}
-            data-testid="passwords-search"
-            value={props.query}
-            onChange={(event) => props.setQuery(event.target.value)}
-          />
-        ) : (
-          <span className="passwords-count">
-            {load.items.length > 0
-              ? fill(t("passwords.count"), { count: String(load.items.length) })
-              : ""}
-          </span>
-        )}
-        <button
-          type="button"
-          className="primary small"
-          data-testid="passwords-add"
-          disabled={props.locked}
-          onClick={props.onAdd}
-        >
-          {t("passwords.add")}
-        </button>
-      </div>
+    <div className="access-list-wrap" data-testid="passwords-list">
+      {load.items.length > 4 ? (
+        <input
+          type="search"
+          className="access-search"
+          placeholder={t("passwords.search")}
+          aria-label={t("passwords.search")}
+          data-testid="passwords-search"
+          value={props.query}
+          onChange={(event) => props.setQuery(event.target.value)}
+        />
+      ) : null}
       {load.items.length === 0 ? (
         <p className="note" data-testid="passwords-empty">
           {t("passwords.empty")}
@@ -365,7 +319,7 @@ function PasswordsBody(props: {
       ) : shown.length === 0 ? (
         <p className="note">{t("passwords.noMatch")}</p>
       ) : (
-        <ul className="gateway-list">
+        <ul className="access-list">
           {shown.map((item) => (
             <ItemRow
               key={`${item.backend}:${item.id}`}
@@ -379,7 +333,7 @@ function PasswordsBody(props: {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -401,53 +355,54 @@ function ItemRow(props: {
     .filter(Boolean)
     .join(" · ");
   const local = isLocal(item);
+  const items: MenuItem[] = [];
+  if (local && item.kind === "login") {
+    items.push({
+      label: t("passwords.edit"),
+      testId: `passwords-edit-${item.id}`,
+      onSelect: props.onEdit,
+    });
+  }
+  if (local) {
+    items.push({
+      label: t("passwords.remove"),
+      danger: true,
+      testId: `passwords-remove-${item.id}`,
+      onSelect: props.onRemove,
+    });
+  }
   return (
-    <li className="gateway-row passwords-item" data-testid={`passwords-item-${item.id}`}>
-      <span className="passwords-icon" aria-hidden="true">
-        {(site.replace(/^www\./, "") || item.label).slice(0, 1).toUpperCase()}
-      </span>
-      <span className="gateway-text">
-        <strong>
-          {item.label}
-          {item.hasOtp ? (
-            <span className="gateway-badge passwords-otp">{t("passwords.otpBadge")}</span>
-          ) : null}
-        </strong>
-        {detail ? <small>{detail}</small> : null}
-      </span>
-      {local ? (
-        <span className="passwords-actions">
-          {item.kind === "login" ? (
-            <button
-              type="button"
-              className="quiet small"
-              disabled={props.disabled}
-              aria-label={fill(t("passwords.editLabel"), { name: item.label })}
-              data-testid={`passwords-edit-${item.id}`}
-              onClick={props.onEdit}
-            >
-              {t("passwords.edit")}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="quiet small danger-text"
-            disabled={props.disabled}
-            aria-label={fill(t("passwords.removeLabel"), { name: item.label })}
-            data-testid={`passwords-remove-${item.id}`}
-            onClick={props.onRemove}
-          >
-            {t("passwords.remove")}
-          </button>
+    <IntegrationRow
+      testId={`passwords-item-${item.id}`}
+      mark={
+        <span className="access-mark" aria-hidden="true">
+          {(site.replace(/^www\./, "") || item.label).slice(0, 1).toUpperCase()}
         </span>
-      ) : (
-        <span className="gateway-badge">
-          {fill(t("passwords.fromSource"), { name: props.sourceName })}
-        </span>
-      )}
-    </li>
+      }
+      title={item.label}
+      status={
+        local
+          ? undefined
+          : { tone: "neutral", label: fill(t("passwords.fromSource"), { name: props.sourceName }) }
+      }
+      tags={item.hasOtp ? <span className="access-tag">{t("passwords.otpBadge")}</span> : null}
+      detail={detail || undefined}
+      menu={{
+        label: fill(t("access.moreFor"), { name: item.label }),
+        testId: `passwords-more-${item.id}`,
+        disabled: props.disabled,
+        items,
+      }}
+    />
   );
 }
+
+const MANAGER_TONE: Record<ReturnType<typeof managerState>, StatusTone> = {
+  locked: "warn",
+  unlocked: "ok",
+  off: "off",
+  missing: "error",
+};
 
 function ManagerRow(props: {
   t: T;
@@ -459,46 +414,45 @@ function ManagerRow(props: {
 }) {
   const { t, source } = props;
   const state = managerState(source);
+  const action: RowAction | null =
+    state === "locked"
+      ? {
+          label: t("passwords.unlock"),
+          testId: `passwords-unlock-${source.name}`,
+          disabled: props.disabled,
+          onClick: props.onUnlock,
+        }
+      : state === "unlocked"
+        ? {
+            label: t("passwords.lock"),
+            testId: `passwords-lock-${source.name}`,
+            disabled: props.disabled,
+            onClick: props.onLock,
+          }
+        : null;
   return (
-    <li className="gateway-row" data-testid={`passwords-manager-${source.name}`}>
-      <span className="gateway-text">
-        <strong>{source.displayName}</strong>
-        <small>{t(`passwords.manager.${state}`)}</small>
-      </span>
-      {state === "locked" ? (
-        <button
-          type="button"
-          className="quiet small"
-          disabled={props.disabled}
-          data-testid={`passwords-unlock-${source.name}`}
-          onClick={props.onUnlock}
-        >
-          {t("passwords.unlock")}
-        </button>
-      ) : null}
-      {state === "unlocked" ? (
-        <button
-          type="button"
-          className="quiet small"
-          disabled={props.disabled}
-          data-testid={`passwords-lock-${source.name}`}
-          onClick={props.onLock}
-        >
-          {t("passwords.lock")}
-        </button>
-      ) : null}
-      {state !== "missing" ? (
-        <button
-          type="button"
-          className="quiet small"
-          disabled={props.disabled}
-          data-testid={`passwords-toggle-${source.name}`}
-          onClick={() => props.onToggle(!source.enabled)}
-        >
-          {source.enabled ? t("passwords.turnOff") : t("passwords.turnOn")}
-        </button>
-      ) : null}
-    </li>
+    <IntegrationRow
+      testId={`passwords-manager-${source.name}`}
+      title={source.displayName}
+      dimmed={state === "off"}
+      status={{ tone: MANAGER_TONE[state] ?? "neutral", label: t(`passwords.manager.${state}`) }}
+      action={action}
+      menu={{
+        label: fill(t("access.moreFor"), { name: source.displayName }),
+        testId: `passwords-manager-more-${source.name}`,
+        disabled: props.disabled,
+        items:
+          state === "missing"
+            ? []
+            : [
+                {
+                  label: source.enabled ? t("passwords.turnOff") : t("passwords.turnOn"),
+                  testId: `passwords-toggle-${source.name}`,
+                  onSelect: () => props.onToggle(!source.enabled),
+                },
+              ],
+      }}
+    />
   );
 }
 
@@ -528,6 +482,7 @@ function LoginEditor(props: {
   };
   return (
     <form
+      className="access-child"
       autoComplete="off"
       data-testid="passwords-form"
       onSubmit={(event) => {
@@ -545,13 +500,12 @@ function LoginEditor(props: {
           });
       }}
     >
-      <ModalHead
-        id="passwords-title"
+      <AccessSubHead
         title={editing ? t("passwords.editTitle") : t("passwords.addTitle")}
-        closeLabel={t("nav.close")}
-        closeTestId="passwords-form-close"
-        closeDisabled={action.pending}
-        onClose={cancel}
+        backLabel={t("passwords.title")}
+        testId="passwords-form-close"
+        disabled={action.pending}
+        onBack={cancel}
       />
       <p className="note">
         {fill(t("passwords.formLead"), { name: props.gatewayName, bot: props.botName })}
@@ -675,6 +629,7 @@ function UnlockManager(props: {
   };
   return (
     <form
+      className="access-child"
       autoComplete="off"
       data-testid="passwords-unlock-form"
       onSubmit={(event) => {
@@ -687,12 +642,11 @@ function UnlockManager(props: {
           .then(() => setPassword(""));
       }}
     >
-      <ModalHead
-        id="passwords-title"
+      <AccessSubHead
         title={fill(t("passwords.unlockTitle"), { name: source.displayName })}
-        closeLabel={t("nav.close")}
-        closeDisabled={action.pending}
-        onClose={cancel}
+        backLabel={t("passwords.title")}
+        disabled={action.pending}
+        onBack={cancel}
       />
       <p className="note">{fill(t("passwords.unlockLead"), { name: source.displayName })}</p>
       <LockedFields locked={action.pending}>

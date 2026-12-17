@@ -4,6 +4,14 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- Edit bot has a new Access tab with everything one bot can reach: its Connectors, its Passwords & Logins and its MCP servers. All three belong to one Hermes profile, and before they lived in three places: two windows in Settings, each with its own bot picker, and the Tools tab. The tab works on the open bot, so the bot pickers are gone, and every change on it goes to the gateway at once, so it says there is nothing to save. The app catalog, a sign-in, the login form and a manager unlock open in place of the list, with a way back named after the section, instead of a window on top of Settings.
+- Settings keeps one shortcut, "Bot access", that opens the Access tab of the open bot. The Connectors and Passwords & Logins windows on top of Settings are gone.
+- The Tools tab is back to skills and toolsets, all switches that save at once.
+- The lists of connectors, logins, password managers, MCP servers and saved connections share one row: the name with a single status pill (green working, amber needs a look, red failed, outlined off), one line of detail, at most one visible action (Connect, Sign in again, Turn on, Unlock, Test, Switch), and the rest in the ⋯ menu. Remove sits last in that menu, set apart and in red, instead of a red button on every row. An MCP server's status follows its last test ("Working", "Not working"), and turning it off moved from a switch into the menu. Removing an MCP server asks in the same confirmation dialog as the other lists.
+- Texts that named the gateway mid-sentence now quote it ("on the gateway “This computer”"), so a name such as "Este computador" no longer reads as the start of a sentence.
+
 ## [0.12.0] - 2026-12-17
 
 ### Added

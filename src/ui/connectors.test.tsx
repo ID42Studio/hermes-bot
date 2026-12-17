@@ -65,10 +65,20 @@ const botName = () => find("bot-default")?.textContent ?? "";
 async function openConnectors() {
   await click(get("account-menu"));
   await click(get("account-settings"));
-  await waitFor(() => find("settings-connectors") !== null, "the Settings row");
-  await click(get("settings-connectors"));
-  await waitFor(() => find("connectors") !== null, "the window");
+  await waitFor(() => find("settings-access") !== null, "the Settings row");
+  await click(get("settings-access"));
+  await waitFor(() => find("settings-access-panel") !== null, "the Access tab");
+  await waitFor(() => find("connectors") !== null, "the section");
 }
+
+/** Opens a row's ⋯ menu and picks an item in it. */
+async function pick(more: string, item: string) {
+  await click(get(more));
+  await waitFor(() => find(item) !== null, item);
+  await click(get(item));
+}
+
+const accessText = () => find("settings-access-panel")?.textContent ?? "";
 
 describe("Connectors", () => {
   let mock: Awaited<ReturnType<typeof startMock>>;
@@ -113,7 +123,7 @@ describe("Connectors", () => {
   it("lists the open bot's apps with their accounts and state", async () => {
     await openConnectors();
     await waitFor(() => listText().includes("Gmail"), "the connected apps");
-    expect(get("connectors-gateway").textContent).toBe("Este computador");
+    expect(accessText()).toContain("Este computador");
     expect(get("connectors-state-gmail").textContent).toBe("Connected");
     expect(get("connectors-account-conn_gmail_work").textContent).toContain("work");
     expect(get("connectors-state-google_calendar").textContent).toBe("Needs sign-in");
@@ -172,17 +182,17 @@ describe("Connectors", () => {
     // Back on with no account, Slack returns to the catalog.
     await waitFor(() => find("connectors-app-slack") === null, "Slack back on");
     expect(mock.state.connectorPolicy.default.disabled).not.toContain("slack");
-    await click(get("connectors-off-gmail"));
+    await pick("connectors-more-gmail", "connectors-off-gmail");
     await waitFor(() => get("connectors-state-gmail").textContent === "Off", "Gmail off");
     expect(mock.state.connectorPolicy.default.disabled).toContain("gmail");
 
-    await click(get("connectors-rename-conn_gmail_work"));
+    await pick("connectors-account-more-conn_gmail_work", "connectors-rename-conn_gmail_work");
     await waitFor(() => find("connectors-rename-form") !== null, "the rename form");
     await type("connectors-alias", "Conta Pessoal");
     await submit("connectors-rename-form");
     await waitFor(() => listText().includes("conta-pessoal"), "the new name");
 
-    await click(get("connectors-remove-conn_gmail_work"));
+    await pick("connectors-account-more-conn_gmail_work", "connectors-remove-conn_gmail_work");
     await waitFor(() => find("connectors-confirm-remove") !== null, "the confirmation");
     await submit("connectors-confirm-remove");
     await waitFor(() => find("connectors-account-conn_gmail_work") === null, "the removal");
@@ -191,11 +201,12 @@ describe("Connectors", () => {
     ).toBe(false);
   });
 
-  it("works on the bot picked in the window", async () => {
+  it("works on the bot that is open", async () => {
+    await click(get("bot-pesquisa"));
+    await waitFor(() => get("bot-pesquisa").className.includes("selected"), "the other bot");
     await openConnectors();
-    await waitFor(() => listText().includes("Gmail"), "the default bot's apps");
-    await type("connectors-bot", "pesquisa");
     await waitFor(() => find("connectors-empty") !== null, "the other bot's empty list");
+    expect(find("connectors-bot")).toBeNull();
     expect(
       mock.state.calls.some(
         (call) => call.method === "connectors.accounts" && call.params.profile === "pesquisa",

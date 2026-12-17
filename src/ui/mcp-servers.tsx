@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { PendingButton } from "./pending-action";
+import { ConfirmDialog } from "./dialogs";
+import { AccessSection, IntegrationRow, type StatusTone } from "./integration-row";
+import type { MenuItem } from "./menu";
 import { openExternal } from "./open-external";
 import {
   createBody,
@@ -78,7 +81,7 @@ function testText(result: McpTestResult, t: (key: MessageKey) => string): Note {
   };
 }
 
-/** Enter in a field here must not submit the Edit bot form around it. */
+/** Enter in a field here must not submit a form around it. */
 function keepEnter(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key !== "Enter") return;
   const target = event.target as HTMLElement;
@@ -89,9 +92,6 @@ export function McpServers(props: {
   t: (key: MessageKey) => string;
   /** Every server of the bot. */
   servers: McpRow[];
-  /** The servers that match the tools search. */
-  shown: McpRow[];
-  searching: boolean;
   api: McpApi;
   onServers: (next: McpRow[]) => void;
 }) {
@@ -268,19 +268,12 @@ export function McpServers(props: {
   };
 
   const remove = async (name: string) => {
-    setBusyRow(name);
-    try {
-      await api.remove(name);
-      if (!alive.current) return;
-      setConfirmRemove("");
-      note(name, null);
-      props.onServers(props.servers.filter((row) => row.name !== name));
-      void refresh().catch(() => undefined);
-    } catch (failure) {
-      if (alive.current) note(name, { ok: false, text: modalErrorText(failure, t) });
-    } finally {
-      if (alive.current) setBusyRow("");
-    }
+    await api.remove(name);
+    if (!alive.current) return;
+    setConfirmRemove("");
+    note(name, null);
+    props.onServers(props.servers.filter((row) => row.name !== name));
+    void refresh().catch(() => undefined);
   };
 
   const toggle = (server: McpRow) => {
@@ -505,140 +498,142 @@ export function McpServers(props: {
     </div>
   ) : null;
 
+  const rowStatus = (server: McpRow): { tone: StatusTone; label: string } => {
+    if (!server.enabled) return { tone: "off", label: t("mcp.state.off") };
+    const rowNote = notes[server.name];
+    if (rowNote && !rowNote.ok) return { tone: "error", label: t("mcp.state.failed") };
+    if (rowNote?.ok) return { tone: "ok", label: t("mcp.state.ok") };
+    return { tone: "neutral", label: t("mcp.state.on") };
+  };
+
+  const menuFor = (server: McpRow): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (server.transport === "http" && server.auth !== "header") {
+      items.push({
+        label: t("mcp.signIn"),
+        testId: `mcp-signin-${server.name}`,
+        onSelect: () => void signInTo(server.name),
+      });
+    }
+    items.push({
+      label: server.enabled ? t("passwords.turnOff") : t("passwords.turnOn"),
+      testId: `mcp-${server.name}`,
+      onSelect: () => toggle(server),
+    });
+    if (!server.plugin) {
+      items.push({
+        label: t("mcp.edit"),
+        testId: `mcp-edit-${server.name}`,
+        onSelect: () => open(server),
+      });
+      items.push({
+        label: t("mcp.remove"),
+        danger: true,
+        testId: `mcp-remove-${server.name}`,
+        onSelect: () => setConfirmRemove(server.name),
+      });
+    }
+    return items;
+  };
+
   return (
-    <section className="mcp-section" data-testid="mcp-section">
-      <h3 className="mcp-head">
-        <span>{t("bot.mcp")}</span>
-        {!editing ? (
-          <button type="button" className="quiet" data-testid="mcp-add" onClick={() => open(null)}>
-            {t("mcp.add")}
-          </button>
-        ) : null}
-      </h3>
+    <AccessSection
+      title={t("bot.mcp")}
+      testId="mcp-section"
+      add={editing ? null : { label: t("mcp.add"), testId: "mcp-add", onClick: () => open(null) }}
+    >
+      <p className="note access-lead">{t("mcp.lead")}</p>
       {editing && !editing.original ? editForm : null}
       {props.servers.length === 0 && !editing ? (
         <p className="note" data-testid="mcp-empty">
           {t("mcp.empty")}
         </p>
       ) : null}
-      {props.searching && props.servers.length > 0 && props.shown.length === 0 ? (
-        <p className="note">{t("bot.toolsEmpty")}</p>
-      ) : null}
-      {props.shown.map((server) => {
-        const rowNote = notes[server.name];
-        const waiting = signIn?.server === server.name;
-        if (editing?.original?.name === server.name) {
-          return <div key={server.name}>{editForm}</div>;
-        }
-        return (
-          <div className="mcp-row" key={server.name} data-testid={`mcp-row-${server.name}`}>
-            <div className="tool-row">
-              <span className="mcp-name">
-                <strong>{server.name}</strong>
-                <small title={summary(server, t)}>{summary(server, t)}</small>
-              </span>
-              <button
-                type="button"
-                className={server.enabled ? "switch on" : "switch"}
-                role="switch"
-                aria-checked={server.enabled}
-                aria-label={server.name}
-                data-testid={`mcp-${server.name}`}
-                onClick={() => toggle(server)}
-              />
-            </div>
-            {confirmRemove === server.name ? (
-              <div className="mcp-actions" data-testid={`mcp-confirm-${server.name}`}>
-                <span className="note">{t("mcp.removeConfirm")}</span>
-                <button type="button" className="quiet" onClick={() => setConfirmRemove("")}>
-                  {t("nav.cancel")}
-                </button>
-                <PendingButton
-                  type="button"
-                  className="danger"
-                  testId={`mcp-remove-confirm-${server.name}`}
-                  pending={busyRow === server.name}
-                  label={t("mcp.remove")}
-                  pendingLabel={t("pending.deleting")}
-                  onClick={() => void remove(server.name)}
-                />
-              </div>
-            ) : (
-              <div className="mcp-actions">
-                <PendingButton
-                  type="button"
-                  className="quiet"
-                  testId={`mcp-test-${server.name}`}
-                  pending={busyRow === server.name}
-                  label={t("bot.mcpTest")}
-                  pendingLabel={t("mcp.testing")}
-                  onClick={() => void runTest(server.name)}
-                />
-                {server.transport === "http" && server.auth !== "header" ? (
-                  <button
-                    type="button"
-                    className="quiet"
-                    data-testid={`mcp-signin-${server.name}`}
-                    disabled={waiting}
-                    onClick={() => void signInTo(server.name)}
-                  >
-                    {t("mcp.signIn")}
-                  </button>
-                ) : null}
-                {!server.plugin ? (
-                  <>
-                    <button
-                      type="button"
-                      className="quiet"
-                      data-testid={`mcp-edit-${server.name}`}
-                      disabled={!!editing}
-                      onClick={() => open(server)}
-                    >
-                      {t("mcp.edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className="quiet"
-                      data-testid={`mcp-remove-${server.name}`}
-                      onClick={() => setConfirmRemove(server.name)}
-                    >
-                      {t("mcp.remove")}
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            )}
-            {waiting ? (
-              <div className="mcp-signin" role="status" data-testid={`mcp-waiting-${server.name}`}>
-                <span className="note">
-                  {signIn.flow.url ? t("mcp.signInWaiting") : t("mcp.signInStarting")}
-                </span>
-                {signIn.flow.url ? (
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => void openExternal(signIn.flow.url).catch(() => undefined)}
-                  >
-                    {t("mcp.signInOpen")}
-                  </button>
-                ) : null}
-                <button type="button" className="quiet" onClick={cancelSignIn}>
-                  {t("nav.cancel")}
-                </button>
-              </div>
-            ) : null}
-            {rowNote ? (
-              <p
-                className={rowNote.ok ? "note" : "field-error"}
-                data-testid={`mcp-note-${server.name}`}
-                role={rowNote.ok ? "status" : "alert"}
+      {props.servers.length > 0 ? (
+        <ul className="access-list">
+          {props.servers.map((server) => {
+            const rowNote = notes[server.name];
+            const waiting = signIn?.server === server.name;
+            if (editing?.original?.name === server.name) {
+              return <li key={server.name}>{editForm}</li>;
+            }
+            const status = rowStatus(server);
+            return (
+              <IntegrationRow
+                key={server.name}
+                testId={`mcp-row-${server.name}`}
+                title={server.name}
+                dimmed={!server.enabled}
+                status={{ ...status, testId: `mcp-state-${server.name}` }}
+                detail={summary(server, t)}
+                detailTitle={summary(server, t)}
+                action={{
+                  label: t("bot.mcpTest"),
+                  pendingLabel: t("mcp.testing"),
+                  pending: busyRow === server.name,
+                  disabled: waiting,
+                  testId: `mcp-test-${server.name}`,
+                  onClick: () => void runTest(server.name),
+                }}
+                menu={{
+                  label: t("access.moreFor").replace("{name}", server.name),
+                  testId: `mcp-more-${server.name}`,
+                  disabled: !!editing || waiting,
+                  items: menuFor(server),
+                }}
               >
-                {rowNote.text}
-              </p>
-            ) : null}
-          </div>
-        );
-      })}
-    </section>
+                {waiting ? (
+                  <div
+                    className="access-row-note mcp-signin"
+                    role="status"
+                    data-testid={`mcp-waiting-${server.name}`}
+                  >
+                    <span className="note">
+                      {signIn.flow.url ? t("mcp.signInWaiting") : t("mcp.signInStarting")}
+                    </span>
+                    {signIn.flow.url ? (
+                      <button
+                        type="button"
+                        className="quiet small"
+                        onClick={() => void openExternal(signIn.flow.url).catch(() => undefined)}
+                      >
+                        {t("mcp.signInOpen")}
+                      </button>
+                    ) : null}
+                    <button type="button" className="quiet small" onClick={cancelSignIn}>
+                      {t("nav.cancel")}
+                    </button>
+                  </div>
+                ) : null}
+                {rowNote ? (
+                  <p
+                    className={rowNote.ok ? "note access-row-note" : "field-error access-row-note"}
+                    data-testid={`mcp-note-${server.name}`}
+                    role={rowNote.ok ? "status" : "alert"}
+                  >
+                    {rowNote.text}
+                  </p>
+                ) : null}
+              </IntegrationRow>
+            );
+          })}
+        </ul>
+      ) : null}
+      {confirmRemove ? (
+        <ConfirmDialog
+          title={t("mcp.removeTitle").replace("{name}", confirmRemove)}
+          body={t("mcp.removeConfirm")}
+          confirmLabel={t("mcp.remove")}
+          cancelLabel={t("nav.cancel")}
+          pendingLabel={t("pending.deleting")}
+          slowText={t("pending.deleting")}
+          errorFallback={t("mcp.removeFailed")}
+          danger
+          testId="mcp-confirm-remove"
+          onCancel={() => setConfirmRemove("")}
+          onConfirm={() => remove(confirmRemove)}
+        />
+      ) : null}
+    </AccessSection>
   );
 }

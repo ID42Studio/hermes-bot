@@ -16,9 +16,15 @@ import {
   type ConnectorCard,
   type ConnectorRequest,
 } from "../connectors/connectors";
-import { labelFor } from "./app-shared";
 import { ConfirmDialog } from "./dialogs";
-import { Modal, ModalHead } from "./modal";
+import {
+  AccessSection,
+  AccessSubHead,
+  IntegrationRow,
+  type RowAction,
+  type StatusTone,
+} from "./integration-row";
+import type { MenuItem } from "./menu";
 import { openExternal } from "./open-external";
 import {
   FormError,
@@ -27,7 +33,6 @@ import {
   PendingNote,
   usePendingAction,
 } from "./pending-action";
-import type { ProfileRow } from "./useChat";
 
 type T = (key: MessageKey) => string;
 
@@ -59,26 +64,25 @@ function fill(text: string, values: Record<string, string>): string {
 }
 
 /**
- * Settings > Connectors: the hosted apps one bot can use on the open gateway.
- * Each Hermes profile keeps its own accounts and on/off rules, so the window
- * works on one bot at a time and starts on the bot that is open. Signing in
- * to an app opens the system browser; the window follows the sign-in until
- * the gateway reports the account.
+ * Edit bot > Access > Connectors: the hosted apps this bot can use on the open
+ * gateway. Each Hermes profile keeps its own accounts and on/off rules.
+ * Signing in to an app opens the system browser; the section follows the
+ * sign-in until the gateway reports the account. The catalog, the sign-in and
+ * the rename open in place of the list, with a way back.
  */
-export function ConnectorsWindow(props: {
+export function ConnectorsSection(props: {
   t: T;
   request: ConnectorRequest;
   connected: boolean;
-  /** Name of the open gateway. */
-  gatewayName: string;
-  profiles: ProfileRow[];
+  /** The bot whose apps these are. */
   profile: string;
-  onClose: () => void;
+  botName: string;
   /** Opens a sign-in link. The system browser by default. */
   openLink?: (url: string) => Promise<void>;
+  /** Told when a child screen opens or closes, so the tab can show it alone. */
+  onFocus?: (open: boolean) => void;
 }) {
-  const { t } = props;
-  const [profile, setProfile] = useState(props.profile);
+  const { t, profile, botName } = props;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [view, setView] = useState<View>({ kind: "list" });
   const [query, setQuery] = useState("");
@@ -94,6 +98,8 @@ export function ConnectorsWindow(props: {
   requestRef.current = props.request;
   const openRef = useRef(props.openLink ?? openExternal);
   openRef.current = props.openLink ?? openExternal;
+  const focusRef = useRef(props.onFocus);
+  focusRef.current = props.onFocus;
   const generation = useRef(0);
 
   const api = useCallback(
@@ -133,6 +139,12 @@ export function ConnectorsWindow(props: {
     void reload();
   }, [reload]);
 
+  const childOpen = view.kind !== "list";
+  useEffect(() => {
+    focusRef.current?.(childOpen);
+  }, [childOpen]);
+  useEffect(() => () => focusRef.current?.(false), []);
+
   // Follow an open sign-in until the gateway settles it.
   const signInOp = view.kind === "signin" ? view.signIn : null;
   useEffect(() => {
@@ -164,17 +176,8 @@ export function ConnectorsWindow(props: {
   }, [api, reload, signInOp]);
 
   const locked = busy || action.pending;
-  const botName = (() => {
-    const row = props.profiles.find((item) => item.name === profile);
-    return row ? labelFor(row) : profile;
-  })();
-  const close = () => {
-    if (locked) return;
-    if (view.kind !== "list") {
-      setView({ kind: "list" });
-      return;
-    }
-    props.onClose();
+  const back = () => {
+    if (!locked) setView({ kind: "list" });
   };
 
   async function run(work: () => Promise<void>, fallback: MessageKey) {
@@ -200,169 +203,129 @@ export function ConnectorsWindow(props: {
   const mine = ready ? ready.cards.filter(isMine) : [];
   const others = ready ? ready.cards.filter((card) => !isMine(card)) : [];
 
+  let body;
+  if (view.kind === "rename") {
+    body = (
+      <RenameAccount
+        t={t}
+        card={view.card}
+        account={view.account}
+        onBusy={setBusy}
+        onCancel={() => setView({ kind: "list" })}
+        onSave={async (alias) => {
+          await api().rename(view.account.connectionId, alias);
+          setView({ kind: "list" });
+          await reload();
+        }}
+      />
+    );
+  } else if (view.kind === "signin") {
+    body = (
+      <SignInView
+        t={t}
+        signIn={view.signIn}
+        botName={botName}
+        onOpen={(url) => void openRef.current(url).catch(() => undefined)}
+        onRetry={() => void startSignIn(view.signIn.card, view.signIn.card.accounts.length > 0)}
+        retrying={action.pending}
+        error={action.error}
+        onDone={() => setView({ kind: "list" })}
+      />
+    );
+  } else if (view.kind === "catalog") {
+    body = (
+      <div className="access-child" data-testid="connectors-add-view">
+        <AccessSubHead
+          title={t("connectors.addTitle")}
+          backLabel={t("connectors.title")}
+          testId="connectors-back"
+          disabled={locked}
+          onBack={back}
+        />
+        <p className="note">{fill(t("connectors.addLead"), { bot: botName })}</p>
+        {ready ? (
+          <Catalog
+            t={t}
+            cards={others}
+            query={query}
+            setQuery={setQuery}
+            disabled={locked}
+            error={action.error}
+            onConnect={(card) => void startSignIn(card, false)}
+          />
+        ) : null}
+      </div>
+    );
+  } else {
+    body = (
+      <AccessSection
+        title={t("connectors.title")}
+        testId="connectors"
+        add={
+          ready
+            ? {
+                label: t("connectors.add"),
+                testId: "connectors-add",
+                disabled: locked || others.length === 0,
+                onClick: () => {
+                  action.setError("");
+                  setQuery("");
+                  setView({ kind: "catalog" });
+                },
+              }
+            : null
+        }
+      >
+        <p className="note access-lead">{t("connectors.lead")}</p>
+        <StateNote
+          t={t}
+          load={load}
+          onRetry={() => {
+            setLoad({ state: "loading" });
+            void reload();
+          }}
+        />
+        {ready ? (
+          <div className="access-list-wrap" data-testid="connectors-list">
+            {mine.length === 0 ? (
+              <p className="note" data-testid="connectors-empty">
+                {t("connectors.empty")}
+              </p>
+            ) : (
+              <ul className="access-list">
+                {mine.map((card) => (
+                  <AppRow
+                    key={card.slug}
+                    t={t}
+                    card={card}
+                    canToggle={ready.canToggle}
+                    disabled={locked}
+                    onConnect={(reconnect, account) => void startSignIn(card, reconnect, account)}
+                    onToggle={(enabled) =>
+                      void run(async () => {
+                        await api().setEnabled(card.slug, enabled);
+                        await reload();
+                      }, "connectors.toggleFailed")
+                    }
+                    onRename={(account) => {
+                      action.setError("");
+                      setView({ kind: "rename", card, account });
+                    }}
+                    onRemove={(account) => setRemoving({ card, account })}
+                  />
+                ))}
+              </ul>
+            )}
+            <FormError text={action.error} testId="connectors-error" />
+          </div>
+        ) : null}
+      </AccessSection>
+    );
+  }
+
   return (
     <>
-      <Modal
-        labelledBy="connectors-title"
-        testId="connectors"
-        className="passwords-modal connectors-modal"
-        closeOnBackdrop={view.kind === "list" && !locked}
-        locked={locked}
-        onClose={close}
-      >
-        {view.kind === "rename" ? (
-          <RenameAccount
-            t={t}
-            card={view.card}
-            account={view.account}
-            onBusy={setBusy}
-            onCancel={() => setView({ kind: "list" })}
-            onSave={async (alias) => {
-              await api().rename(view.account.connectionId, alias);
-              setView({ kind: "list" });
-              await reload();
-            }}
-          />
-        ) : view.kind === "signin" ? (
-          <SignInView
-            t={t}
-            signIn={view.signIn}
-            botName={botName}
-            onOpen={(url) => void openRef.current(url).catch(() => undefined)}
-            onRetry={() => void startSignIn(view.signIn.card, view.signIn.card.accounts.length > 0)}
-            retrying={action.pending}
-            error={action.error}
-            onDone={() => setView({ kind: "list" })}
-          />
-        ) : (
-          <form className="passwords connectors" onSubmit={(event) => event.preventDefault()}>
-            <ModalHead
-              id="connectors-title"
-              title={view.kind === "catalog" ? t("connectors.addTitle") : t("connectors.title")}
-              closeLabel={t("nav.close")}
-              closeTestId="connectors-close"
-              closeDisabled={locked}
-              onClose={close}
-            />
-            {view.kind === "list" ? (
-              <>
-                <p className="note">{t("connectors.lead")}</p>
-                <div className="passwords-scope">
-                  <div className="passwords-scope-row">
-                    <span>{t("passwords.gateway")}</span>
-                    <strong data-testid="connectors-gateway">{props.gatewayName}</strong>
-                  </div>
-                  {props.profiles.length > 1 ? (
-                    <label className="passwords-scope-row">
-                      <span>{t("passwords.bot")}</span>
-                      <select
-                        data-testid="connectors-bot"
-                        value={profile}
-                        disabled={locked}
-                        onChange={(event) => setProfile(event.target.value)}
-                      >
-                        {props.profiles.map((row) => (
-                          <option key={row.name} value={row.name}>
-                            {labelFor(row)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <div className="passwords-scope-row">
-                      <span>{t("passwords.bot")}</span>
-                      <strong>{botName}</strong>
-                    </div>
-                  )}
-                  <small>{t("connectors.botNote")}</small>
-                </div>
-              </>
-            ) : (
-              <p className="note">{fill(t("connectors.addLead"), { bot: botName })}</p>
-            )}
-            <StateNote
-              t={t}
-              load={load}
-              onRetry={() => {
-                setLoad({ state: "loading" });
-                void reload();
-              }}
-            />
-            {ready && view.kind === "list" ? (
-              <section className="passwords-list" data-testid="connectors-list">
-                <div className="passwords-toolbar">
-                  <span className="passwords-count">
-                    {mine.length > 0
-                      ? fill(t("connectors.count"), { count: String(mine.length) })
-                      : ""}
-                  </span>
-                  <button
-                    type="button"
-                    className="primary small"
-                    data-testid="connectors-add"
-                    disabled={locked || others.length === 0}
-                    onClick={() => {
-                      action.setError("");
-                      setQuery("");
-                      setView({ kind: "catalog" });
-                    }}
-                  >
-                    {t("connectors.add")}
-                  </button>
-                </div>
-                {mine.length === 0 ? (
-                  <p className="note" data-testid="connectors-empty">
-                    {t("connectors.empty")}
-                  </p>
-                ) : (
-                  <ul className="gateway-list">
-                    {mine.map((card) => (
-                      <AppRow
-                        key={card.slug}
-                        t={t}
-                        card={card}
-                        canToggle={ready.canToggle}
-                        disabled={locked}
-                        onConnect={(reconnect, account) =>
-                          void startSignIn(card, reconnect, account)
-                        }
-                        onToggle={(enabled) =>
-                          void run(async () => {
-                            await api().setEnabled(card.slug, enabled);
-                            await reload();
-                          }, "connectors.toggleFailed")
-                        }
-                        onRename={(account) => {
-                          action.setError("");
-                          setView({ kind: "rename", card, account });
-                        }}
-                        onRemove={(account) => setRemoving({ card, account })}
-                      />
-                    ))}
-                  </ul>
-                )}
-                <FormError text={action.error} testId="connectors-error" />
-              </section>
-            ) : null}
-            {ready && view.kind === "catalog" ? (
-              <Catalog
-                t={t}
-                cards={others}
-                query={query}
-                setQuery={setQuery}
-                disabled={locked}
-                error={action.error}
-                onConnect={(card) => void startSignIn(card, false)}
-              />
-            ) : null}
-            <div className="choices">
-              <button type="button" className="quiet" disabled={locked} onClick={close}>
-                {view.kind === "catalog" ? t("panel.back") : t("nav.close")}
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      {body}
       {removing ? (
         <ConfirmDialog
           title={fill(t("connectors.removeTitle"), {
@@ -426,14 +389,14 @@ function StateNote(props: { t: T; load: Load; onRetry: () => void }) {
   }
   if (load.state === "unsupported" || load.state === "unavailable") {
     return (
-      <p className="note passwords-unsupported" data-testid={`connectors-${load.state}`}>
+      <p className="note access-unsupported" data-testid={`connectors-${load.state}`}>
         {t(`connectors.${load.state}`)}
       </p>
     );
   }
   if (load.state === "failed") {
     return (
-      <div className="passwords-failed">
+      <div className="access-failed">
         <FormError
           text={`${t("connectors.loadFailed")} ${load.error}`}
           testId="connectors-load-error"
@@ -452,7 +415,7 @@ function AppMark(props: { card: ConnectorCard }) {
   if (props.card.logoUrl && !broken) {
     return (
       <img
-        className="passwords-icon connectors-logo"
+        className="access-mark connectors-logo"
         src={props.card.logoUrl}
         alt=""
         referrerPolicy="no-referrer"
@@ -461,11 +424,29 @@ function AppMark(props: { card: ConnectorCard }) {
     );
   }
   return (
-    <span className="passwords-icon" aria-hidden="true">
+    <span className="access-mark" aria-hidden="true">
       {props.card.name.slice(0, 1).toUpperCase()}
     </span>
   );
 }
+
+const APP_TONE: Record<ConnectorCard["state"], StatusTone> = {
+  connected: "ok",
+  attention: "warn",
+  pending: "warn",
+  off: "off",
+  blocked: "error",
+  available: "neutral",
+};
+
+const ACCOUNT_TONE: Record<ConnectorAccount["status"], StatusTone> = {
+  active: "ok",
+  pending: "warn",
+  failed: "error",
+  expired: "warn",
+  revoked: "error",
+  inactive: "off",
+};
 
 function AppRow(props: {
   t: T;
@@ -479,117 +460,112 @@ function AppRow(props: {
 }) {
   const { t, card } = props;
   const off = card.state === "off" || card.state === "blocked";
+  const hasAccounts = card.accounts.length > 0;
+  const action: RowAction | null =
+    card.state === "off" && props.canToggle
+      ? {
+          label: t("passwords.turnOn"),
+          testId: `connectors-on-${card.slug}`,
+          disabled: props.disabled,
+          onClick: () => props.onToggle(true),
+        }
+      : !off && !hasAccounts
+        ? {
+            label: t("connectors.connect"),
+            testId: `connectors-connect-${card.slug}`,
+            disabled: props.disabled,
+            onClick: () => props.onConnect(false),
+          }
+        : null;
+  const items: MenuItem[] = [];
+  if (!off && hasAccounts) {
+    items.push({
+      label: t("connectors.addAccount"),
+      testId: `connectors-connect-${card.slug}`,
+      onSelect: () => props.onConnect(false),
+    });
+  }
+  if (!off && props.canToggle) {
+    items.push({
+      label: t("passwords.turnOff"),
+      testId: `connectors-off-${card.slug}`,
+      onSelect: () => props.onToggle(false),
+    });
+  }
   return (
-    <li
-      className={`gateway-row passwords-item connectors-app${off ? " is-off" : ""}`}
-      data-testid={`connectors-app-${card.slug}`}
+    <IntegrationRow
+      testId={`connectors-app-${card.slug}`}
+      mark={<AppMark card={card} />}
+      title={card.name}
+      dimmed={off}
+      status={{
+        tone: APP_TONE[card.state] ?? "neutral",
+        label: t(`connectors.state.${card.state}`),
+        testId: `connectors-state-${card.slug}`,
+      }}
+      detail={
+        card.state === "attention" && card.statusReason
+          ? card.statusReason
+          : card.description || card.category
+      }
+      action={action}
+      menu={{
+        label: fill(t("access.moreFor"), { name: card.name }),
+        testId: `connectors-more-${card.slug}`,
+        disabled: props.disabled,
+        items,
+      }}
     >
-      <AppMark card={card} />
-      <span className="gateway-text">
-        <strong>
-          {card.name}
-          <span
-            className={`gateway-badge connectors-state state-${card.state}`}
-            data-testid={`connectors-state-${card.slug}`}
-          >
-            {t(`connectors.state.${card.state}`)}
-          </span>
-        </strong>
-        <small>
-          {card.state === "attention" && card.statusReason
-            ? card.statusReason
-            : card.description || card.category}
-        </small>
-      </span>
-      <span className="passwords-actions">
-        {card.state === "off" && props.canToggle ? (
-          <button
-            type="button"
-            className="quiet small"
-            disabled={props.disabled}
-            data-testid={`connectors-on-${card.slug}`}
-            onClick={() => props.onToggle(true)}
-          >
-            {t("passwords.turnOn")}
-          </button>
-        ) : null}
-        {!off && props.canToggle ? (
-          <button
-            type="button"
-            className="quiet small"
-            disabled={props.disabled}
-            data-testid={`connectors-off-${card.slug}`}
-            onClick={() => props.onToggle(false)}
-          >
-            {t("passwords.turnOff")}
-          </button>
-        ) : null}
-        {!off ? (
-          <button
-            type="button"
-            className="quiet small"
-            disabled={props.disabled}
-            data-testid={`connectors-connect-${card.slug}`}
-            onClick={() => props.onConnect(false)}
-          >
-            {card.accounts.length > 0 ? t("connectors.addAccount") : t("connectors.connect")}
-          </button>
-        ) : null}
-      </span>
-      {card.accounts.length > 0 ? (
-        <ul className="connectors-accounts">
+      {hasAccounts ? (
+        <ul className="access-sublist">
           {card.accounts.map((account) => (
-            <li
+            <IntegrationRow
               key={account.connectionId}
-              data-testid={`connectors-account-${account.connectionId}`}
-            >
-              <span className="gateway-text">
-                <strong>{accountName(account)}</strong>
-                <small>
-                  {t(`connectors.account.${account.status}`)}
-                  {account.alias && account.label && account.label !== account.alias
-                    ? ` · ${account.label}`
-                    : ""}
-                </small>
-              </span>
-              <span className="passwords-actions">
-                {account.status !== "active" && !off ? (
-                  <button
-                    type="button"
-                    className="quiet small"
-                    disabled={props.disabled}
-                    data-testid={`connectors-reconnect-${account.connectionId}`}
-                    onClick={() => props.onConnect(true, account)}
-                  >
-                    {t("connectors.reconnect")}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="quiet small"
-                  disabled={props.disabled}
-                  aria-label={fill(t("connectors.renameLabel"), { name: accountName(account) })}
-                  data-testid={`connectors-rename-${account.connectionId}`}
-                  onClick={() => props.onRename(account)}
-                >
-                  {t("connectors.rename")}
-                </button>
-                <button
-                  type="button"
-                  className="quiet small danger-text"
-                  disabled={props.disabled}
-                  aria-label={fill(t("connectors.removeLabel"), { name: accountName(account) })}
-                  data-testid={`connectors-remove-${account.connectionId}`}
-                  onClick={() => props.onRemove(account)}
-                >
-                  {t("connectors.remove")}
-                </button>
-              </span>
-            </li>
+              compact
+              testId={`connectors-account-${account.connectionId}`}
+              title={accountName(account)}
+              status={{
+                tone: ACCOUNT_TONE[account.status] ?? "neutral",
+                label: t(`connectors.account.${account.status}`),
+              }}
+              detail={
+                account.alias && account.label && account.label !== account.alias
+                  ? account.label
+                  : undefined
+              }
+              action={
+                account.status !== "active" && !off
+                  ? {
+                      label: t("connectors.reconnect"),
+                      testId: `connectors-reconnect-${account.connectionId}`,
+                      disabled: props.disabled,
+                      onClick: () => props.onConnect(true, account),
+                    }
+                  : null
+              }
+              menu={{
+                label: fill(t("access.moreFor"), { name: accountName(account) }),
+                testId: `connectors-account-more-${account.connectionId}`,
+                disabled: props.disabled,
+                items: [
+                  {
+                    label: t("connectors.rename"),
+                    testId: `connectors-rename-${account.connectionId}`,
+                    onSelect: () => props.onRename(account),
+                  },
+                  {
+                    label: t("connectors.remove"),
+                    danger: true,
+                    testId: `connectors-remove-${account.connectionId}`,
+                    onSelect: () => props.onRemove(account),
+                  },
+                ],
+              }}
+            />
           ))}
         </ul>
       ) : null}
-    </li>
+    </IntegrationRow>
   );
 }
 
@@ -605,10 +581,10 @@ function Catalog(props: {
   const { t } = props;
   const shown = props.cards.filter((card) => matchesQuery(card, props.query));
   return (
-    <section className="passwords-list" data-testid="connectors-catalog">
+    <section className="access-list-wrap" data-testid="connectors-catalog">
       <input
         type="search"
-        className="passwords-search"
+        className="access-search"
         placeholder={t("connectors.search")}
         aria-label={t("connectors.search")}
         data-testid="connectors-search"
@@ -618,32 +594,21 @@ function Catalog(props: {
       {shown.length === 0 ? (
         <p className="note">{t("connectors.noMatch")}</p>
       ) : (
-        <ul className="gateway-list connectors-catalog-list">
+        <ul className="access-list connectors-catalog-list">
           {shown.map((card) => (
-            <li
+            <IntegrationRow
               key={card.slug}
-              className="gateway-row passwords-item"
-              data-testid={`connectors-catalog-${card.slug}`}
-            >
-              <AppMark card={card} />
-              <span className="gateway-text">
-                <strong>{card.name}</strong>
-                {card.description || card.category ? (
-                  <small>{card.description || card.category}</small>
-                ) : null}
-              </span>
-              <span className="passwords-actions">
-                <button
-                  type="button"
-                  className="quiet small"
-                  disabled={props.disabled}
-                  data-testid={`connectors-pick-${card.slug}`}
-                  onClick={() => props.onConnect(card)}
-                >
-                  {t("connectors.connect")}
-                </button>
-              </span>
-            </li>
+              testId={`connectors-catalog-${card.slug}`}
+              mark={<AppMark card={card} />}
+              title={card.name}
+              detail={card.description || card.category || undefined}
+              action={{
+                label: t("connectors.connect"),
+                testId: `connectors-pick-${card.slug}`,
+                disabled: props.disabled,
+                onClick: () => props.onConnect(card),
+              }}
+            />
           ))}
         </ul>
       )}
@@ -670,19 +635,18 @@ function SignInView(props: {
   const names = { app: signIn.card.name, bot: props.botName };
   return (
     <form
-      className="connectors-signin"
+      className="access-child connectors-signin"
       data-testid="connectors-signin"
       onSubmit={(event) => {
         event.preventDefault();
         props.onDone();
       }}
     >
-      <ModalHead
-        id="connectors-title"
+      <AccessSubHead
         title={fill(t("connectors.signInTitle"), names)}
-        closeLabel={t("nav.close")}
-        closeDisabled={props.retrying}
-        onClose={props.onDone}
+        backLabel={t("connectors.title")}
+        disabled={props.retrying}
+        onBack={props.onDone}
       />
       {signIn.outcome === "waiting" ? (
         <>
@@ -757,6 +721,7 @@ function RenameAccount(props: {
   };
   return (
     <form
+      className="access-child"
       autoComplete="off"
       data-testid="connectors-rename-form"
       onSubmit={(event) => {
@@ -770,12 +735,11 @@ function RenameAccount(props: {
         });
       }}
     >
-      <ModalHead
-        id="connectors-title"
+      <AccessSubHead
         title={fill(t("connectors.renameTitle"), { app: props.card.name })}
-        closeLabel={t("nav.close")}
-        closeDisabled={action.pending}
-        onClose={cancel}
+        backLabel={t("connectors.title")}
+        disabled={action.pending}
+        onBack={cancel}
       />
       <p className="note">{t("connectors.renameLead")}</p>
       <LockedFields locked={action.pending}>
