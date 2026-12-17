@@ -408,8 +408,15 @@ describe("App against the mock gateway", () => {
     await demoSignIn();
     await click(byLabel("Settings"));
     await waitFor(() => find("settings") !== null, "the settings dialog");
+    // Settings opens on its list of sections; the account opens in place.
+    expect(find("settings-server")).toBeNull();
+    expect(get("settings-open-account").textContent).toContain("demo@");
+    await click(get("settings-open-account"));
     expect((get("settings-server") as HTMLInputElement).value).toBe(ORIGIN);
     expect((get("settings-username") as HTMLInputElement).value).toBe("demo");
+    await click(get("settings-back"));
+    expect(find("settings-server")).toBeNull();
+    expect(find("settings-open-general")).not.toBeNull();
     await click(get("settings-close"));
     expect(find("settings")).toBeNull();
   });
@@ -417,6 +424,7 @@ describe("App against the mock gateway", () => {
   it("saves a provider key before the model list, then the chosen model", async () => {
     await demoSignIn();
     await click(byLabel("Settings"));
+    await click(get("settings-open-gateway"));
     await waitFor(() => {
       const select = find("provider-select");
       return (
@@ -424,7 +432,8 @@ describe("App against the mock gateway", () => {
         Array.from(select.options).some((option) => option.value === "openai-api")
       );
     }, "the provider list");
-    expect((get("settings-save") as HTMLButtonElement).disabled).toBe(true);
+    // The Gateway section has only the provider's own Save, no account form.
+    expect(find("settings-save")).toBeNull();
     await type(get("provider-select"), "openai-api");
     await waitFor(() => find("provider-model") instanceof HTMLInputElement, "the model name field");
     expect((get("provider-save") as HTMLButtonElement).disabled).toBe(true);
@@ -442,7 +451,7 @@ describe("App against the mock gateway", () => {
     ]);
     expect(model.value).toBe("example-small");
     expect((get("provider-key") as HTMLInputElement).value).toBe("");
-    expect((get("settings-password") as HTMLInputElement).value).toBe("");
+    expect(find("settings-password")).toBeNull();
     expect(text()).not.toContain("fixture-key");
     expect(JSON.stringify(localStorage)).not.toContain("fixture-key");
     expect(get("provider-key-status").textContent).toContain("A key is saved on the gateway.");
@@ -503,6 +512,7 @@ describe("App against the mock gateway", () => {
   it("reloads the model list when the key is stored and the model save fails", async () => {
     await demoSignIn();
     await click(byLabel("Settings"));
+    await click(get("settings-open-gateway"));
     await waitFor(() => {
       const select = find("provider-select");
       return (
@@ -550,6 +560,7 @@ describe("App against the mock gateway", () => {
 
     await demoSignIn();
     await click(byLabel("Settings"));
+    await click(get("settings-open-gateway"));
     await waitFor(() => {
       const select = find("provider-select");
       return (

@@ -126,4 +126,33 @@ describe("saved connections in the account menu", () => {
     expect(host.querySelector('[data-testid^="account-connection-"]')).toBeNull();
     expect(find("account-new-connection")).not.toBeNull();
   });
+
+  it("says where it is as Connection › Gateway, each with its own mark", async () => {
+    await act(async () =>
+      root.render(
+        <Sidebar
+          {...props({
+            connections: [conn("a", "Casa", "#2a3cc7"), conn("b", "Cliente X", "#1aa6a6")],
+            activeConnection: "a",
+            onSwitchConnection: vi.fn(),
+            onNewConnection: vi.fn(),
+            gateways: {
+              own: { id: "", label: "This computer", kind: "local", where: "" },
+              others: [{ id: "homelab", label: "Homelab", kind: "remote", where: "" }],
+            },
+            gatewayRoute: "homelab",
+          })}
+        />,
+      ),
+    );
+    const where = find("account-gateway")!;
+    expect(where.textContent).toBe("Casa › Homelab");
+    expect(where.getAttribute("aria-label")).toBe("Connection “Casa”, Gateway “Homelab”");
+    expect(find("account-where-connection")?.querySelector(".connection-mark")).not.toBeNull();
+    expect(find("account-where-gateway")?.querySelector(".gateway-dot")).not.toBeNull();
+    await act(async () => find("account-menu")!.click());
+    expect(find("account-connection-b")?.querySelector(".connection-dot.square")).not.toBeNull();
+    expect(find("account-gateway-own")?.querySelector(".connection-dot.square")).toBeNull();
+    expect(find("account-gateway-own")?.querySelector(".connection-dot")).not.toBeNull();
+  });
 });

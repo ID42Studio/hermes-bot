@@ -7,7 +7,7 @@ import {
 } from "../bots/avatar-state";
 import type { ColorBook } from "../bots/colors";
 import { gatewayColor, type HostGateways } from "../gateways";
-import { allGateways, named } from "./gateways-ui";
+import { allGateways, ConnectionMark, GatewayDot, named } from "./gateways-ui";
 import { switchTargets, type SavedConnection } from "../connections";
 import { BotAvatar } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
@@ -154,10 +154,14 @@ export function Sidebar(props: {
   const otherConnections = multiConnection
     ? savedConnections.filter((item) => item.id !== props.activeConnection)
     : [];
-  const where = [
-    multiConnection && current ? current.name : "",
-    multiGateway && openGateway ? openGateway.label : "",
-  ].filter(Boolean);
+  const whereConnection = multiConnection && current ? current : null;
+  const whereGateway = multiGateway && openGateway ? openGateway : null;
+  const whereLabel = [
+    whereConnection ? named(props.t("account.whereConnection"), whereConnection.name) : "",
+    whereGateway ? named(props.t("account.whereGateway"), whereGateway.label) : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   const switchable = multiGateway
     ? gatewayRows.filter((item) => item.id !== props.gatewayRoute)
     : [];
@@ -437,9 +441,34 @@ export function Sidebar(props: {
           )}
           <span>
             <strong>{props.username || props.t("app.name")}</strong>
-            <small data-testid="account-gateway">
-              {where.length > 0 ? where.join(" · ") : hostOf(props.serverUrl)}
-            </small>
+            {whereConnection || whereGateway ? (
+              <small
+                className="account-where"
+                data-testid="account-gateway"
+                aria-label={whereLabel}
+                title={whereLabel}
+              >
+                {whereConnection ? (
+                  <span className="account-where-part" data-testid="account-where-connection">
+                    <ConnectionMark color={whereConnection.color} />
+                    <span>{whereConnection.name}</span>
+                  </span>
+                ) : null}
+                {whereConnection && whereGateway ? (
+                  <span className="account-where-sep" aria-hidden="true">
+                    {" › "}
+                  </span>
+                ) : null}
+                {whereGateway ? (
+                  <span className="account-where-part" data-testid="account-where-gateway">
+                    <GatewayDot color={gatewayColor(whereGateway.id, props.gateways?.others)} />
+                    <span>{whereGateway.label}</span>
+                  </span>
+                ) : null}
+              </small>
+            ) : (
+              <small data-testid="account-gateway">{hostOf(props.serverUrl)}</small>
+            )}
           </span>
         </div>
         <div className="account-actions">
@@ -461,6 +490,7 @@ export function Sidebar(props: {
                 label: named(props.t("connections.switchTo"), item.name),
                 testId: `account-connection-${item.id}`,
                 swatch: item.color,
+                swatchShape: "square" as const,
                 hint: hintFor("connection", item.id),
                 onSelect: () => props.onSwitchConnection?.(item.id),
               })),

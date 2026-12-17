@@ -521,3 +521,129 @@ button.quiet.danger-text {
   font-size: var(--fs-lg);
   line-height: 1;
 }
+/* Settings: a short list of sections; each opens in place, with a way back. */
+.settings-nav {
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+}
+.settings-nav button.settings-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: var(--fs-md);
+}
+.settings-nav button.settings-nav-row:hover {
+  background: var(--bg-2);
+}
+.settings-nav-row > span:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-nav-row strong {
+  font-weight: 500;
+}
+.settings-nav-row small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--text-muted);
+}
+.settings-nav-go-text {
+  color: var(--link);
+  font-size: var(--fs-sm);
+}
+.settings-nav-go > span[aria-hidden] {
+  font-size: var(--fs-lg);
+  line-height: 1;
+}
+.settings-page {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+/* Every section keeps the same height, so moving between them does not jump. */
+.modal.settings-modal > form {
+  display: flex;
+  flex-direction: column;
+  height: min(600px, 100%);
+}
+.modal.settings-modal > form > .choices {
+  margin-top: auto;
+}
+.settings-modal .settings-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.settings-backrow {
+  grid-column: 1 / -1;
+  margin: -6px 0 -2px -8px;
+}
+.settings-head .panel-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: auto;
+  min-height: 28px;
+  padding: 0 10px 0 4px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.settings-head .panel-back svg {
+  width: 16px;
+  height: 16px;
+}
+.settings-head h2 {
+  min-width: 0;
+}
+.settings-signed-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.settings-signed-in > span {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.settings-signed-in small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.settings-signed-in button.small {
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: var(--fs-sm);
+  flex: none;
+}

@@ -155,3 +155,25 @@ export function modalErrorText(error: unknown, t: (key: MessageKey) => string): 
   const text = formatHttpDetail(body);
   return text || t("error.http");
 }
+
+export type EditTab = "profile" | "tools" | "soul" | "access";
+
+/**
+ * How the open tab of Edit bot saves. Profile and Model and persona are forms:
+ * their edits wait for Save and Cancel drops them. Tools and Access are
+ * switches and lists that the gateway applies on each change (an MCP server is
+ * tested when it is added, a connector signs in in the browser), so on those
+ * tabs the footer says so and shows Save only while a form tab still has
+ * unsaved edits, which Save writes from any tab.
+ */
+export function saveMode(
+  tab: EditTab,
+  dirty: { profile: boolean; soul: boolean },
+): { kind: "form" | "instant"; pending: ("profile" | "soul")[]; showSave: boolean } {
+  const pending = [
+    ...(dirty.profile ? (["profile"] as const) : []),
+    ...(dirty.soul ? (["soul"] as const) : []),
+  ];
+  const kind = tab === "tools" || tab === "access" ? "instant" : "form";
+  return { kind, pending, showSave: kind === "form" || pending.length > 0 };
+}

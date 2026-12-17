@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { EXAMPLE_SERVER_URL } from "../config";
 import type { MessageKey } from "../i18n";
-import { Modal, ModalHead } from "./modal";
+import { Modal } from "./modal";
 import { ProviderConnection } from "./provider-connection";
 import {
   FormError,
@@ -18,6 +18,14 @@ import { findGateway } from "../gateways";
 import { GatewaysSection } from "./gateways-ui";
 import { ConnectionsSection } from "./connections-ui";
 import type { ConnectionBook } from "../connections";
+import { ChevronLeftIcon } from "./icons";
+import { hostOf } from "./app-shared";
+import {
+  accountSummary,
+  generalSummary,
+  nextSection,
+  type SettingsSection,
+} from "./settings-sections";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -41,6 +49,8 @@ export function Settings(props: {
   onAccess?: () => void;
   /** Name of the open bot, for the Access row. */
   botName?: string;
+  /** The section to open on; the list of sections by default. */
+  initialSection?: SettingsSection;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
   /** The host's gateways; the section shows only when there is more than one. */
@@ -58,6 +68,8 @@ export function Settings(props: {
     onSignOut: () => void;
   };
 }) {
+  const { t } = props;
+  const [section, setSection] = useState<SettingsSection>(props.initialSection ?? "home");
   const [password, setPassword] = useState("");
   const [server, setServer] = useState(props.serverUrl);
   const [user, setUser] = useState(props.username);
@@ -65,7 +77,11 @@ export function Settings(props: {
   const [providerBusy, setProviderBusy] = useState(false);
   const action = usePendingAction();
   const cloud = props.authMode === "oauth";
-  const dirty = cloud ? server.trim() !== props.serverUrl.trim() : Boolean(password);
+  const book = props.connections && props.connections.book.connections.length > 0;
+  // With saved connections, the address and user belong to the connection:
+  // signing out keeps them for the next sign-in, so the fields would repeat it.
+  const accountFields = !book;
+  const dirty = accountFields && (cloud ? server.trim() !== props.serverUrl.trim() : !!password);
   const busy = action.pending || providerBusy;
   const version = useAppVersion();
   const multiGateway = Boolean(props.gateways && props.gateways.others.length > 0);
@@ -73,99 +89,203 @@ export function Settings(props: {
     multiGateway && props.gateways
       ? findGateway(props.gateways, props.gatewayRoute ?? "")?.label
       : undefined;
+  const active = book
+    ? props.connections?.book.connections.find((item) => item.id === props.connections?.book.active)
+    : undefined;
+  const host = hostOf(props.serverUrl);
+  const who = cloud ? t("onboarding.modeCloud") : props.username;
   const close = () => {
     if (busy) return;
     props.onClose();
   };
-  return (
-    <Modal
-      labelledBy="settings-title"
-      testId="settings"
-      closeOnBackdrop={!dirty && !busy}
-      locked={busy}
-      onClose={close}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (busy) return;
-          if (cloud) {
-            void action.run(async () => {
-              const result = await props.onCloudSignIn(server.trim());
-              if (result === "cancelled") action.finish();
-            }, props.t("error.http"));
-            return;
-          }
-          if (!password) return;
-          void action.run(
-            () => props.onSave({ serverUrl: server.trim(), username: user.trim(), password }),
-            props.t("error.http"),
-          );
-        }}
-      >
-        <ModalHead
-          id="settings-title"
-          title={props.t("settings.title")}
-          closeLabel={props.t("nav.close")}
-          closeTestId="settings-close"
-          closeDisabled={busy}
-          onClose={close}
+  const back = () => {
+    if (busy) return;
+    if (dirty) {
+      setPassword("");
+      setServer(props.serverUrl);
+      setUser(props.username);
+    }
+    action.setError("");
+    setSection("home");
+  };
+  /** Escape and the backdrop: a section goes back to the list first. */
+  const dismiss = () => {
+    if (busy) return;
+    if (nextSection(section) === "close") close();
+    else back();
+  };
+  const titles: Record<SettingsSection, string> = {
+    home: t("settings.title"),
+    general: t("settings.sectionGeneral"),
+    account: t("settings.sectionAccount"),
+    gateway: t("settings.sectionGateway"),
+  };
+  const languageLabel = props.locale === "pt-BR" ? t("settings.langPt") : t("settings.langEn");
+  const themeLabel =
+    theme === "light"
+      ? t("settings.themeLight")
+      : theme === "dark"
+        ? t("settings.themeDark")
+        : t("settings.themeSystem");
+  const showFooterSave = section === "account" && accountFields;
+
+  let content: ReactNode;
+  if (section === "home") {
+    content = (
+      <>
+        <nav className="settings-nav" aria-label={t("settings.title")}>
+          <SectionRow
+            testId="settings-open-general"
+            title={titles.general}
+            summary={generalSummary({ language: languageLabel, theme: themeLabel })}
+            onOpen={() => setSection("general")}
+          />
+          <SectionRow
+            testId="settings-open-account"
+            title={titles.account}
+            summary={accountSummary({ connection: active?.name, who, host })}
+            onOpen={() => setSection("account")}
+          />
+          <SectionRow
+            testId="settings-open-gateway"
+            title={titles.gateway}
+            summary={
+              multiGateway
+                ? t("settings.sectionGatewayMany").replace("{name}", gatewayName ?? host)
+                : t("settings.sectionGatewayHint")
+            }
+            onOpen={() => setSection("gateway")}
+          />
+        </nav>
+        {props.onAccess ? (
+          <nav className="settings-nav" aria-label={t("access.open")}>
+            <SectionRow
+              testId="settings-access"
+              title={t("access.open")}
+              summary={t("access.openHint").replace("{bot}", props.botName ?? "")}
+              onOpen={props.onAccess}
+            />
+          </nav>
+        ) : null}
+        <nav className="settings-nav" aria-label={t("settings.about")}>
+          <SectionRow
+            testId="settings-about"
+            title={t("app.name")}
+            summary={t("about.version").replace("{version}", version.app)}
+            go={t("about.open")}
+            onOpen={props.onAbout}
+          />
+        </nav>
+      </>
+    );
+  } else if (section === "general") {
+    content = (
+      <div className="settings-page" data-testid="settings-general">
+        <div className="field">
+          <span id="settings-language">{t("onboarding.language")}</span>
+          <Segmented
+            labelledBy="settings-language"
+            value={props.locale}
+            options={[
+              { value: "pt-BR", label: t("settings.langPt") },
+              { value: "en", label: t("settings.langEn") },
+            ]}
+            onChange={(value) => props.setLocale(value as "pt-BR" | "en")}
+          />
+        </div>
+        <div className="field">
+          <span id="settings-theme-label">{t("settings.theme")}</span>
+          <Segmented
+            labelledBy="settings-theme-label"
+            testId="settings-theme"
+            value={theme}
+            options={[
+              { value: "system", label: t("settings.themeSystem") },
+              { value: "light", label: t("settings.themeLight") },
+              { value: "dark", label: t("settings.themeDark") },
+            ]}
+            onChange={(value) => setTheme(value as Theme)}
+          />
+        </div>
+        <SwitchRow
+          label={t("settings.notify")}
+          checked={props.notifyEnabled}
+          testId="settings-notify"
+          onChange={props.onNotify}
         />
-        <LockedFields locked={busy}>
-          <h3 className="form-section">{props.t("settings.preferences")}</h3>
-          <div className="field">
-            <span id="settings-language">{props.t("onboarding.language")}</span>
-            <Segmented
-              labelledBy="settings-language"
-              value={props.locale}
-              options={[
-                { value: "pt-BR", label: props.t("settings.langPt") },
-                { value: "en", label: props.t("settings.langEn") },
-              ]}
-              onChange={(value) => props.setLocale(value as "pt-BR" | "en")}
-            />
-          </div>
-          <div className="field">
-            <span id="settings-theme-label">{props.t("settings.theme")}</span>
-            <Segmented
-              labelledBy="settings-theme-label"
-              testId="settings-theme"
-              value={theme}
-              options={[
-                { value: "system", label: props.t("settings.themeSystem") },
-                { value: "light", label: props.t("settings.themeLight") },
-                { value: "dark", label: props.t("settings.themeDark") },
-              ]}
-              onChange={(value) => setTheme(value as Theme)}
-            />
-          </div>
-          <SwitchRow
-            label={props.t("settings.notify")}
-            checked={props.notifyEnabled}
-            testId="settings-notify"
-            onChange={props.onNotify}
+        <SwitchRow
+          label={t("debug.enable")}
+          checked={props.debugEnabled}
+          onChange={props.onDebug}
+        />
+        {props.debugEnabled ? (
+          <p className="note">
+            {t("debug.hint")} {props.debugPath}
+          </p>
+        ) : null}
+        <p className="note">{t("settings.preferencesNote")}</p>
+      </div>
+    );
+  } else if (section === "gateway") {
+    content = (
+      <div className="settings-page" data-testid="settings-gateway">
+        <ProviderConnection
+          t={t}
+          serverUrl={props.serverUrl}
+          profile={props.profile}
+          onBusy={setProviderBusy}
+          gatewayName={gatewayName}
+        />
+        {multiGateway && props.gateways ? (
+          <GatewaysSection
+            t={t}
+            list={props.gateways}
+            current={props.gatewayRoute ?? ""}
+            disabled={busy}
+            onSwitch={(id) => props.onSwitchGateway?.(id)}
           />
-          <SwitchRow
-            label={props.t("debug.enable")}
-            checked={props.debugEnabled}
-            onChange={props.onDebug}
-          />
-          {props.debugEnabled ? (
-            <p className="note">
-              {props.t("debug.hint")} {props.debugPath}
-            </p>
-          ) : null}
-          <p className="note">{props.t("settings.preferencesNote")}</p>
-          <ProviderConnection
-            t={props.t}
-            serverUrl={props.serverUrl}
-            profile={props.profile}
-            onBusy={setProviderBusy}
-            gatewayName={gatewayName}
-          />
-          {props.connections && props.connections.book.connections.length > 0 ? (
+        ) : null}
+      </div>
+    );
+  } else {
+    content = (
+      <div className="settings-page" data-testid="settings-account">
+        {book && props.connections ? (
+          <>
+            <div className="settings-signed-in" data-testid="settings-signed-in">
+              <span>
+                <strong>{cloud ? t("onboarding.modeCloud") : props.username}</strong>
+                <small>{host}</small>
+              </span>
+              {cloud ? (
+                <button
+                  type="button"
+                  className="quiet small"
+                  data-testid="settings-cloud-again"
+                  disabled={busy}
+                  onClick={() =>
+                    void action.run(async () => {
+                      const result = await props.onCloudSignIn(props.serverUrl);
+                      if (result === "cancelled") action.finish();
+                    }, t("error.http"))
+                  }
+                >
+                  {t("settings.cloudAgain")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="quiet small"
+                data-testid="settings-sign-out"
+                disabled={busy}
+                onClick={props.connections.onSignOut}
+              >
+                {t("nav.logout")}
+              </button>
+            </div>
+            <p className="note">{t("settings.accountChange")}</p>
             <ConnectionsSection
-              t={props.t}
+              t={t}
               connections={props.connections.book.connections}
               active={props.connections.book.active}
               palette={props.connections.book.palette}
@@ -177,124 +297,168 @@ export function Settings(props: {
               onRemove={props.connections.onRemove}
               onSignOut={props.connections.onSignOut}
             />
-          ) : null}
-          {multiGateway && props.gateways ? (
-            <GatewaysSection
-              t={props.t}
-              list={props.gateways}
-              current={props.gatewayRoute ?? ""}
-              disabled={busy}
-              onSwitch={(id) => props.onSwitchGateway?.(id)}
-            />
-          ) : null}
-          {props.onAccess ? (
-            <button
-              type="button"
-              className="about-row"
-              data-testid="settings-access"
-              onClick={props.onAccess}
-            >
-              <span>
-                <strong>{props.t("access.open")}</strong>
-                <small>{props.t("access.openHint").replace("{bot}", props.botName ?? "")}</small>
-              </span>
-              <span className="about-row-go">
-                <span aria-hidden="true">›</span>
-              </span>
-            </button>
-          ) : null}
-          <h3 className="form-section">{props.t("settings.account")}</h3>
-          {cloud ? (
-            <>
-              <label>
-                {props.t("onboarding.dashboard")}
-                <input
-                  value={server}
-                  placeholder={EXAMPLE_SERVER_URL}
-                  data-testid="settings-server"
-                  onChange={(event) => setServer(event.target.value)}
-                  autoComplete="url"
-                  spellCheck={false}
-                  required
-                />
-              </label>
-              <InsecureServerNote
-                t={props.t}
-                serverUrl={server}
-                message="onboarding.insecureCloud"
+          </>
+        ) : cloud ? (
+          <>
+            <label>
+              {t("onboarding.dashboard")}
+              <input
+                value={server}
+                placeholder={EXAMPLE_SERVER_URL}
+                data-testid="settings-server"
+                onChange={(event) => setServer(event.target.value)}
+                autoComplete="url"
+                spellCheck={false}
+                required
               />
-              <p className="note">{props.t("settings.cloudNote")}</p>
-            </>
-          ) : (
-            <>
-              <label>
-                {props.t("onboarding.server")}
-                <input
-                  value={server}
-                  placeholder={EXAMPLE_SERVER_URL}
-                  data-testid="settings-server"
-                  onChange={(event) => setServer(event.target.value)}
-                  autoComplete="url"
-                  spellCheck={false}
-                  required
-                />
-              </label>
-              <InsecureServerNote t={props.t} serverUrl={server} />
-              <label>
-                {props.t("onboarding.username")}
-                <input
-                  value={user}
-                  data-testid="settings-username"
-                  onChange={(event) => setUser(event.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                {props.t("onboarding.password")}
-                <input
-                  value={password}
-                  data-testid="settings-password"
-                  onChange={(event) => setPassword(event.target.value)}
-                  type="password"
-                  autoComplete="current-password"
-                />
-              </label>
-              <p className="note">{props.t("settings.accountNote")}</p>
-            </>
+            </label>
+            <InsecureServerNote t={t} serverUrl={server} message="onboarding.insecureCloud" />
+            <p className="note">{t("settings.cloudNote")}</p>
+          </>
+        ) : (
+          <>
+            <label>
+              {t("onboarding.server")}
+              <input
+                value={server}
+                placeholder={EXAMPLE_SERVER_URL}
+                data-testid="settings-server"
+                onChange={(event) => setServer(event.target.value)}
+                autoComplete="url"
+                spellCheck={false}
+                required
+              />
+            </label>
+            <InsecureServerNote t={t} serverUrl={server} />
+            <label>
+              {t("onboarding.username")}
+              <input
+                value={user}
+                data-testid="settings-username"
+                onChange={(event) => setUser(event.target.value)}
+                required
+              />
+            </label>
+            <label>
+              {t("onboarding.password")}
+              <input
+                value={password}
+                data-testid="settings-password"
+                onChange={(event) => setPassword(event.target.value)}
+                type="password"
+                autoComplete="current-password"
+              />
+            </label>
+            <p className="note">{t("settings.accountNote")}</p>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      labelledBy="settings-title"
+      testId="settings"
+      className="settings-modal"
+      closeOnBackdrop={!dirty && !busy}
+      locked={busy}
+      onClose={dismiss}
+    >
+      <form
+        data-section={section}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy || !showFooterSave) return;
+          if (cloud) {
+            void action.run(async () => {
+              const result = await props.onCloudSignIn(server.trim());
+              if (result === "cancelled") action.finish();
+            }, t("error.http"));
+            return;
+          }
+          if (!password) return;
+          void action.run(
+            () => props.onSave({ serverUrl: server.trim(), username: user.trim(), password }),
+            t("error.http"),
+          );
+        }}
+      >
+        <header className="sheet-head settings-head">
+          {section === "home" ? null : (
+            <div className="settings-backrow">
+              <button
+                type="button"
+                className="ghost panel-back"
+                data-testid="settings-back"
+                disabled={busy}
+                onClick={back}
+              >
+                <ChevronLeftIcon />
+                <span>{t("settings.title")}</span>
+              </button>
+            </div>
           )}
-          <h3 className="form-section">{props.t("settings.about")}</h3>
+          <h2 id="settings-title">{titles[section]}</h2>
           <button
             type="button"
-            className="about-row"
-            data-testid="settings-about"
-            onClick={props.onAbout}
+            className="ghost modal-close"
+            aria-label={t("nav.close")}
+            title={t("nav.close")}
+            data-testid="settings-close"
+            disabled={busy}
+            onClick={close}
           >
-            <span>
-              <strong>{props.t("app.name")}</strong>
-              <small>{props.t("about.version").replace("{version}", version.app)}</small>
-            </span>
-            <span className="about-row-go">
-              {props.t("about.open")}
-              <span aria-hidden="true">›</span>
-            </span>
+            ×
           </button>
-        </LockedFields>
+        </header>
+        <LockedFields locked={busy}>{content}</LockedFields>
         <FormError text={action.error} />
-        <PendingNote show={action.slow} text={props.t("pending.slowSaveSettings")} />
-        <div className="choices">
-          <button className="quiet" type="button" disabled={busy} onClick={close}>
-            {dirty ? props.t("nav.cancel") : props.t("nav.close")}
-          </button>
-          <PendingButton
-            pending={action.pending}
-            disabled={cloud ? !server.trim() : !password}
-            label={cloud ? props.t("settings.cloudAgain") : props.t("settings.save")}
-            pendingLabel={props.t("pending.saving")}
-            testId="settings-save"
-          />
-        </div>
+        <PendingNote show={action.slow} text={t("pending.slowSaveSettings")} />
+        {showFooterSave ? (
+          <div className="choices">
+            <button className="quiet" type="button" disabled={busy} onClick={back}>
+              {dirty ? t("nav.cancel") : t("panel.back")}
+            </button>
+            <PendingButton
+              pending={action.pending}
+              disabled={cloud ? !server.trim() : !password}
+              label={cloud ? t("settings.cloudAgain") : t("settings.save")}
+              pendingLabel={t("pending.saving")}
+              testId="settings-save"
+            />
+          </div>
+        ) : null}
       </form>
     </Modal>
+  );
+}
+
+/** One row of the Settings list: a section, the bot's access or About. */
+function SectionRow(props: {
+  testId: string;
+  title: string;
+  summary: string;
+  /** Text before the arrow, for a row that opens another window. */
+  go?: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="settings-nav-row"
+      data-testid={props.testId}
+      onClick={props.onOpen}
+    >
+      <span>
+        <strong>{props.title}</strong>
+        <small>{props.summary}</small>
+      </span>
+      <span className="settings-nav-go">
+        {props.go ? <span className="settings-nav-go-text">{props.go}</span> : null}
+        <span aria-hidden="true">›</span>
+      </span>
+    </button>
   );
 }
 

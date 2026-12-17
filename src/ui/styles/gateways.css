@@ -11,6 +11,18 @@
   width: 12px;
   height: 12px;
 }
+/* A saved connection (a host) is a rounded square; a gateway is a dot. */
+.connection-mark {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.connection-mark.md {
+  width: 12px;
+  height: 12px;
+}
 .gateway-list {
   list-style: none;
   margin: 0;
@@ -61,7 +73,7 @@
 }
 
 /* Account footer: the open gateway's color behind the initial. */
-.account-id i.gateway-mark {
+.account-id > i.gateway-mark {
   color: #fff;
 }
 .menu-pop button.connection-item {
@@ -80,6 +92,43 @@
   height: 10px;
   border-radius: 50%;
   flex: none;
+}
+.menu-pop .connection-dot.square {
+  border-radius: 3px;
+}
+/* Account footer: "Connection › Gateway", each with its own mark. */
+.account-id small.account-where {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.account-where-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.account-where-part > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-where-part:last-child {
+  flex: 1 1 auto;
+}
+.account-where-part:first-child:not(:last-child) {
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+.account-where-sep {
+  flex: none;
+  color: var(--text-faint);
+}
+.account-where .connection-mark,
+.account-where .gateway-dot {
+  width: 8px;
+  height: 8px;
 }
 
 .menu-hint {
@@ -198,4 +247,48 @@
 }
 .connection-row > .connection-actions {
   margin-left: auto;
+}
+
+/* Between two connections or gateways: where the app is going. */
+.switch-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--bg-2);
+}
+.switch-screen-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  max-width: 360px;
+}
+.switch-screen-card p {
+  margin: 0;
+}
+.switch-screen-kind {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.switch-screen-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-lg);
+}
+.switch-screen-name strong {
+  font-weight: 600;
+}
+.switch-screen .note {
+  animation: switch-pulse 1.6s ease-in-out infinite;
+}
+@keyframes switch-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-screen .note {
+    animation: none;
+  }
 }

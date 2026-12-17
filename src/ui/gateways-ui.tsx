@@ -18,6 +18,20 @@ export function GatewayDot(props: { color: string; size?: "sm" | "md" }) {
   );
 }
 
+/**
+ * The mark of a saved connection (a host with its own sign-in): a rounded
+ * square, so it never reads as a gateway's round dot next to it.
+ */
+export function ConnectionMark(props: { color: string; size?: "sm" | "md" }) {
+  return (
+    <i
+      aria-hidden="true"
+      className={props.size === "md" ? "connection-mark md" : "connection-mark"}
+      style={{ background: props.color }}
+    />
+  );
+}
+
 /** Every gateway of the host, own first, for menus and lists. */
 export function allGateways(list: HostGateways): HostGateway[] {
   return [list.own, ...list.others];

@@ -191,6 +191,38 @@ export function useAppEpoch(): number {
   return useSyncExternalStore(subscribe, readEpoch, readEpoch);
 }
 
+/**
+ * Where a switch is going, so the screen can say so while the app leaves the
+ * current gateway and starts over: a restart alone looks like a freeze.
+ * `from` is the epoch that started it; the next app clears it once it is up.
+ */
+export type Arrival = {
+  kind: "connection" | "gateway";
+  name: string;
+  color: string;
+  from: number;
+};
+
+let arrival: Arrival | null = null;
+
+function readArrival(): Arrival | null {
+  return arrival;
+}
+
+export function announceArrival(next: Omit<Arrival, "from"> | null): void {
+  arrival = next ? { ...next, from: epoch } : null;
+  for (const listener of listeners) listener();
+}
+
+export function useArrival(): Arrival | null {
+  return useSyncExternalStore(subscribe, readArrival, readArrival);
+}
+
+/** True once the app that the switch started is past its own boot. */
+export function arrivalDone(current: Arrival | null, appEpoch: number, booting: boolean): boolean {
+  return current !== null && current.from < appEpoch && !booting;
+}
+
 /** Start the app over, on whichever gateway is chosen now. */
 export function restartApp(): void {
   epoch += 1;
