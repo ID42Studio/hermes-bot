@@ -624,6 +624,8 @@ export const en = {
   "about.checking": "Checking…",
   "about.gatewayUnknown": "Not reported by the server",
   "about.server": "Server",
+  "connections.switchTo": "Switch to {name}",
+  "connections.new": "New connection…",
   "gateways.title": "Gateways",
   "gateways.note":
     "This is your Hermes host's list, the same one Hermes Desktop and the Webapp show. Add or remove gateways there. One gateway is open at a time.",

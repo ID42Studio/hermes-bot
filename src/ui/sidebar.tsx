@@ -8,6 +8,7 @@ import {
 import type { ColorBook } from "../bots/colors";
 import { gatewayColor, type HostGateways } from "../gateways";
 import { allGateways, named } from "./gateways-ui";
+import { switchTargets, type SavedConnection } from "../connections";
 import { BotAvatar } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
 import { GROUP_MAX_LENGTH, botGroup, groupRoster } from "../bots/groups";
@@ -111,6 +112,11 @@ export function Sidebar(props: {
   /** The open gateway on the host; empty is the host's own. */
   gatewayRoute: string;
   onSwitchGateway: (id: string) => void;
+  /** Saved connections of the installed app; empty in the browser preview. */
+  connections?: SavedConnection[];
+  activeConnection?: string;
+  onSwitchConnection?: (id: string) => void;
+  onNewConnection?: () => void;
   /** Chats that moved while another gateway was open. */
   news?: { bots: string[]; rooms: string[] };
   onDismissNews?: () => void;
@@ -139,6 +145,19 @@ export function Sidebar(props: {
   const multiGateway = Boolean(props.gateways && props.gateways.others.length > 0);
   const gatewayRows = props.gateways ? allGateways(props.gateways) : [];
   const openGateway = gatewayRows.find((item) => item.id === props.gatewayRoute) ?? null;
+  const savedConnections = props.connections ?? [];
+  const current = savedConnections.find((item) => item.id === props.activeConnection) ?? null;
+  const multiConnection = savedConnections.length > 1;
+  const targets = switchTargets(savedConnections, multiGateway ? gatewayRows : []);
+  const hintFor = (kind: "connection" | "gateway", id: string) =>
+    gatewayHint(targets.findIndex((target) => target.kind === kind && target.item.id === id));
+  const otherConnections = multiConnection
+    ? savedConnections.filter((item) => item.id !== props.activeConnection)
+    : [];
+  const where = [
+    multiConnection && current ? current.name : "",
+    multiGateway && openGateway ? openGateway.label : "",
+  ].filter(Boolean);
   const switchable = multiGateway
     ? gatewayRows.filter((item) => item.id !== props.gatewayRoute)
     : [];
@@ -400,11 +419,16 @@ export function Sidebar(props: {
       </div>
       <footer className="account">
         <div className="account-id" data-testid="account-id" title={hostOf(props.serverUrl)}>
-          {multiGateway ? (
+          {multiGateway || (multiConnection && current) ? (
             <i
               aria-hidden="true"
               className="gateway-mark"
-              style={{ background: gatewayColor(props.gatewayRoute, props.gateways?.others) }}
+              style={{
+                background:
+                  multiConnection && current?.color && !props.gatewayRoute
+                    ? current.color
+                    : gatewayColor(props.gatewayRoute, props.gateways?.others),
+              }}
             >
               {initial}
             </i>
@@ -414,7 +438,7 @@ export function Sidebar(props: {
           <span>
             <strong>{props.username || props.t("app.name")}</strong>
             <small data-testid="account-gateway">
-              {multiGateway && openGateway ? openGateway.label : hostOf(props.serverUrl)}
+              {where.length > 0 ? where.join(" · ") : hostOf(props.serverUrl)}
             </small>
           </span>
         </div>
@@ -433,17 +457,37 @@ export function Sidebar(props: {
             testId="account-menu"
             popClassName="account-menu"
             items={[
-              ...switchable.map((gateway) => ({
+              ...otherConnections.map((item) => ({
+                label: named(props.t("connections.switchTo"), item.name),
+                testId: `account-connection-${item.id}`,
+                swatch: item.color,
+                hint: hintFor("connection", item.id),
+                onSelect: () => props.onSwitchConnection?.(item.id),
+              })),
+              ...switchable.map((gateway, index) => ({
+                separated: index === 0 && otherConnections.length > 0,
                 label: named(props.t("gateways.switchTo"), gateway.label),
                 testId: `account-gateway-${gateway.id || "own"}`,
                 swatch: gatewayColor(gateway.id, props.gateways?.others),
-                hint: gatewayHint(gatewayRows.indexOf(gateway)),
+                hint: hintFor("gateway", gateway.id),
                 onSelect: () => props.onSwitchGateway(gateway.id),
               })),
+              ...(props.onNewConnection && savedConnections.length > 0
+                ? [
+                    {
+                      label: props.t("connections.new"),
+                      testId: "account-new-connection",
+                      separated: switchable.length + otherConnections.length > 0,
+                      onSelect: props.onNewConnection,
+                    },
+                  ]
+                : []),
               {
                 label: props.t("nav.settings"),
                 testId: "account-settings",
-                separated: switchable.length > 0,
+                separated:
+                  switchable.length + otherConnections.length > 0 &&
+                  !(props.onNewConnection && savedConnections.length > 0),
                 onSelect: props.onSettings,
               },
               {

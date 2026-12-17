@@ -627,6 +627,8 @@ export const ptBR = {
   "about.checking": "Verificando…",
   "about.gatewayUnknown": "Não informada pelo servidor",
   "about.server": "Servidor",
+  "connections.switchTo": "Trocar para {name}",
+  "connections.new": "Nova conexão…",
   "gateways.title": "Gateways",
   "gateways.note":
     "Esta é a lista do seu host Hermes, a mesma do Hermes Desktop e do Webapp. Adicione ou remova gateways por lá. Um gateway fica aberto por vez.",
