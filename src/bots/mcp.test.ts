@@ -7,6 +7,7 @@ import {
   joinCommandLine,
   parseMcp,
   parseOAuthFlow,
+  restoreBody,
   splitCommandLine,
   type McpDraft,
 } from "./mcp";
@@ -184,5 +185,45 @@ describe("MCP servers", () => {
     expect(
       parseOAuthFlow({ flow_id: "f1", status: "weird", discovery_error: "no metadata" }),
     ).toEqual({ id: "f1", status: "starting", url: "", error: "no metadata" });
+  });
+
+  it("rebuilds a removed server with the secrets typed in the form", () => {
+    const [local] = parseMcp([
+      { name: "docs", command: "npx", args: ["-y", "docs-mcp"], env: { KEY: "***" } },
+    ]);
+    const draft = {
+      ...draftFromServer(local),
+      commandLine: "uvx other",
+      env: [{ key: "KEY", value: "s" }],
+    };
+    expect(restoreBody(local, draft)).toEqual({
+      name: "docs",
+      command: "npx",
+      args: ["-y", "docs-mcp"],
+      env: { KEY: "s" },
+    });
+    // A variable of the old server that the form dropped cannot be put back.
+    expect(restoreBody(local, { ...draft, env: [] })).toBeNull();
+
+    const [remote] = parseMcp([
+      { name: "api", transport: "http", url: "https://mcp.example/x", auth: "header" },
+    ]);
+    const typed = { ...draftFromServer(remote), token: " tok " };
+    expect(restoreBody(remote, typed)).toEqual({
+      name: "api",
+      url: "https://mcp.example/x",
+      auth: "header",
+      bearer_token: "tok",
+    });
+    expect(restoreBody(remote, { ...typed, auth: "none" })).toBeNull();
+
+    const [oauth] = parseMcp([
+      { name: "linear", url: "https://mcp.linear.app/mcp", auth: "oauth" },
+    ]);
+    expect(restoreBody(oauth, emptyDraft())).toEqual({
+      name: "linear",
+      url: "https://mcp.linear.app/mcp",
+      auth: "oauth",
+    });
   });
 });

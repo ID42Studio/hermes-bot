@@ -150,7 +150,30 @@ describe("MCP servers section", () => {
     );
   });
 
-  it("keeps the form as a new server when the add fails after the remove", async () => {
+  it("puts the old server back when the edit cannot be added", async () => {
+    const add = vi
+      .fn(async (_body: unknown) => undefined)
+      .mockRejectedValueOnce(new Error("http|HTTP 400: nope"));
+    const api = makeApi({ add });
+    await render(api, [{ ...docs[0], enabled: false }]);
+    await pick("docs", "mcp-edit-docs");
+    await type("mcp-command", "npx -y docs-mcp@2");
+    await type("mcp-env-value-0", "new");
+    await click("mcp-save");
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(add.mock.calls[1][0]).toEqual({
+      name: "docs",
+      command: "npx",
+      args: ["-y", "docs-mcp"],
+      env: { KEY: "new" },
+    });
+    expect(api.toggle).toHaveBeenCalledWith("docs", false);
+    expect(find("mcp-error")?.textContent).toBe("nope");
+    // Still an edit of the server that is back: a retry replaces it again.
+    expect(find("mcp-form")?.textContent).toContain("Edit docs");
+  });
+
+  it("keeps the form as a new server when the old one cannot be put back", async () => {
     const api = makeApi({
       add: vi.fn(async () => Promise.reject(new Error("http|HTTP 400: nope"))),
     });
@@ -158,7 +181,8 @@ describe("MCP servers section", () => {
     await pick("docs", "mcp-edit-docs");
     await type("mcp-env-value-0", "new");
     await click("mcp-save");
-    expect(find("mcp-error")?.textContent).toBe("nope");
+    expect(api.add).toHaveBeenCalledTimes(2);
+    expect(find("mcp-error")?.textContent).toBe(`nope ${t("mcp.editLost")}`);
     expect(find("mcp-form")?.textContent).toContain("New MCP server");
   });
 

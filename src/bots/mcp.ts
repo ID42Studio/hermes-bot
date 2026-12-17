@@ -218,6 +218,44 @@ export function createBody(draft: McpDraft): McpCreateBody {
   };
 }
 
+/**
+ * The body that puts a removed server back as it was, for when its edit
+ * could not be added. The gateway never returns secret values, so each one
+ * comes from the form, where an edit has to type them all again. Null when a
+ * secret of the old server is not in the form, so it cannot be put back whole.
+ */
+export function restoreBody(original: McpRow, draft: McpDraft): McpCreateBody | null {
+  const typed = new Map<string, string>();
+  if (draft.kind === "local") {
+    for (const row of draft.env)
+      if (row.key.trim() && row.value) typed.set(row.key.trim(), row.value);
+  }
+  if (original.transport === "http") {
+    if (!original.url) return null;
+    const token = draft.kind === "remote" && draft.auth === "header" ? draft.token.trim() : "";
+    if (original.auth === "header" && !token) return null;
+    return {
+      name: original.name,
+      url: original.url,
+      auth: original.auth,
+      ...(original.auth === "header" ? { bearer_token: token } : {}),
+    };
+  }
+  if (!original.command) return null;
+  const env: Record<string, string> = {};
+  for (const key of Object.keys(original.env)) {
+    const value = typed.get(key);
+    if (value === undefined) return null;
+    env[key] = value;
+  }
+  return {
+    name: original.name,
+    command: original.command,
+    ...(original.args.length ? { args: [...original.args] } : {}),
+    ...(Object.keys(env).length ? { env } : {}),
+  };
+}
+
 export function parseOAuthFlow(value: unknown): McpOAuthFlow {
   const body = isRecord(value) ? value : {};
   const status =
