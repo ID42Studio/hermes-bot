@@ -308,12 +308,64 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build the macOS bundle
+      # A release signs with a Developer ID certificate and notarizes when all the
+      # Apple secrets are set (docs/RELEASING.md, "macOS signing"). With none set the
+      # build stays unsigned, as before. With only some set the job fails, so a typo
+      # does not quietly publish an unsigned .dmg. A main push never reads them.
+      - name: Check the Apple signing secrets
+        id: apple
+        if: env.HERMES_RELEASE == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
+          names=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8)
+          missing=()
+          for name in "${names[@]}"; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if [[ ${#missing[@]} -eq ${#names[@]} ]]; then
+            echo "::warning title=macOS signing::No Apple signing secrets are set. The .dmg is built unsigned and not notarized."
+            echo "sign=false" >>"$GITHUB_OUTPUT"
+          elif [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error title=macOS signing::Some Apple signing secrets are set but these are missing: ${missing[*]}"
+            exit 1
+          else
+            echo "sign=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Build the macOS bundle
+        env:
+          HERMES_SIGN: ${{ steps.apple.outputs.sign == 'true' }}
+          SIGN_CERTIFICATE: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          SIGN_CERTIFICATE_PASSWORD: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          NOTARY_ISSUER: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_API_ISSUER || '' }}
+          NOTARY_KEY_ID: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_API_KEY || '' }}
+          NOTARY_KEY_P8: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_API_KEY_P8 || '' }}
+        run: |
+          set -euo pipefail
           bundles="app"
           if [[ "$HERMES_RELEASE" == "true" ]]; then
             bundles="app,dmg"
           fi
+          # Tauri treats a set but empty APPLE_* variable as set, so they are
+          # exported only when signing. Tauri imports the certificate into a
+          # temporary keychain, signs the .app and .dmg, then notarizes and
+          # staples the .app.
+          if [[ "$HERMES_SIGN" == "true" ]]; then
+            key_path="$RUNNER_TEMP/AuthKey_${NOTARY_KEY_ID}.p8"
+            printf '%s\n' "$NOTARY_KEY_P8" >"$key_path"
+            chmod 600 "$key_path"
+            export APPLE_CERTIFICATE="$SIGN_CERTIFICATE"
+            export APPLE_CERTIFICATE_PASSWORD="$SIGN_CERTIFICATE_PASSWORD"
+            export APPLE_API_ISSUER="$NOTARY_ISSUER"
+            export APPLE_API_KEY="$NOTARY_KEY_ID"
+            export APPLE_API_KEY_PATH="$key_path"
+            echo "NOTARY_KEY_PATH=$key_path" >>"$GITHUB_ENV"
+          fi
+          unset SIGN_CERTIFICATE SIGN_CERTIFICATE_PASSWORD NOTARY_KEY_P8
           npm run tauri -- build --bundles "$bundles"
       - name: Require the disk image on a release
         if: env.HERMES_RELEASE == 'true'
@@ -324,6 +376,30 @@ jobs:
             echo "The release build did not produce a .dmg." >&2
             exit 1
           fi
+      # Tauri signs the .dmg but notarizes only the .app inside it. Notarizing and
+      # stapling the .dmg too lets Gatekeeper accept it offline on first open.
+      - name: Notarize the disk image
+        if: steps.apple.outputs.sign == 'true'
+        env:
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(src-tauri/target/release/bundle/macos/*.app)
+          codesign --verify --deep --strict --verbose=2 "${apps[0]}"
+          xcrun stapler validate "${apps[0]}"
+          for dmg in src-tauri/target/release/bundle/dmg/*.dmg; do
+            codesign --verify --verbose=2 "$dmg"
+            xcrun notarytool submit "$dmg" \
+              --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
+              --wait --timeout 30m
+            xcrun stapler staple "$dmg"
+            spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          done
+      - name: Remove the notary key
+        if: always() && steps.apple.outputs.sign == 'true'
+        run: rm -f "$NOTARY_KEY_PATH"
       # Starts the built .app and saves the sign-in in the login keychain.
       # See scripts/smoke-installed-app.mjs.
       - name: Smoke-test the app bundle

@@ -61,6 +61,29 @@ GitHub sometimes has no hosted macOS arm64 runner to hand out. The queued job is
 
 On a release run, the `retry macos` workflow (`.github/workflows/retry-macos.yml`) re-runs that macOS job, and `attach-macos` after it, when the job was cancelled without ever getting a runner. It stops once the run has three attempts. It does not retry a macOS build that ran and failed. If all three attempts find no runner, the other files stay up and the workflow leaves a warning: open the ci run later and choose **Re-run failed jobs**.
 
+## macOS signing
+
+A release signs the `.app` and `.dmg` with a Developer ID certificate and notarizes both when these repository secrets are all set. A push to `main` never reads them and stays unsigned.
+
+| Secret                       | Value                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | base64 of the exported Developer ID Application `.p12`, one line           |
+| `APPLE_CERTIFICATE_PASSWORD` | the password chosen when exporting the `.p12`                              |
+| `APPLE_API_ISSUER`           | App Store Connect API Issuer ID (a UUID)                                   |
+| `APPLE_API_KEY`              | App Store Connect API Key ID (10 characters)                               |
+| `APPLE_API_KEY_P8`           | full text of the `AuthKey_<Key ID>.p8` file, including the BEGIN/END lines |
+
+With none of them set, the release publishes an unsigned `.dmg` and the run shows a warning. With only some set, the macOS job fails and names the missing ones. Like any macOS failure, the rest of the release still goes out.
+
+Getting them needs a paid Apple Developer Program membership. Only the Account Holder can create a Developer ID certificate.
+
+1. In Xcode, Settings → Accounts → Manage Certificates → **+** → **Developer ID Application**. Or create it at developer.apple.com → Certificates with a signing request from Keychain Access.
+2. In Keychain Access, under My Certificates, export "Developer ID Application: …" with its private key as a `.p12` and set a password. Encode it with `base64 < cert.p12 | tr -d '\n'`.
+3. In App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys, generate a key with the Developer role. Download the `.p8` (Apple lets you download it only once) and note the Key ID and the Issuer ID shown above the list.
+4. Add the five secrets in GitHub (Settings → Secrets and variables → Actions → New repository secret). Delete the local `.p12` and `.p8` copies once they are stored somewhere safe.
+
+The next tag is then signed. Check that run's macOS job: "Notarize the disk image" should end with `source=Notarized Developer ID`. After that, update the Gatekeeper steps under Install in both READMEs.
+
 ## Build the same tag again
 
 Actions → **ci** → **Run workflow** → enter an existing tag, such as `v0.4.8`. Run it from `main` so the workflow knows how to publish. The tag's commit is what gets built, and that commit must contain these release scripts. Files already on the release are replaced. Notes are regenerated from pull requests and commits since the previous tag.
