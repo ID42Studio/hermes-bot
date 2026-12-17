@@ -1,0 +1,72 @@
+name: retry macos
+
+# Hosted macOS arm64 runners are sometimes not handed out at all. GitHub then
+# cancels the queued job after about 15 minutes with "The job was not acquired
+# by Runner of type hosted even after multiple attempts", and the release goes
+# out without its .dmg. This workflow re-runs only that macOS job (and
+# attach-macos, which depends on it) on a release run, until the run has MAX_ATTEMPTS attempts.
+#
+# It runs only for release runs of ci (a tag push or a manual run). Pull request
+# and main runs skip the job, so they start no runner. A job that ran and
+# failed, or one cancelled after it got a runner, is not retried.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# One retry loop per ci run. A re-run that completes fires this workflow again;
+# that instance waits here and then stops, because the attempt cap counts all
+# attempts of the run, however they were started.
+concurrency:
+  group: retry-macos-${{ github.event.workflow_run.id }}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      MAX_ATTEMPTS: "3"
+    steps:
+      - name: Re-run a macOS job that never got a runner
+        run: |
+          set -euo pipefail
+          while :; do
+            run="$(gh api "repos/$REPO/actions/runs/$RUN_ID")"
+            status="$(jq -r .status <<<"$run")"
+            attempt="$(jq -r .run_attempt <<<"$run")"
+            if [[ "$status" != "completed" ]]; then
+              sleep 60
+              continue
+            fi
+            job="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "macos")')"
+            if [[ -z "$job" ]]; then
+              echo "Attempt $attempt has no macos job."
+              exit 0
+            fi
+            conclusion="$(jq -r .conclusion <<<"$job")"
+            runner="$(jq -r '.runner_name // ""' <<<"$job")"
+            if [[ "$conclusion" != "cancelled" || -n "$runner" ]]; then
+              echo "macOS on attempt $attempt: $conclusion${runner:+ on $runner}. Nothing to retry."
+              exit 0
+            fi
+            if (( attempt >= MAX_ATTEMPTS )); then
+              echo "::warning title=macOS runner::No macOS runner in $attempt attempts. Re-run the failed jobs by hand later."
+              exit 0
+            fi
+            job_id="$(jq -r .id <<<"$job")"
+            echo "Attempt $attempt never got a macOS runner. Re-running job $job_id."
+            gh api -X POST "repos/$REPO/actions/jobs/$job_id/rerun" >/dev/null
+            sleep 60
+          done
