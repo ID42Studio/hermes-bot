@@ -15,6 +15,12 @@ updates:
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # jni 0.22 rewrote the API (JNIEnv became Env/EnvUnowned, GlobalRef became Global).
+      # Tauri, wry and ndk-context still use 0.21, so moving our Android code alone
+      # would build two copies. Revisit when Tauri moves to 0.22.
+      - dependency-name: jni
+        versions: [">=0.22"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
