@@ -530,6 +530,8 @@ export const en = {
   "mcp.signedIn": "Signed in.",
   "mcp.signInFailed": "Sign-in did not finish.",
   "mcp.signInExpired": "Sign-in took too long. Try again.",
+  "mcp.editLost":
+    "The old settings were removed and could not be put back. Save again to add the server.",
   "mcp.problemName": "Use letters, numbers, dots, dashes or underscores for the name.",
   "mcp.problemNameTaken": "This bot already has a server with that name.",
   "mcp.problemCommand": "Type the command to run.",
