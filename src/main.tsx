@@ -7,6 +7,7 @@ import { installRotationBlur, markAndroidDevice } from "./ui/pointer";
 import "./ui/styles.css";
 import { applyTheme, readTheme, watchSystemBars } from "./ui/theme";
 import { installWindowFrame } from "./ui/window-frame";
+import { runSmokeIfRequested } from "./smoke";
 
 installWindowFrame();
 installOverlayEscape();
@@ -24,3 +25,5 @@ if (root) {
     </StrictMode>,
   );
 }
+
+void runSmokeIfRequested();

@@ -41,6 +41,20 @@ CI then builds:
 
 Pull requests run only the `check` job (versions, lint, format, typecheck, tests, `cargo fmt`, `clippy`, and `cargo test`). They do not build installers, because macOS minutes cost ten times and Windows minutes twice a Linux minute. A push to `main` builds the same platforms as before (Linux `.deb` and AppImage, Windows setup `.exe`, Android APK, macOS `.app`). The `.rpm`, `.msi`, and `.dmg` are added only when the workflow is publishing a tag. A new push to a pull request cancels that pull request's run that is still going.
 
+## Installed-app smoke test
+
+The Linux, Windows and macOS jobs test the package they just built before uploading it. Linux installs the `.deb` with apt and runs it under Xvfb with a throwaway GNOME keyring (`scripts/with-test-keyring.sh`). Windows runs the setup `.exe` with `/S` and starts the app from `%LOCALAPPDATA%\Hermes Bot`. macOS starts the built `.app`.
+
+`scripts/smoke-installed-app.mjs` starts the mock gateway and launches the app with `HERMES_BOT_SMOKE=<report path>`. The app signs in through `credentials_save`, reads the sign-in back, opens the gateway and waits for `gateway.ready`. Rust then checks that the secret is in the system keychain, not in the private-file fallback, removes the test connection, writes the report and exits. The app gives up after 120 seconds (`HERMES_BOT_SMOKE_TIMEOUT_SECS`) with a failed report. Without `HERMES_BOT_SMOKE` the app skips all of this.
+
+To run it on your machine against an installed app:
+
+```bash
+node scripts/smoke-installed-app.mjs /usr/bin/hermes-bot
+```
+
+It adds a connection to the mock, makes it active and removes it at the end, so afterwards no connection is active. Run it under a test user, and on Linux inside `xvfb-run -a scripts/with-test-keyring.sh` to keep it off your own keyring.
+
 ## macOS
 
 The hosted macOS runner is often cancelled while it is still queued. The release is published when Linux, Windows, and Android have succeeded. It does not wait for macOS. If the macOS build finishes later, CI attaches the `.dmg` to the same release. If it never runs, the other files stay up. Re-run the workflow to try macOS again.

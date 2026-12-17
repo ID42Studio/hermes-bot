@@ -126,6 +126,17 @@ jobs:
               exit 1
             fi
           done
+      # Installs the .deb the way a user would and runs it under Xvfb with a real
+      # GNOME keyring. See scripts/smoke-installed-app.mjs.
+      - name: Smoke-test the installed .deb
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y gnome-keyring xvfb dbus-x11
+          shopt -s nullglob
+          debs=(src-tauri/target/release/bundle/deb/*.deb)
+          sudo apt-get install -y "./${debs[0]}"
+          binary="$(dpkg -L "$(dpkg-deb -f "${debs[0]}" Package)" | grep '^/usr/bin/' | head -n1)"
+          xvfb-run -a scripts/with-test-keyring.sh node scripts/smoke-installed-app.mjs "$binary"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-desktop
@@ -241,6 +252,29 @@ jobs:
               exit 1
             }
           }
+      # Runs the setup exe silently (per-user install) and starts the installed
+      # app. The sign-in must land in Windows Credential Manager, which is what
+      # broke in v0.10.0. See scripts/smoke-installed-app.mjs.
+      - name: Smoke-test the installed setup exe
+        run: |
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $setup) {
+            Write-Error "Missing the Windows setup exe."
+            exit 1
+          }
+          $installer = Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($installer.ExitCode -ne 0) {
+            Write-Error "The setup exe exited with $($installer.ExitCode)."
+            exit 1
+          }
+          $dir = Join-Path $env:LOCALAPPDATA "Hermes Bot"
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notmatch '^uninstall' } | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "The app is not installed in $dir."
+            exit 1
+          }
+          node scripts/smoke-installed-app.mjs $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-nsis
@@ -290,6 +324,15 @@ jobs:
             echo "The release build did not produce a .dmg." >&2
             exit 1
           fi
+      # Starts the built .app and saves the sign-in in the login keychain.
+      # See scripts/smoke-installed-app.mjs.
+      - name: Smoke-test the app bundle
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(src-tauri/target/release/bundle/macos/*.app)
+          binary="$(find "${apps[0]}/Contents/MacOS" -type f -perm -u+x | head -n1)"
+          node scripts/smoke-installed-app.mjs "$binary"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-app

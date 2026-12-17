@@ -334,6 +334,22 @@ pub fn clear(dir: &Path, slot: Slot<'_>) -> Result<(), String> {
     remove_file(dir, slot)
 }
 
+/// Where a saved sign-in actually is: `"keychain"` when the system keychain
+/// holds it, `"file"` when only the private-file fallback does, `"none"` when
+/// neither. The installed-app smoke test uses it to fail a build whose
+/// keychain silently drops writes (the v0.10.0 Windows sign-in bug).
+#[cfg(desktop)]
+pub fn stored_in(dir: &Path, slot: Slot<'_>) -> Result<&'static str, String> {
+    let slot = checked(slot)?;
+    if matches!(load_keyring(slot), Ok(Some(_))) {
+        return Ok("keychain");
+    }
+    if file_path(dir, slot).exists() {
+        return Ok("file");
+    }
+    Ok("none")
+}
+
 pub fn normalize_server(input: &str) -> Result<String, String> {
     let url = reqwest::Url::parse(input.trim())
         .map_err(|_| "invalid_url|Server URL is not a valid absolute URL".to_string())?;

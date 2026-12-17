@@ -4,5 +4,10 @@
   "description": "System tray on Linux, Windows, and macOS. Android and iOS do not include this capability.",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main"],
-  "permissions": ["allow-tray-set-menu", "allow-tray-set-activity"]
+  "permissions": [
+    "allow-tray-set-menu",
+    "allow-tray-set-activity",
+    "allow-smoke-plan",
+    "allow-smoke-finish"
+  ]
 }
