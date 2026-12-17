@@ -13,6 +13,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,7 +31,10 @@ if (!binary || !existsSync(binary)) {
 // this script gives it a little longer before killing it.
 const appTimeout = Number(process.env.HERMES_BOT_SMOKE_TIMEOUT_SECS || 120);
 const report = join(mkdtempSync(join(tmpdir(), "hermes-smoke-")), "report.json");
-const mock = await startMock({ host: "127.0.0.1", port: 0 });
+// A fresh sign-in per run: the app has no built-in one, and the mock takes any.
+const username = "smoke";
+const password = randomBytes(18).toString("base64url");
+const mock = await startMock({ host: "127.0.0.1", port: 0, username, password });
 console.log(`Mock gateway on ${mock.url}`);
 
 const child = spawn(binary, [], {
@@ -39,8 +43,8 @@ const child = spawn(binary, [], {
     ...process.env,
     HERMES_BOT_SMOKE: report,
     HERMES_BOT_SMOKE_SERVER: mock.url,
-    HERMES_BOT_SMOKE_USERNAME: "demo",
-    HERMES_BOT_SMOKE_PASSWORD: "demo",
+    HERMES_BOT_SMOKE_USERNAME: username,
+    HERMES_BOT_SMOKE_PASSWORD: password,
     HERMES_BOT_SMOKE_TIMEOUT_SECS: String(appTimeout),
   },
 });

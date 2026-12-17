@@ -57,6 +57,14 @@ fn env_or(name: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
+/// The sign-in comes only from the environment the runner sets. The binary
+/// carries no default user or password, so a missing one fails the `save` step
+/// ("Username and password are required") instead of signing in with a value
+/// baked into every release.
+fn env_value(name: &str) -> String {
+    std::env::var(name).unwrap_or_default()
+}
+
 fn write_report(path: &PathBuf, version: String, steps: Vec<SmokeStep>) -> bool {
     let ok = !steps.is_empty() && steps.iter().all(|step| step.ok);
     let report = SmokeReport {
@@ -109,8 +117,8 @@ pub fn smoke_plan() -> Option<SmokePlan> {
     report_path()?;
     Some(SmokePlan {
         server_url: env_or("HERMES_BOT_SMOKE_SERVER", "http://127.0.0.1:8787"),
-        username: env_or("HERMES_BOT_SMOKE_USERNAME", "demo"),
-        password: env_or("HERMES_BOT_SMOKE_PASSWORD", "demo"),
+        username: env_value("HERMES_BOT_SMOKE_USERNAME"),
+        password: env_value("HERMES_BOT_SMOKE_PASSWORD"),
     })
 }
 
