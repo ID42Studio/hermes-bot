@@ -26,6 +26,7 @@ A quiet desktop and Android client for a [Hermes Agent](https://github.com/NousR
 ## Contents
 
 - [What it is](#what-it-is)
+- [Concepts](#concepts)
 - [Features](#features)
 - [Download](#download)
 - [Install](#install)
@@ -47,6 +48,20 @@ The installed app signs in with the gateway username and password, or with Herme
 
 The screen is meant to stay quiet. You talk to one bot in a continuous chat. While a reply is in progress the avatar hops, and a few words name the step ("Thinking", "Writing a file", "Working on it"). Model, skills, schedules, files, and search open from the header or from Edit bot.
 
+## Concepts
+
+Five words show up across the app. They mean different things.
+
+| Word           | What it is                                                                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Host**       | The Hermes install you sign in to: an address plus a username and password, or a Hermes Cloud dashboard.                                                                            |
+| **Gateway**    | One Hermes Agent gateway on that host. A host can list several (Settings > Gateways in Hermes Desktop). One is open at a time, and the others are reached through the host's relay. |
+| **Connection** | A host saved on this device, with its own sign-in. Several can be saved; switching restarts the app on the other host.                                                              |
+| **Bot**        | A Hermes profile on the open gateway: its own chat, persona, model, skills, tools, connectors, logins and MCP servers.                                                              |
+| **Room**       | A shared thread for two to six bots, when the gateway offers the `groups` methods.                                                                                                  |
+
+The account footer names the open connection or gateway. The account menu lists the other gateways of the host and the other saved connections.
+
 ## Features
 
 **In the conversation**
@@ -67,12 +82,27 @@ The screen is meant to stay quiet. You talk to one bot in a continuous chat. Whi
 **When you open it**
 
 - Per-chat model, reasoning, and Fast mode.
-- Per-bot persona, color, skills, toolsets, and MCP servers.
+- Edit bot, per bot: profile and color, skills and toolsets, model and persona, and an Access tab with the bot's connectors, saved logins and MCP servers.
 - Editable schedules, a tasks panel for live work, and past chats.
 - Previews for PDF, HTML, and other files the bot produces. HTML is served from its own origin so its scripts can run.
 - Search in the open chat, a files sheet, and a Needs you list for approvals, questions, secrets, and failed schedules.
 - System notifications, which Settings can turn off.
 - Light, dark, or match the system. English and Brazilian Portuguese.
+- A tray icon (desktop) that shows the busiest bot's avatar while it works, and a Recent bots menu with each bot's state.
+- About Hermes Bot, with the app version, the platform, the gateway version and a "Copy details" report for issues.
+
+**Gateways and connections**
+
+- Every gateway registered on the host shows up after one sign-in. The account menu and Settings switch between them. If a reply is still running, the app asks first.
+- Coming back to a gateway marks the chats and rooms that moved while another one was open.
+- Saved connections to other hosts, each with its own sign-in. Settings > Connections renames, recolors, disconnects or removes them.
+- Settings > Model provider saves the provider key and the main model on the gateway. The app does not keep the key.
+
+**What a bot can reach**
+
+- Connectors: hosted apps such as Gmail, Google Calendar and Notion. Signing in opens the system browser, and the account stays on the gateway.
+- Passwords & Logins: the bot signs in to sites for you. Passwords stay encrypted on the gateway and are never sent back to the app. Password managers on the gateway (1Password, Bitwarden) can be unlocked and turned on or off.
+- MCP servers: local (a command line) or remote (a URL, with a token or OAuth). Saving tests the server and lists its tools.
 
 **Keys**
 
@@ -82,6 +112,7 @@ The screen is meant to stay quiet. You talk to one bot in a continuous chat. Whi
 | Ctrl or Cmd + 1 to 9    | Open one of the first nine bots              |
 | Ctrl or Cmd + F         | Search the open chat                         |
 | Ctrl or Cmd + Shift + T | Tasks                                        |
+| Ctrl + Shift + 1 to 9   | Switch to a saved connection or gateway      |
 | Escape                  | Close the drawer, tasks, or the front dialog |
 
 ### While the bot works
@@ -94,7 +125,7 @@ The avatar and the phrase are the whole indicator. The send button becomes stop.
 
 ### Sign in and settings
 
-Sign in is the gateway address, a username, and a password. Hermes Cloud is the other choice on the same card: paste the dashboard address and the installed app opens the system browser. Language and the diagnostic log sit under Language and diagnostics. Settings keeps the same account fields, plus appearance and notifications. The password, or the Cloud access token and refresh token, is stored on the device. Changing the server or the user asks for the password again. A Cloud session offers Sign in again instead.
+Sign in is the gateway address, a username, and a password. Hermes Cloud is the other choice on the same card: paste the dashboard address and the installed app opens the system browser. Language and the diagnostic log sit under Language and diagnostics. Settings keeps the same account fields, plus appearance, notifications, the model provider, the host's gateways, saved connections and the "Bot access" shortcut. The password, or the Cloud access token and refresh token, is stored on the device. Changing the server or the user asks for the password again. A Cloud session offers Sign in again instead.
 
 <table>
   <tr>
@@ -112,6 +143,14 @@ Sign in is the gateway address, a username, and a password. Hermes Cloud is the 
 Hermes Cloud is the other tab on that card. The address below is a placeholder.
 
 <img src="docs/readme/cloud-signin.png" alt="Sign in to Hermes with Hermes Cloud selected. The dashboard address is https://hermes.example.com, and Language and diagnostics stays collapsed." width="440">
+
+### What a bot can reach
+
+Edit bot > Access gathers everything one bot can use: Connectors, Passwords & Logins and MCP servers. Each Hermes profile keeps its own, so the tab works on the bot that is open. Changes on it go to the gateway at once; there is nothing to save. Settings has a "Bot access" shortcut to the same tab.
+
+Every row follows one pattern: the name with one status (green working, amber needs a look, red failed, outlined off), at most one action on the row, and the rest in the ⋯ menu, with Remove last.
+
+<img src="docs/readme/access.png" alt="Edit bot in the side panel on the Access tab. Connectors lists Gmail (Connected) with a work account, Google Calendar (Needs sign-in) with a Sign in again button, and Slack (Off) with Turn on. Passwords & Logins follows with Add login." width="340">
 
 ### On a phone
 
@@ -182,7 +221,7 @@ You need a Hermes Agent gateway that accepts password login and speaks `hermes-g
 1. Install the app for your platform and open Hermes Bot.
 2. Enter the gateway address. It must be `http` or `https`, with no username or password in the URL.
 3. Enter the gateway username and password, then Sign in.
-4. The password stays in the system keychain (`dev.hermes.bot` on the desktop, the Android Keystore on the phone). The next launch signs in on its own.
+4. The password stays in the system keychain (one `conn:<id>` entry per saved connection under `dev.hermes.bot` on the desktop, the Android Keystore on the phone). The next launch signs in on its own.
 5. Pick a bot. Each one has a single continuous chat. Rooms appear in the sidebar when that gateway offers them.
 
 Hermes Cloud, on the same screen, is for a dashboard address. The installed app opens the system browser, completes the gateway's native PKCE sign-in, and stores the access token and refresh token in the same keychain entry. The browser preview cannot do that step.
@@ -193,15 +232,19 @@ To try the interface on its own, use the browser preview in [Development](#devel
 
 ## Configuration
 
-| What                     | Where it lives                                                                                                                          |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Gateway address and user | Sign in, or Settings, Account. Save and reconnect asks for the password.                                                                |
-| Password                 | System keychain. `HERMES_BOT_SECRET_BACKEND=file` stores it in a private file (mode `0600` on Unix). A missing keychain uses that file. |
-| Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                        |
-| Language                 | English, or Brazilian Portuguese when the device language starts with `pt`. Settings overrides it. The choice stays on the device.      |
-| Appearance               | Match system, light, or dark.                                                                                                           |
-| Notifications            | Settings. Approvals, questions, and failed schedules, when another bot is open or the window is in the background.                      |
-| Diagnostic log           | Settings, or `HERMES_BOT_DEBUG=1`. The file records method names and error codes, and Settings shows its path.                          |
+| What                     | Where it lives                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway address and user | Sign in, or Settings, Account. Save and reconnect asks for the password.                                                                                                |
+| Password                 | System keychain, one entry per saved connection. `HERMES_BOT_SECRET_BACKEND=file` stores it in a private file (mode `0600` on Unix). A missing keychain uses that file. |
+| Saved connections        | Settings > Connections. `connections.json` in the app data directory lists them, with no secrets.                                                                       |
+| Gateway in use           | Account menu or Settings > Gateways, or Ctrl+Shift+1 to 9. The list lives on the host; the app keeps only which one was last open.                                      |
+| Provider key, main model | Settings > Model provider. Saved on the gateway, not on the device.                                                                                                     |
+| Connectors, logins, MCP  | Edit bot > Access, per bot. Saved on the gateway. Accounts, passwords and tokens never come back to the app.                                                            |
+| Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                                                        |
+| Language                 | English, or Brazilian Portuguese when the device language starts with `pt`. Settings overrides it. The choice stays on the device.                                      |
+| Appearance               | Match system, light, or dark.                                                                                                                                           |
+| Notifications            | Settings. Approvals, questions, and failed schedules, when another bot is open or the window is in the background.                                                      |
+| Diagnostic log           | Settings, or `HERMES_BOT_DEBUG=1`. The file records method names and error codes, and Settings shows its path.                                                          |
 
 ## Troubleshooting
 
@@ -219,6 +262,9 @@ The wording below is the message in the app.
 | macOS says the app cannot be opened.                                 | The disk image is unsigned. Use the Open steps in [Install](#install).                                                                                                  |
 | AppImage does nothing, or mentions `libfuse.so.2`.                   | `chmod +x`, then the FUSE note in [Install](#install).                                                                                                                  |
 | Android refuses the update.                                          | The new APK must share the installed app's signing key, and it must stay packed. A changed certificate needs one uninstall. See [docs/RELEASING.md](docs/RELEASING.md). |
+| "<name> did not answer", with Try again and Back to <host>.          | The other gateway is off or out of reach of the host. The host sign-in still works.                                                                                     |
+| Connectors are off on this gateway.                                  | Turn them on in Hermes on the gateway (`hermes connectors`) or sign in to a Nous account there.                                                                         |
+| This gateway does not offer Passwords & Logins, or connectors.       | Update Hermes on the gateway. The tab shows a notice instead of an error.                                                                                               |
 | A request failed and the text is not enough.                         | Turn on Record a diagnostic log. Read `debug.log` at the path Settings shows.                                                                                           |
 
 ## Development
@@ -303,16 +349,24 @@ Publishing a GitHub Release — the version bump, the tag, and which files CI up
 flowchart LR
   ui[React UI]
   shell[Tauri shell]
-  secrets[Keychain or Android Keystore]
-  gateway[Hermes Agent gateway]
+  secrets["Keychain or Android Keystore<br/>one entry per connection"]
+  subgraph host[Hermes host, the active connection]
+    gateway[Own gateway]
+    relay["host relay /api/relay"]
+    other[Other gateways of the host]
+  end
   ui --> shell
   shell --- secrets
-  shell -->|"password login, no Origin"| gateway
+  shell -->|"password login, no Origin, or Cloud bearer"| gateway
   shell -->|one-time websocket ticket| gateway
   shell -->|WebSocket hermes-gateway-v1| gateway
+  shell -->|relay_ticket| relay
+  relay --> other
 ```
 
 The React UI renders the chat. The shell keeps what has to leave the webview: the password or Cloud tokens, the cookie jar, the socket, file bytes, and HTML previews. It stores the login, signs in, mints a ticket, and holds the socket. A password login uses the cookie jar. A Cloud login uses the native PKCE endpoints on the pasted dashboard and then `Authorization: Bearer` for the ticket. After the ticket, both speak `hermes-gateway-v1`. Frames come back as events. HTML the bot produced is shown from a separate `hermes-preview:` origin, so its scripts run under that origin's rules.
+
+Each saved connection is a separate host with its own keychain entry; switching connections restarts the app on that host. Inside one connection, the host's other gateways are reached through its relay with a one-use `relay_ticket`. Connector accounts, saved logins, provider keys and MCP tokens live on the gateway, behind its `connectors.*`, `vault.*` and REST methods; the app only shows their state, and the shell only lets the UI call a fixed list of `/api/` routes.
 
 In the browser preview there is no shell. Vite proxies the page at the mock gateway in `mock/`, which implements the same login, ticket, and `hermes-gateway-v1` shapes the tests use.
 
