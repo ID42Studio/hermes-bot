@@ -87,3 +87,31 @@ function subscribe(listener: () => void): () => void {
 export function useActiveConnection(): string {
   return useSyncExternalStore(subscribe, activeConnection, activeConnection);
 }
+
+/**
+ * Remove what this device keeps for a removed connection: its scoped keys
+ * and those of every gateway reached through it, and its "news" marks.
+ */
+export function purgeConnection(
+  connection: string,
+  storage: Pick<
+    Storage,
+    "length" | "key" | "removeItem"
+  > | null = browserStorage() as Storage | null,
+): void {
+  if (!connection || !storage) return;
+  const prefixes = [
+    `hermes-bot.${connection}.`,
+    `hermes-bot.${connection}@`,
+    `hermes-bot.gateway-left.${connection}@`,
+  ];
+  const exact = `hermes-bot.gateway-left.${connection}`;
+  const doomed: string[] = [];
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (key && (key === exact || prefixes.some((prefix) => key.startsWith(prefix)))) {
+      doomed.push(key);
+    }
+  }
+  for (const key of doomed) storage.removeItem(key);
+}

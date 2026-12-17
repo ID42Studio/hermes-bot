@@ -8,6 +8,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - Saved connections to independent Hermes hosts, each with its own sign-in. With two or more saved, the account menu lists the others ("Switch to <name>") and switching restarts the app on that host, with its bots, rooms, tasks, provider and vault. A connection that was signed out opens its sign-in form, with "Back to <previous>". "New connection…" in the account menu opens an empty sign-in form and keeps the current connection saved. Ctrl+Shift+1 to 9 follow the menu: saved connections first, then the host's gateways. The account footer names the active connection. The host's own gateway list keeps working inside the active connection.
 - `connections_disconnect` forgets one connection's secret and keeps it in the list. `connections.json` marks such a connection `signed_out`, and `credentials_status` now returns the active connection's name and color.
+- Settings > Connections lists the saved hosts. Each can be switched to, renamed and recolored. The others can be disconnected (forget the sign-in, keep the entry) or removed after a confirmation, which also deletes what this device kept for them: recent bots, recent models, dismissed failures and "news" marks, including those of the host's gateways. "Disconnect" on the active connection signs out. The sign-in screen shows the saved connections as cards to pick from.
 
 ## [0.11.0] - 2026-12-16
 

@@ -6,6 +6,8 @@ import { bannerText, Wing } from "./app-shared";
 import { InsecureServerNote } from "./insecure-server-note";
 import { isAuthFailure } from "../protocol/failure";
 import { named } from "./gateways-ui";
+import { SavedConnectionCards } from "./connections-ui";
+import type { SavedConnection } from "../connections";
 
 export function Onboarding(props: {
   t: (key: MessageKey) => string;
@@ -30,6 +32,8 @@ export function Onboarding(props: {
   backToHost?: { label: string; onBack: () => void } | null;
   /** The host's gateway that failed to open, and a way to dial it again. */
   unavailable?: { label: string; onRetry: () => void } | null;
+  /** Saved connections to pick from instead of typing; empty hides them. */
+  saved?: { connections: SavedConnection[]; active: string; onPick: (id: string) => void } | null;
 }) {
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"password" | "cloud">(
@@ -93,6 +97,15 @@ export function Onboarding(props: {
       >
         <Wing />
         <h1>{props.t("onboarding.title")}</h1>
+        {props.saved && props.saved.connections.length > 0 ? (
+          <SavedConnectionCards
+            t={props.t}
+            connections={props.saved.connections}
+            active={props.saved.active}
+            disabled={props.busy}
+            onPick={props.saved.onPick}
+          />
+        ) : null}
         <div
           className="segmented sign-in-mode"
           role="tablist"

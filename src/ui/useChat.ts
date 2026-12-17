@@ -149,7 +149,7 @@ import {
   upsertPrompt,
   type ShownPrompt,
 } from "../chat/clarify";
-import { activeConnection, setActiveConnection } from "../connection-scope";
+import { activeConnection, purgeConnection, setActiveConnection } from "../connection-scope";
 import {
   botMark,
   changedSince,
@@ -174,6 +174,9 @@ import { setRelayRoute } from "../protocol/relay";
 import {
   EMPTY_BOOK,
   activateConnection,
+  disconnectConnection,
+  removeConnection,
+  updateConnection,
   clearReturnTo,
   loadConnections,
   returnTarget,
@@ -1990,6 +1993,34 @@ export function useChat() {
     }
   }, [returnConnection]);
 
+  /** Rename a saved connection or change its color. */
+  const editConnection = useCallback(
+    async (id: string, name: string, color: string) => {
+      await updateConnection(id, name, color);
+      refreshConnections();
+    },
+    [refreshConnections],
+  );
+
+  /** Forget another connection's secret; it stays in the list. */
+  const disconnectOther = useCallback(
+    async (id: string) => {
+      await disconnectConnection(id);
+      refreshConnections();
+    },
+    [refreshConnections],
+  );
+
+  /** Remove another connection, its secret and what this device kept for it. */
+  const forgetConnection = useCallback(
+    async (id: string) => {
+      await removeConnection(id);
+      purgeConnection(id);
+      refreshConnections();
+    },
+    [refreshConnections],
+  );
+
   const logout = useCallback(async () => {
     stoppedRef.current = true;
     credentialsRef.current = null;
@@ -2018,8 +2049,9 @@ export function useChat() {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("credentials_clear");
       await disconnectTauri();
+      refreshConnections();
     }
-  }, []);
+  }, [refreshConnections]);
 
   const setDebug = useCallback(async (enabled: boolean) => {
     setDebugEnabled(enabled);
@@ -2304,6 +2336,9 @@ export function useChat() {
     startNewConnection,
     backToConnection,
     refreshConnections,
+    editConnection,
+    disconnectOther,
+    forgetConnection,
     dismissGatewayNews: () => setGatewayNews({ bots: [], rooms: [] }),
     tauri: isTauri(),
   };

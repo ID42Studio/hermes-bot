@@ -629,6 +629,20 @@ export const ptBR = {
   "about.server": "Servidor",
   "connections.switchTo": "Trocar para {name}",
   "connections.new": "Nova conexão…",
+  "connections.title": "Conexões",
+  "connections.note":
+    "Cada conexão é um host Hermes com login próprio. Os gateways de um host aparecem em Gateways.",
+  "connections.saved": "Conexões salvas",
+  "connections.name": "Nome",
+  "connections.color": "Cor",
+  "connections.save": "Salvar",
+  "connections.edit": "Editar",
+  "connections.disconnect": "Desconectar",
+  "connections.remove": "Remover",
+  "connections.removeConfirm":
+    "Remover {name}? O login e o que este aparelho guardou dela serão apagados.",
+  "connections.signedOut": "Desconectada",
+  "connections.failed": "Não deu certo. Tente de novo.",
   "gateways.title": "Gateways",
   "gateways.note":
     "Esta é a lista do seu host Hermes, a mesma do Hermes Desktop e do Webapp. Adicione ou remova gateways por lá. Um gateway fica aberto por vez.",

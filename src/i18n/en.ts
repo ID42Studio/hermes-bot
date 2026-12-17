@@ -626,6 +626,20 @@ export const en = {
   "about.server": "Server",
   "connections.switchTo": "Switch to {name}",
   "connections.new": "New connection…",
+  "connections.title": "Connections",
+  "connections.note":
+    "Each connection is a Hermes host with its own sign-in. The gateways of a host are listed under Gateways.",
+  "connections.saved": "Saved connections",
+  "connections.name": "Name",
+  "connections.color": "Color",
+  "connections.save": "Save",
+  "connections.edit": "Edit",
+  "connections.disconnect": "Disconnect",
+  "connections.remove": "Remove",
+  "connections.removeConfirm":
+    "Remove {name}? Its sign-in and what this device kept for it go away.",
+  "connections.signedOut": "Signed out",
+  "connections.failed": "That did not work. Try again.",
   "gateways.title": "Gateways",
   "gateways.note":
     "This is your Hermes host's list, the same one Hermes Desktop and the Webapp show. Add or remove gateways there. One gateway is open at a time.",

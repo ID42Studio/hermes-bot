@@ -16,6 +16,8 @@ import { useAppVersion } from "./about";
 import type { HostGateways } from "../gateways";
 import { findGateway } from "../gateways";
 import { GatewaysSection } from "./gateways-ui";
+import { ConnectionsSection } from "./connections-ui";
+import type { ConnectionBook } from "../connections";
 import { hostOf } from "./app-shared";
 
 export function Settings(props: {
@@ -41,6 +43,16 @@ export function Settings(props: {
   gateways?: HostGateways | null;
   gatewayRoute?: string;
   onSwitchGateway?: (id: string) => void;
+  /** Saved connections of the installed app; absent in the browser preview. */
+  connections?: {
+    book: ConnectionBook;
+    onSwitch: (id: string) => void;
+    onNew: () => void;
+    onEdit: (id: string, name: string, color: string) => Promise<void>;
+    onDisconnect: (id: string) => Promise<void>;
+    onRemove: (id: string) => Promise<void>;
+    onSignOut: () => void;
+  };
 }) {
   const [password, setPassword] = useState("");
   const [server, setServer] = useState(props.serverUrl);
@@ -147,6 +159,21 @@ export function Settings(props: {
             onBusy={setProviderBusy}
             gatewayName={gatewayName}
           />
+          {props.connections && props.connections.book.connections.length > 0 ? (
+            <ConnectionsSection
+              t={props.t}
+              connections={props.connections.book.connections}
+              active={props.connections.book.active}
+              palette={props.connections.book.palette}
+              disabled={busy}
+              onSwitch={props.connections.onSwitch}
+              onNew={props.connections.onNew}
+              onEdit={props.connections.onEdit}
+              onDisconnect={props.connections.onDisconnect}
+              onRemove={props.connections.onRemove}
+              onSignOut={props.connections.onSignOut}
+            />
+          ) : null}
           {multiGateway && props.gateways ? (
             <GatewaysSection
               t={props.t}
