@@ -672,40 +672,98 @@ async fn patch_profile(
         .map_err(|error| format!("network|{error}"))
 }
 
+/// Percent-decode one path segment. `None` for a malformed escape or bytes
+/// that are not UTF-8, so the caller refuses the path.
+fn decode_segment(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = raw.get(index + 1..index + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The path part of an API request split into decoded segments, after the
+/// leading `/api`. Refused when any segment, once decoded, could change which
+/// route the gateway serves: empty, `.` or `..` (the URL parser folds
+/// `%2e%2e` into `..` before the request leaves), or one that hides a slash,
+/// a backslash, a NUL or a second layer of escapes.
+fn api_segments(bare: &str) -> Option<Vec<String>> {
+    let rest = bare.strip_prefix("/api/")?;
+    let mut segments = Vec::new();
+    for raw in rest.split('/') {
+        let segment = decode_segment(raw)?;
+        if segment.is_empty()
+            || segment == "."
+            || segment == ".."
+            || segment.contains(['/', '\\', '\0', '%'])
+            || segment.chars().any(char::is_control)
+        {
+            return None;
+        }
+        segments.push(segment);
+    }
+    Some(segments)
+}
+
 fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String), String> {
+    use reqwest::Method;
     let verb = match method {
-        "GET" => reqwest::Method::GET,
-        "POST" => reqwest::Method::POST,
-        "PUT" => reqwest::Method::PUT,
-        "PATCH" => reqwest::Method::PATCH,
-        "DELETE" => reqwest::Method::DELETE,
+        "GET" => Method::GET,
+        "POST" => Method::POST,
+        "PUT" => Method::PUT,
+        "PATCH" => Method::PATCH,
+        "DELETE" => Method::DELETE,
         _ => return Err("invalid_url|Method not allowed".into()),
     };
+    let refused = || "invalid_url|Refused path".to_string();
     if !path.starts_with("/api/")
         || path.contains("..")
         || path.contains('\\')
         || path.contains('\0')
+        || path.contains('#')
         || path.contains("://")
     {
-        return Err("invalid_url|Refused path".into());
+        return Err(refused());
     }
     let bare = path.split('?').next().unwrap_or(path);
-    // /api/env is the dashboard credential write. Match it exactly so
-    // /api/env/reveal, the token-gated secret read, stays refused.
-    let allowed = bare == "/api/env"
-        || bare.starts_with("/api/skills")
-        || bare.starts_with("/api/tools/toolsets")
-        || bare.starts_with("/api/mcp/servers")
-        // MCP sign-in status and cancel. The callback itself is the browser's, not ours.
-        || bare.starts_with("/api/mcp/oauth/flows/")
-        || bare.starts_with("/api/profiles")
-        || bare.starts_with("/api/cron/")
-        || bare.starts_with("/api/sessions")
-        || bare.starts_with("/api/model/")
+    let segments = api_segments(bare).ok_or_else(refused)?;
+    let parts: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let is = |allowed: &[Method]| allowed.contains(&verb);
+    let allowed = match parts.as_slice() {
         // Public gateway status. The About dialog reads its version.
-        || (bare == "/api/status" && verb == reqwest::Method::GET);
+        ["status"] => is(&[Method::GET]),
+        // The dashboard credential write. Exactly this route, so
+        // /api/env/reveal, the token-gated secret read, stays refused.
+        ["env"] => is(&[Method::GET, Method::PUT, Method::DELETE]),
+        ["skills", ..] | ["tools", "toolsets", ..] | ["mcp", "servers", ..] | ["cron", _, ..] => {
+            true
+        }
+        // MCP sign-in status and cancel. The callback itself is the browser's, not ours.
+        ["mcp", "oauth", "flows", _] => is(&[Method::GET, Method::DELETE]),
+        ["model", _, ..] => true,
+        // Bots: the list, one bot (deleting a bot is the only DELETE), and
+        // its soul and model. Renames go through `profile_rename`.
+        ["profiles"] => is(&[Method::GET]),
+        ["profiles", _] => is(&[Method::GET, Method::DELETE]),
+        ["profiles", _, "soul" | "model"] => is(&[Method::GET, Method::PUT]),
+        // History: list, search, one session (read or retitle) and its export.
+        // Nothing here deletes a session.
+        ["sessions"] | ["sessions", "search"] => is(&[Method::GET]),
+        ["sessions", _] => is(&[Method::GET, Method::PATCH]),
+        ["sessions", _, "export"] => is(&[Method::GET]),
+        _ => false,
+    };
     if !allowed {
-        return Err("invalid_url|Refused path".into());
+        return Err(refused());
     }
     Ok((verb, path.to_string()))
 }
@@ -1209,7 +1267,7 @@ mod tests {
         assert!(allowed_api_path("PUT", "/api/skills/toggle").is_ok());
         assert!(allowed_api_path("GET", "/api/cron/jobs?profile=default").is_ok());
         assert!(allowed_api_path("DELETE", "/api/profiles/pesquisa").is_ok());
-        assert!(allowed_api_path("POST", "/api/sessions/s1/export").is_ok());
+        assert!(allowed_api_path("GET", "/api/sessions/s1/export").is_ok());
         assert!(allowed_api_path("GET", "/api/env").is_ok());
         assert!(allowed_api_path("PUT", "/api/env").is_ok());
         assert!(allowed_api_path("DELETE", "/api/env?profile=default").is_ok());
@@ -1227,6 +1285,58 @@ mod tests {
         assert!(allowed_api_path("GET", "/api/status").is_ok());
         assert!(allowed_api_path("POST", "/api/status").is_err());
         assert!(allowed_api_path("GET", "/api/status/secret").is_err());
+    }
+
+    #[test]
+    fn encoded_dot_segments_are_refused() {
+        // The URL parser turns %2e%2e into .. and would walk out of the route.
+        for path in [
+            "/api/skills/%2e%2e/env/reveal",
+            "/api/skills/%2E%2E/env/reveal",
+            "/api/skills/.%2e/env/reveal",
+            "/api/mcp/servers/%2e/x",
+            "/api/profiles/a%2F..%2Fenv",
+            "/api/profiles/a%5Cb",
+            "/api/profiles/a%00b",
+            "/api/profiles/%252e%252e",
+            "/api/profiles/bad%zz",
+            "/api/profiles/%ff",
+            "/api/skills//toggle",
+            "/api/skills/toggle/",
+            "/api/status#x",
+        ] {
+            assert!(allowed_api_path("GET", path).is_err(), "{path}");
+        }
+        // Encoded names that stay one segment still pass.
+        assert!(allowed_api_path("GET", "/api/profiles/caf%C3%A9/soul").is_ok());
+        assert!(allowed_api_path("DELETE", "/api/mcp/servers/my%20docs?profile=a").is_ok());
+    }
+
+    #[test]
+    fn profile_and_session_routes_are_narrow() {
+        // What the webview sends.
+        assert!(allowed_api_path("GET", "/api/profiles/ada/soul").is_ok());
+        assert!(allowed_api_path("PUT", "/api/profiles/ada/soul").is_ok());
+        assert!(allowed_api_path("GET", "/api/profiles/ada/model").is_ok());
+        assert!(allowed_api_path("PUT", "/api/profiles/ada/model").is_ok());
+        assert!(allowed_api_path("DELETE", "/api/profiles/ada").is_ok());
+        assert!(allowed_api_path("GET", "/api/sessions?profile=ada&limit=100").is_ok());
+        assert!(allowed_api_path("GET", "/api/sessions/search?profile=ada&q=x").is_ok());
+        assert!(allowed_api_path("PATCH", "/api/sessions/s1?profile=ada").is_ok());
+        assert!(allowed_api_path("GET", "/api/sessions/s1/export?profile=ada").is_ok());
+        // DELETE only removes one whole bot, never a sub-resource or a session.
+        assert!(allowed_api_path("DELETE", "/api/profiles").is_err());
+        assert!(allowed_api_path("DELETE", "/api/profiles/ada/soul").is_err());
+        assert!(allowed_api_path("DELETE", "/api/profiles/ada/anything/else").is_err());
+        assert!(allowed_api_path("DELETE", "/api/sessions").is_err());
+        assert!(allowed_api_path("DELETE", "/api/sessions/s1").is_err());
+        assert!(allowed_api_path("DELETE", "/api/sessions/s1/export").is_err());
+        // No unknown sub-routes, and no prefix look-alikes.
+        assert!(allowed_api_path("GET", "/api/profiles/ada/env").is_err());
+        assert!(allowed_api_path("POST", "/api/profiles/ada/soul").is_err());
+        assert!(allowed_api_path("GET", "/api/sessions/s1/messages/x").is_err());
+        assert!(allowed_api_path("GET", "/api/profilesx").is_err());
+        assert!(allowed_api_path("GET", "/api/skillsx").is_err());
     }
 
     struct KillOnDrop(std::process::Child);

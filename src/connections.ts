@@ -20,6 +20,11 @@ export interface SavedConnection {
   route: string;
   /** The secret was forgotten; opening it asks for the password again. */
   signed_out: boolean;
+  /**
+   * The sign-in is in the app's private fallback file, because the system
+   * keychain would not keep it. Settings warns about it.
+   */
+  in_file?: boolean;
 }
 
 export interface ConnectionBook {
@@ -37,12 +42,16 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 
 export async function loadConnections(): Promise<ConnectionBook> {
   if (!isTauri()) return EMPTY_BOOK;
-  const book = await call<Partial<ConnectionBook>>("connections_list");
+  const book = await call<Partial<ConnectionBook> & { file_fallback?: string[] }>(
+    "connections_list",
+  );
+  const inFile = new Set(book.file_fallback ?? []);
   return {
     active: book.active ?? "",
     connections: (book.connections ?? []).map((item) => ({
       ...item,
       signed_out: Boolean(item.signed_out),
+      in_file: inFile.has(item.id),
     })),
     palette: book.palette ?? [],
   };

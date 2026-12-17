@@ -178,12 +178,174 @@ fn write_private(path: &Path, payload: &[u8]) -> Result<(), String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // GENERIC_WRITE | READ_CONTROL | WRITE_DAC: the handle must be allowed
+        // to replace its own access list before anything is written.
+        options.access_mode(0x4000_0000 | 0x0002_0000 | 0x0004_0000);
+    }
     let mut file = options
         .open(path)
         .map_err(|error| format!("locked|{error}"))?;
+    // `mode` only applies when the file is created. A file an older release
+    // left readable by others is narrowed here, before the secret goes in.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|error| format!("locked|{error}"))?;
+    }
+    #[cfg(windows)]
+    if let Err(error) = windows_acl::restrict_to_current_user(&file) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(format!(
+            "locked|could not restrict the credentials file: {error}"
+        ));
+    }
     file.write_all(payload)
         .map_err(|error| format!("locked|{error}"))?;
     Ok(())
+}
+
+/// Windows has no file mode: a new file takes the access list of its folder.
+/// The fallback file instead gets a protected list (nothing inherited) that
+/// lets only the signed-in user and SYSTEM in, the Windows match for 0600.
+#[cfg(windows)]
+mod windows_acl {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::ptr::null_mut;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{
+        GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, ACL, DACL_SECURITY_INFORMATION,
+        PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    fn last_error() -> String {
+        std::io::Error::last_os_error().to_string()
+    }
+
+    /// The current user's SID as text, like `S-1-5-21-...`.
+    fn current_user_sid() -> Result<String, String> {
+        unsafe {
+            let mut token: HANDLE = null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return Err(last_error());
+            }
+            let mut needed = 0u32;
+            GetTokenInformation(token, TokenUser, null_mut(), 0, &mut needed);
+            // u64 storage keeps the TOKEN_USER header aligned.
+            let mut buffer = vec![0u64; (needed as usize).div_ceil(8).max(1)];
+            let ok = GetTokenInformation(
+                token,
+                TokenUser,
+                buffer.as_mut_ptr().cast::<c_void>(),
+                needed,
+                &mut needed,
+            );
+            let read_error = last_error();
+            CloseHandle(token);
+            if ok == 0 {
+                return Err(read_error);
+            }
+            let user = &*(buffer.as_ptr().cast::<TOKEN_USER>());
+            let mut text: *mut u16 = null_mut();
+            if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+                return Err(last_error());
+            }
+            let length = (0..).take_while(|&index| *text.add(index) != 0).count();
+            let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+            LocalFree(text as HLOCAL);
+            Ok(sid)
+        }
+    }
+
+    pub fn restrict_to_current_user(file: &std::fs::File) -> Result<(), String> {
+        let sid = current_user_sid()?;
+        // D:P = protected DACL. FA = full access for the user and for SYSTEM.
+        let sddl: Vec<u16> = format!("D:P(A;;FA;;;{sid})(A;;FA;;;SY)")
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        unsafe {
+            let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                null_mut(),
+            ) == 0
+            {
+                return Err(last_error());
+            }
+            let mut present = 0;
+            let mut defaulted = 0;
+            let mut dacl: *mut ACL = null_mut();
+            let result =
+                if GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut defaulted)
+                    == 0
+                    || present == 0
+                {
+                    Err(last_error())
+                } else {
+                    match SetSecurityInfo(
+                        file.as_raw_handle() as HANDLE,
+                        SE_FILE_OBJECT,
+                        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                        null_mut(),
+                        null_mut(),
+                        dacl,
+                        null_mut(),
+                    ) {
+                        0 => Ok(()),
+                        code => Err(std::io::Error::from_raw_os_error(code as i32).to_string()),
+                    }
+                };
+            LocalFree(descriptor as HLOCAL);
+            result
+        }
+    }
+
+    /// For tests: true when the file's access list is protected and grants
+    /// exactly two entries (the user and SYSTEM).
+    #[cfg(test)]
+    pub fn is_restricted(path: &std::path::Path) -> bool {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Security::Authorization::GetNamedSecurityInfoW;
+        use windows_sys::Win32::Security::{GetSecurityDescriptorControl, SE_DACL_PROTECTED};
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        unsafe {
+            let mut dacl: *mut ACL = null_mut();
+            let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+            if GetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut dacl,
+                null_mut(),
+                &mut descriptor,
+            ) != 0
+            {
+                return false;
+            }
+            let mut control = 0u16;
+            let mut revision = 0u32;
+            GetSecurityDescriptorControl(descriptor, &mut control, &mut revision);
+            let ok = control & SE_DACL_PROTECTED != 0 && !dacl.is_null() && (*dacl).AceCount == 2;
+            LocalFree(descriptor as HLOCAL);
+            ok
+        }
+    }
 }
 
 fn load_file(dir: &Path, slot: Slot<'_>) -> Result<Option<Login>, String> {
@@ -350,6 +512,13 @@ pub fn stored_in(dir: &Path, slot: Slot<'_>) -> Result<&'static str, String> {
     Ok("none")
 }
 
+/// Saved connections whose sign-in sits in the private fallback file
+/// instead of the system keychain or Android Keystore. Settings warns about
+/// each, because a file is easier to copy off the disk than a vault entry.
+pub fn in_fallback_file(dir: &Path, id: &str) -> bool {
+    valid_id(id) && backend() != "keystore" && file_path(dir, Slot::Connection(id)).exists()
+}
+
 pub fn normalize_server(input: &str) -> Result<String, String> {
     let url = reqwest::Url::parse(input.trim())
         .map_err(|_| "invalid_url|Server URL is not a valid absolute URL".to_string())?;
@@ -399,6 +568,34 @@ mod tests {
             Some(value) => unsafe { std::env::set_var("HERMES_CHAT_SECRET_BACKEND", value) },
             None => unsafe { std::env::remove_var("HERMES_CHAT_SECRET_BACKEND") },
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fallback_file_is_private_even_when_an_older_one_was_not() {
+        let dir = std::env::temp_dir().join(format!("hermes-bot-private-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("credentials")).unwrap();
+        let path = file_path(&dir, Slot::Connection("c_old"));
+        fs::write(&path, b"{}").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        assert!(in_fallback_file(&dir, "c_old"));
+        assert!(!in_fallback_file(&dir, "c_none"));
+        assert!(!in_fallback_file(&dir, "../c_old"));
+        write_private(&path, b"{\"server_url\":\"x\"}").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        #[cfg(windows)]
+        assert!(windows_acl::is_restricted(&path));
+        assert_eq!(fs::read(&path).unwrap(), b"{\"server_url\":\"x\"}");
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -140,16 +140,26 @@ struct ConnectionList {
     active: String,
     connections: Vec<connections::Connection>,
     palette: Vec<&'static str>,
+    /// Connections whose sign-in is in the private fallback file because the
+    /// system keychain would not keep it. Settings warns about each.
+    file_fallback: Vec<String>,
 }
 
 /// Saved connections, without secrets.
 #[tauri::command]
 fn connections_list(state: State<'_, AppState>) -> Result<ConnectionList, String> {
     let book = connections::open(&state.dir)?;
+    let file_fallback = book
+        .connections
+        .iter()
+        .filter(|item| secrets::in_fallback_file(&state.dir, &item.id))
+        .map(|item| item.id.clone())
+        .collect();
     Ok(ConnectionList {
         active: book.active.unwrap_or_default(),
         connections: book.connections,
         palette: connections::PALETTE.to_vec(),
+        file_fallback,
     })
 }
 

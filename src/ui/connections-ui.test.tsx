@@ -90,6 +90,23 @@ describe("connections UI", () => {
     await click("connection-c-more");
   });
 
+  it("warns when a sign-in is kept in the fallback file", async () => {
+    await renderSection();
+    expect(find("connections-in-file")).toBeNull();
+    await renderSection({
+      connections: [
+        conn("a", "Casa", { in_file: true }),
+        conn("b", "Cliente X"),
+        conn("c", "Lab", { signed_out: true, in_file: true }),
+      ],
+    });
+    expect(find("connections-in-file")?.textContent).toContain("keychain");
+    expect(find("connection-a-in-file")?.textContent).toBe("Saved in a file");
+    expect(find("connection-b-in-file")).toBeNull();
+    // A signed-out connection has no secret left to warn about.
+    expect(find("connection-c-in-file")).toBeNull();
+  });
+
   it("switches, disconnects, signs out and removes after asking", async () => {
     const handlers = await renderSection();
     await click("connection-b-switch");
