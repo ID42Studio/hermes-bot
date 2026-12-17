@@ -11,6 +11,8 @@ mod secrets;
 mod android_keystore;
 
 #[cfg(desktop)]
+mod smoke;
+#[cfg(desktop)]
 mod tray;
 
 use std::path::PathBuf;
@@ -583,6 +585,8 @@ pub fn run() {
                 debug,
             });
             #[cfg(desktop)]
+            smoke::arm(app.handle());
+            #[cfg(desktop)]
             if let Err(error) = tray::install(app.handle()) {
                 eprintln!("hermes-bot tray: {error}");
             }
@@ -591,7 +595,13 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.on_window_event(tray::on_window_event);
     #[cfg(desktop)]
-    let builder = hermes_handler!(builder, tray::tray_set_menu, tray::tray_set_activity);
+    let builder = hermes_handler!(
+        builder,
+        tray::tray_set_menu,
+        tray::tray_set_activity,
+        smoke::smoke_plan,
+        smoke::smoke_finish
+    );
     #[cfg(not(desktop))]
     let builder = hermes_handler!(builder);
     builder
