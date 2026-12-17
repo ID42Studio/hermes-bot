@@ -57,7 +57,9 @@ It adds a connection to the mock, makes it active and removes it at the end, so 
 
 ## macOS
 
-The hosted macOS runner is often cancelled while it is still queued. The release is published when Linux, Windows, and Android have succeeded. It does not wait for macOS. If the macOS build finishes later, CI attaches the `.dmg` to the same release. If it never runs, the other files stay up. Re-run the workflow to try macOS again.
+GitHub sometimes has no hosted macOS arm64 runner to hand out. The queued job is then cancelled after about 15 minutes with "The job was not acquired by Runner of type hosted even after multiple attempts". It never started, so it used no macOS minutes. The release is published when Linux, Windows, and Android have succeeded. It does not wait for macOS. If the macOS build finishes later, CI attaches the `.dmg` to the same release.
+
+On a release run, the `retry macos` workflow (`.github/workflows/retry-macos.yml`) re-runs that macOS job, and `attach-macos` after it, when the job was cancelled without ever getting a runner. It stops once the run has three attempts. It does not retry a macOS build that ran and failed. If all three attempts find no runner, the other files stay up and the workflow leaves a warning: open the ci run later and choose **Re-run failed jobs**.
 
 ## Build the same tag again
 

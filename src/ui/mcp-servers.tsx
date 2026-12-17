@@ -11,6 +11,7 @@ import {
   draftProblem,
   emptyDraft,
   joinCommandLine,
+  restoreBody,
   type McpAuth,
   type McpCreateBody,
   type McpDraft,
@@ -240,16 +241,19 @@ export function McpServers(props: {
     const body = createBody(draft);
     setSaving(true);
     setFormError("");
+    /** The old entry while it is off the gateway and its edit is not in yet. */
+    let removed: McpRow | null = null;
     try {
       const renamed = !!original && original.name !== body.name;
       // The gateway has no edit route. A rename adds the new entry first so a
-      // refused save keeps the old one. Same name: remove, then add.
+      // refused save keeps the old one. Same name: remove, then add, and put
+      // the old entry back if the add fails.
       if (original && !renamed) {
         await api.remove(original.name);
-        // From here the old entry is gone: a retry has to add, not replace.
-        setEditing({ original: null, draft });
+        removed = original;
       }
       await api.add(body);
+      removed = null;
       if (original && renamed) await api.remove(original.name);
       if (original && !original.enabled) {
         await api.toggle(body.name, false).catch(() => undefined);
@@ -261,12 +265,34 @@ export function McpServers(props: {
       if (body.auth === "oauth") void signInTo(body.name);
       else void runTest(body.name);
     } catch (failure) {
+      // Put the old entry back even when the section has closed meanwhile.
+      const lost = removed && !(await putBack(removed, draft));
       if (!alive.current) return;
-      setFormError(modalErrorText(failure, t));
+      const text = modalErrorText(failure, t);
+      if (lost) {
+        // The old entry is gone: a retry has to add, not replace.
+        setEditing({ original: null, draft });
+        setFormError(`${text} ${t("mcp.editLost")}`);
+      } else {
+        setFormError(text);
+      }
       void refresh().catch(() => undefined);
     } finally {
       if (alive.current) setSaving(false);
     }
+  };
+
+  /** Add a removed server again as it was. False when it could not be. */
+  const putBack = async (original: McpRow, draft: McpDraft): Promise<boolean> => {
+    const back = restoreBody(original, draft);
+    if (!back) return false;
+    try {
+      await api.add(back);
+    } catch {
+      return false;
+    }
+    if (!original.enabled) await api.toggle(original.name, false).catch(() => undefined);
+    return true;
   };
 
   const remove = async (name: string) => {

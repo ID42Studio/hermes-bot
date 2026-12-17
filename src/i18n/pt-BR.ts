@@ -533,6 +533,8 @@ export const ptBR = {
   "mcp.signedIn": "Login feito.",
   "mcp.signInFailed": "O login não terminou.",
   "mcp.signInExpired": "O login demorou demais. Tente de novo.",
+  "mcp.editLost":
+    "As configurações antigas foram removidas e não puderam ser restauradas. Salve de novo para adicionar o servidor.",
   "mcp.problemName": "Use letras, números, pontos, hífens ou sublinhados no nome.",
   "mcp.problemNameTaken": "Este bot já tem um servidor com esse nome.",
   "mcp.problemCommand": "Digite o comando a executar.",
