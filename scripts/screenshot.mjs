@@ -778,6 +778,43 @@ async function shotAccess(cdp, sessionId) {
   await shot(cdp, sessionId, file("mobile-light-access"));
 }
 
+/** README: the Access tab of a bot, English, cropped to the side panel. */
+async function shotReadmeAccess(cdp, sessionId) {
+  const click = (id) =>
+    evaluate(cdp, sessionId, `document.querySelector('[data-testid="${id}"]').click()`);
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false },
+    sessionId,
+  );
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=account-menu]')");
+  await click("account-menu");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=account-settings]')");
+  await click("account-settings");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=settings-access]')");
+  await click("settings-access");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=connectors-list]') && document.body.innerText.includes('Gmail') && !!document.querySelector('[data-testid=passwords-list]')",
+  );
+  await delay(400);
+  const box = await evaluate(
+    cdp,
+    sessionId,
+    "(() => { const r = document.querySelector('[data-testid=side-panel]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()",
+  );
+  const captured = await cdp.send(
+    "Page.captureScreenshot",
+    { format: "png", clip: { ...box, scale: 1 } },
+    sessionId,
+  );
+  await writeFile(
+    new URL("../docs/readme/access.png", import.meta.url),
+    Buffer.from(captured.data, "base64"),
+  );
+}
+
 let failed = false;
 const shotMode = process.env.HERMES_SHOTS ?? "";
 const pageUrl =
@@ -787,7 +824,9 @@ const pageUrl =
 const mock = start("node", ["mock/gateway.mjs"], {
   PORT: "8787",
   // The connectors shots show a sign-in that is still waiting on the browser.
-  ...(shotMode === "access" ? { HERMES_MOCK_HOLD_CONNECT: "1" } : {}),
+  ...(shotMode === "access" || shotMode === "readme-access"
+    ? { HERMES_MOCK_HOLD_CONNECT: "1" }
+    : {}),
   HERMES_MOCK_ALLOW_ORIGINS: "http://127.0.0.1:1420,http://localhost:1420",
 });
 const vite = start("npx", ["vite", "--host", "127.0.0.1", "--port", "1420", "--strictPort"]);
@@ -835,7 +874,12 @@ try {
     sessionId,
   );
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=demo-login]')");
-  if (shotMode !== "rounded-frame" && shotMode !== "right-panel" && shotMode !== "access") {
+  if (
+    shotMode !== "rounded-frame" &&
+    shotMode !== "right-panel" &&
+    shotMode !== "access" &&
+    shotMode !== "readme-access"
+  ) {
     await shot(cdp, sessionId, new URL("../docs/readme/signin.png", import.meta.url));
   }
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=demo-login]').click()");
@@ -849,6 +893,12 @@ try {
     await shotRightPanel(cdp, sessionId);
     cdp.close();
     console.log("right panel screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  if (shotMode === "readme-access") {
+    await shotReadmeAccess(cdp, sessionId);
+    cdp.close();
+    console.log("README access screenshot written");
     throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
   }
   if (shotMode === "access") {

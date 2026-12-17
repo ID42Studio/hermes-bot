@@ -26,6 +26,7 @@ Um cliente discreto, para desktop e Android, de um gateway [Hermes Agent](https:
 ## Conteúdo
 
 - [O que é](#o-que-é)
+- [Conceitos](#conceitos)
 - [Recursos](#recursos)
 - [Download](#download)
 - [Instalação](#instalação)
@@ -47,6 +48,20 @@ O app instalado entra com o usuário e a senha do gateway, ou com o Hermes Cloud
 
 A tela foi feita para ficar quieta. Você fala com um bot numa conversa contínua. Enquanto a resposta anda, o avatar dá um pulinho, e poucas palavras nomeiam o passo ("Pensando", "Escrevendo um arquivo", "Trabalhando nisso"). Modelo, habilidades, agendas, arquivos e busca abrem pelo cabeçalho ou por Editar bot.
 
+## Conceitos
+
+Cinco palavras aparecem pelo app. Cada uma quer dizer uma coisa.
+
+| Palavra     | O que é                                                                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Host**    | A instalação do Hermes em que você entra: um endereço com usuário e senha, ou um painel do Hermes Cloud.                                                                      |
+| **Gateway** | Um gateway Hermes Agent nesse host. Um host pode listar vários (Ajustes > Gateways no Hermes Desktop). Um fica aberto por vez, e os outros são alcançados pelo relay do host. |
+| **Conexão** | Um host salvo neste aparelho, com o próprio login. Dá para salvar vários; trocar reinicia o app no outro host.                                                                |
+| **Bot**     | Um perfil do Hermes no gateway aberto: a própria conversa, persona, modelo, habilidades, ferramentas, conectores, logins e servidores MCP.                                    |
+| **Sala**    | Um fio compartilhado por dois a seis bots, quando o gateway oferece os métodos `groups`.                                                                                      |
+
+O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista os outros gateways do host e as outras conexões salvas.
+
 ## Recursos
 
 **Na conversa**
@@ -67,12 +82,27 @@ A tela foi feita para ficar quieta. Você fala com um bot numa conversa contínu
 **Quando você abre**
 
 - Modelo, raciocínio e modo rápido, por conversa.
-- Persona, cor, habilidades, conjuntos de ferramentas e servidores MCP, por bot.
+- Editar bot, por bot: perfil e cor, habilidades e conjuntos de ferramentas, modelo e persona, e uma aba Acessos com os conectores, os logins salvos e os servidores MCP do bot.
 - Agendas editáveis, um painel de tarefas do trabalho ao vivo e conversas anteriores.
 - Previews de PDF, HTML e outros arquivos que o bot produz. O HTML sai da própria origem, para os scripts dele rodarem.
 - Busca na conversa aberta, uma folha de arquivos e a lista Precisa de você, com aprovações, perguntas, segredos e agendas que falharam.
 - Notificações do sistema. O interruptor fica em Ajustes.
 - Claro, escuro, ou seguir o sistema. Inglês e português do Brasil.
+- Um ícone na bandeja (desktop) que mostra o avatar do bot mais ocupado enquanto ele trabalha, e um menu de Bots recentes com o estado de cada um.
+- Sobre o Hermes Bot, com a versão do app, a plataforma, a versão do gateway e um relatório "Copiar detalhes" para abrir issues.
+
+**Gateways e conexões**
+
+- Todo gateway cadastrado no host aparece depois de um único login. O menu da conta e os Ajustes trocam entre eles. Se uma resposta ainda está rodando, o app pergunta antes.
+- Ao voltar a um gateway, as conversas e salas que mudaram enquanto outro estava aberto ganham a marca de novidade.
+- Conexões salvas para outros hosts, cada uma com o próprio login. Ajustes > Conexões renomeia, muda a cor, desconecta ou remove.
+- Ajustes > Provedor do modelo salva a chave do provedor e o modelo principal no gateway. O app não guarda a chave.
+
+**O que um bot pode acessar**
+
+- Conectores: apps hospedados como Gmail, Google Agenda e Notion. O login abre no navegador do sistema, e a conta fica no gateway.
+- Senhas e logins: o bot entra nos sites por você. As senhas ficam criptografadas no gateway e nunca voltam para o app. Gerenciadores de senha no gateway (1Password, Bitwarden) podem ser desbloqueados e ligados ou desligados.
+- Servidores MCP: locais (uma linha de comando) ou remotos (uma URL, com token ou OAuth). Salvar testa o servidor e lista as ferramentas.
 
 **Teclas**
 
@@ -82,6 +112,7 @@ A tela foi feita para ficar quieta. Você fala com um bot numa conversa contínu
 | Ctrl ou Cmd + 1 a 9     | Abrir um dos nove primeiros bots                   |
 | Ctrl ou Cmd + F         | Buscar na conversa aberta                          |
 | Ctrl ou Cmd + Shift + T | Tarefas                                            |
+| Ctrl + Shift + 1 a 9    | Trocar para uma conexão salva ou um gateway        |
 | Escape                  | Fechar a gaveta, as tarefas ou o diálogo da frente |
 
 ### Enquanto o bot trabalha
@@ -94,7 +125,7 @@ O avatar e a frase são o indicador inteiro. O botão de enviar vira parar.
 
 ### Entrar e configurar
 
-Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a outra escolha no mesmo cartão: cole o endereço do painel e o app instalado abre o navegador do sistema. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Em Ajustes ficam os mesmos campos da conta, a aparência e as notificações. A senha, ou o token de acesso e o token de renovação do Cloud, fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo. Uma sessão Cloud oferece Entrar de novo.
+Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a outra escolha no mesmo cartão: cole o endereço do painel e o app instalado abre o navegador do sistema. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Em Ajustes ficam os mesmos campos da conta, a aparência, as notificações, o provedor do modelo, os gateways do host, as conexões salvas e o atalho "Acessos do bot". A senha, ou o token de acesso e o token de renovação do Cloud, fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo. Uma sessão Cloud oferece Entrar de novo.
 
 <table>
   <tr>
@@ -112,6 +143,14 @@ Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a out
 Hermes Cloud é a outra aba desse cartão. O endereço abaixo é um placeholder.
 
 <img src="docs/readme/cloud-signin.png" alt="Entrar no Hermes com Hermes Cloud selecionado. O endereço do painel é https://hermes.example.com, e Idioma e diagnóstico continua recolhido." width="440">
+
+### O que um bot pode acessar
+
+Editar bot > Acessos junta tudo o que um bot pode usar: Conectores, Senhas e logins e Servidores MCP. Cada perfil do Hermes tem os seus, então a aba trabalha no bot aberto. As mudanças nela vão para o gateway na hora; não há o que salvar. Em Ajustes, o atalho "Acessos do bot" abre a mesma aba.
+
+Toda linha segue um padrão: o nome com um único status (verde funcionando, âmbar precisa de atenção, vermelho com erro, contorno desligado), no máximo uma ação na linha e o resto no menu ⋯, com Remover por último.
+
+<img src="docs/readme/access.png" alt="Editar bot no painel lateral, na aba Acessos. Conectores lista Gmail (conectado) com a conta work, Google Agenda (precisa entrar de novo) com o botão Entrar de novo, e Slack (desligado) com Ligar. Depois vem Senhas e logins com Adicionar login." width="340">
 
 ### No telefone
 
@@ -182,7 +221,7 @@ Você precisa de um gateway Hermes Agent que aceite login por senha e fale `herm
 1. Instale o app da sua plataforma e abra o Hermes Bot.
 2. Informe o endereço do gateway. Tem de ser `http` ou `https`, sem usuário nem senha na URL.
 3. Informe o usuário e a senha do gateway e toque em Entrar.
-4. A senha fica no chaveiro do sistema (`dev.hermes.bot` no desktop, Android Keystore no telefone). A abertura seguinte entra sozinha.
+4. A senha fica no chaveiro do sistema (um item `conn:<id>` por conexão salva, sob `dev.hermes.bot` no desktop; o Android Keystore no telefone). A abertura seguinte entra sozinha.
 5. Escolha um bot. Cada um tem uma única conversa contínua. As salas aparecem na barra lateral quando aquele gateway as oferece.
 
 Hermes Cloud, na mesma tela, é para o endereço de um painel. O app instalado abre o navegador do sistema, conclui o acesso nativo com PKCE do gateway e guarda o token de acesso e o de renovação no mesmo item do chaveiro. A prévia no navegador não faz esse passo.
@@ -193,15 +232,19 @@ Para ver a interface sozinha, use o preview do navegador em [Desenvolvimento](#d
 
 ## Configuração
 
-| O quê                  | Onde fica                                                                                                                                       |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endereço e usuário     | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                   |
-| Senha                  | Chaveiro do sistema. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix). Sem chaveiro, o desktop usa esse arquivo. |
-| Tokens do Hermes Cloud | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                   |
-| Idioma                 | Inglês, ou português do Brasil quando o idioma do aparelho começa com `pt`. Dá para trocar em Ajustes. A escolha fica no aparelho.              |
-| Aparência              | Seguir o sistema, claro ou escuro.                                                                                                              |
-| Notificações           | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                       |
-| Diagnóstico            | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                             |
+| O quê                    | Onde fica                                                                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endereço e usuário       | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                                              |
+| Senha                    | Chaveiro do sistema, um item por conexão salva. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix). Sem chaveiro, o desktop usa esse arquivo. |
+| Conexões salvas          | Ajustes > Conexões. O `connections.json` na pasta de dados do app lista as conexões, sem segredos.                                                                         |
+| Gateway em uso           | Menu da conta ou Ajustes > Gateways, ou Ctrl+Shift+1 a 9. A lista fica no host; o app guarda só qual foi aberto por último.                                                |
+| Chave e modelo principal | Ajustes > Provedor do modelo. Ficam salvos no gateway, não no aparelho.                                                                                                    |
+| Conectores, logins, MCP  | Editar bot > Acessos, por bot. Ficam no gateway. Contas, senhas e tokens nunca voltam para o app.                                                                          |
+| Tokens do Hermes Cloud   | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                                              |
+| Idioma                   | Inglês, ou português do Brasil quando o idioma do aparelho começa com `pt`. Dá para trocar em Ajustes. A escolha fica no aparelho.                                         |
+| Aparência                | Seguir o sistema, claro ou escuro.                                                                                                                                         |
+| Notificações             | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                                                  |
+| Diagnóstico              | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                                                        |
 
 ## Problemas comuns
 
@@ -219,6 +262,9 @@ O texto abaixo é a mensagem do app, em inglês na interface quando o idioma é 
 | O macOS diz que o app não pode ser aberto.                           | A imagem não é assinada. Use os passos de Abrir em [Instalação](#instalação).                                                                                                      |
 | O AppImage não faz nada, ou cita `libfuse.so.2`.                     | `chmod +x` e a nota de FUSE em [Instalação](#instalação).                                                                                                                          |
 | O Android recusa a atualização.                                      | O APK novo precisa da mesma chave do app instalado, e precisa continuar empacotado. Um certificado diferente exige uma desinstalação. Veja [docs/RELEASING.md](docs/RELEASING.md). |
+| "<nome> não respondeu", com Tentar de novo e Voltar para <host>.     | O outro gateway está desligado ou fora do alcance do host. O login no host continua valendo.                                                                                       |
+| Os conectores estão desligados neste gateway.                        | Ligue no Hermes do gateway (`hermes connectors`) ou entre numa conta Nous por lá.                                                                                                  |
+| Este gateway não oferece Senhas e logins, ou conectores.             | Atualize o Hermes no gateway. A aba mostra um aviso no lugar de um erro.                                                                                                           |
 | Um pedido falhou e o texto não basta.                                | Marque Registrar diagnóstico. Leia o `debug.log` no caminho que aparece em Ajustes.                                                                                                |
 
 ## Desenvolvimento
@@ -303,16 +349,24 @@ Publicar uma versão no GitHub — o bump, a tag e quais arquivos o CI envia —
 flowchart LR
   ui[Interface React]
   shell[Shell Tauri]
-  secrets[Chaveiro ou Android Keystore]
-  gateway[Gateway Hermes Agent]
+  secrets["Chaveiro ou Android Keystore<br/>um item por conexão"]
+  subgraph host[Host Hermes, a conexão ativa]
+    gateway[Gateway próprio]
+    relay["relay do host /api/relay"]
+    other[Outros gateways do host]
+  end
   ui --> shell
   shell --- secrets
-  shell -->|"login por senha, sem Origin"| gateway
+  shell -->|"login por senha, sem Origin, ou bearer do Cloud"| gateway
   shell -->|tíquete de uso único| gateway
   shell -->|WebSocket hermes-gateway-v1| gateway
+  shell -->|relay_ticket| relay
+  relay --> other
 ```
 
 A interface React desenha a conversa. O shell guarda o que precisa sair do webview: a senha ou os tokens do Cloud, o pote de cookies, o socket, os bytes dos arquivos e os previews HTML. Ele armazena o login, entra, emite o tíquete e segura o socket. O login por senha usa o pote de cookies. O login Cloud usa os endpoints nativos de PKCE no painel colado e depois `Authorization: Bearer` no tíquete. Depois do tíquete, os dois falam `hermes-gateway-v1`. Os quadros voltam como eventos. O HTML que o bot produziu aparece numa origem `hermes-preview:` separada, então os scripts dele rodam sob as regras dessa origem.
+
+Cada conexão salva é um host separado, com o próprio item no chaveiro; trocar de conexão reinicia o app nesse host. Dentro de uma conexão, os outros gateways do host são alcançados pelo relay dele, com um `relay_ticket` de uso único. Contas dos conectores, logins salvos, chaves do provedor e tokens do MCP ficam no gateway, atrás dos métodos `connectors.*`, `vault.*` e REST; o app só mostra o estado deles, e o shell só deixa a interface chamar uma lista fixa de rotas `/api/`.
 
 No preview do navegador não há shell. O Vite encaminha a página ao gateway de mentira em `mock/`, que implementa o mesmo login, o mesmo tíquete e as mesmas formas `hermes-gateway-v1` que os testes usam.
 

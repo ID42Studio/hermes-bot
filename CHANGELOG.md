@@ -12,6 +12,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - The lists of connectors, logins, password managers, MCP servers and saved connections share one row: the name with a single status pill (green working, amber needs a look, red failed, outlined off), one line of detail, at most one visible action (Connect, Sign in again, Turn on, Unlock, Test, Switch), and the rest in the ⋯ menu. Remove sits last in that menu, set apart and in red, instead of a red button on every row. An MCP server's status follows its last test ("Working", "Not working"), and turning it off moved from a switch into the menu. Removing an MCP server asks in the same confirmation dialog as the other lists.
 - Texts that named the gateway mid-sentence now quote it ("on the gateway “This computer”"), so a name such as "Este computador" no longer reads as the start of a sentence.
 
+### Documentation
+
+- The README and README.pt-BR cover the versions since 0.9: a Concepts table (host, gateway, connection, bot, room), gateways of the host and saved connections, the model provider in Settings, the Access tab with connectors, Passwords & Logins and MCP servers, the tray icon and About. Configuration and Troubleshooting list where each of those lives and the notices they show, the keys include Ctrl+Shift+1 to 9, and the architecture diagram shows the host relay and one keychain entry per connection. A new capture of the Access tab is in `docs/readme/access.png` (`HERMES_SHOTS=readme-access npm run screenshot`).
+
 ## [0.12.0] - 2026-12-17
 
 ### Added
