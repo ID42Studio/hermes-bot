@@ -796,10 +796,7 @@ export function App() {
                       onToggleToolset={(name, enabled) =>
                         chat.setToolset(activeProfile.name, name, enabled)
                       }
-                      onToggleMcp={(name, enabled) =>
-                        chat.setMcp(activeProfile.name, name, enabled)
-                      }
-                      onTestMcp={(name) => chat.testMcp(activeProfile.name, name)}
+                      mcp={chat.mcpApi(activeProfile.name)}
                       onSaveSoul={(content) => chat.saveSoul(activeProfile.name, content)}
                       onSaveModel={(assignment) =>
                         chat.saveProfileModel(activeProfile.name, assignment)

@@ -696,6 +696,8 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         || bare.starts_with("/api/skills")
         || bare.starts_with("/api/tools/toolsets")
         || bare.starts_with("/api/mcp/servers")
+        // MCP sign-in status and cancel. The callback itself is the browser's, not ours.
+        || bare.starts_with("/api/mcp/oauth/flows/")
         || bare.starts_with("/api/profiles")
         || bare.starts_with("/api/cron/")
         || bare.starts_with("/api/sessions")
@@ -1212,6 +1214,10 @@ mod tests {
         assert!(allowed_api_path("PUT", "/api/env").is_ok());
         assert!(allowed_api_path("DELETE", "/api/env?profile=default").is_ok());
         assert!(allowed_api_path("POST", "/api/model/set").is_ok());
+        assert!(allowed_api_path("POST", "/api/mcp/servers?profile=default").is_ok());
+        assert!(allowed_api_path("DELETE", "/api/mcp/servers/docs?profile=default").is_ok());
+        assert!(allowed_api_path("GET", "/api/mcp/oauth/flows/abc?profile=default").is_ok());
+        assert!(allowed_api_path("GET", "/api/mcp/oauth/callback/docs").is_err());
         assert!(allowed_api_path("GET", "/api/env/reveal").is_err());
         assert!(allowed_api_path("POST", "/api/env/reveal").is_err());
         assert!(allowed_api_path("PUT", "/api/env/extra").is_err());

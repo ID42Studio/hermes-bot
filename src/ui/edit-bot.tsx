@@ -5,6 +5,7 @@ import { ColorSwatches } from "./swatches";
 import { BotAvatar } from "./bot-avatar";
 import { ChevronLeftIcon } from "./icons";
 import { ModelList } from "./model-list";
+import { McpServers, type McpApi } from "./mcp-servers";
 import { profileNameField } from "../bots/edit";
 import {
   TOOL_SEARCH_MIN,
@@ -51,8 +52,7 @@ export function EditBotDialog(props: {
   onLoadSettings: () => Promise<BotSettings>;
   onToggleSkill: (name: string, enabled: boolean) => Promise<unknown>;
   onToggleToolset: (name: string, enabled: boolean) => Promise<unknown>;
-  onToggleMcp: (name: string, enabled: boolean) => Promise<unknown>;
-  onTestMcp: (name: string) => Promise<{ ok: boolean; error: string }>;
+  mcp: McpApi;
   onSaveSoul: (content: string) => Promise<unknown>;
   onSaveModel: (assignment: { provider: string; model: string }) => Promise<unknown>;
   onLoadModels: () => Promise<{ models: ModelChoice[]; current: string }>;
@@ -93,7 +93,6 @@ export function EditBotDialog(props: {
   const loadedProfile = useRef("");
   const modelTouched = useRef(false);
   const pinnedModel = useRef(false);
-  const [mcpNote, setMcpNote] = useState("");
   const [toolQuery, setToolQuery] = useState("");
   const [copyName, setCopyName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -605,57 +604,18 @@ export function EditBotDialog(props: {
                         />
                       </div>
                     ))}
-                    <h3>{t("bot.mcp")}</h3>
-                    {servers.map((server) => (
-                      <div className="tool-row" key={server.name}>
-                        <span>
-                          <strong>{server.name}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          className="quiet"
-                          data-testid={`mcp-test-${server.name}`}
-                          onClick={() => {
-                            void props
-                              .onTestMcp(server.name)
-                              .then((result) => {
-                                setMcpNote(
-                                  result.ok ? t("bot.mcpOk") : result.error || t("bot.mcpFail"),
-                                );
-                              })
-                              .catch(fail);
-                          }}
-                        >
-                          {t("bot.mcpTest")}
-                        </button>
-                        <button
-                          type="button"
-                          className={server.enabled ? "switch on" : "switch"}
-                          role="switch"
-                          aria-checked={server.enabled}
-                          data-testid={`mcp-${server.name}`}
-                          onClick={() => {
-                            const enabled = !server.enabled;
-                            void props
-                              .onToggleMcp(server.name, enabled)
-                              .then(() => {
-                                setSettings({
-                                  ...settings,
-                                  servers: settings.servers.map((row) =>
-                                    row.name === server.name ? { ...row, enabled } : row,
-                                  ),
-                                });
-                              })
-                              .catch(fail);
-                          }}
-                        />
-                      </div>
-                    ))}
-                    {mcpNote ? (
-                      <p className="note" data-testid="mcp-test-result">
-                        {mcpNote}
-                      </p>
-                    ) : null}
+                    <McpServers
+                      t={t}
+                      servers={settings.servers}
+                      shown={servers}
+                      searching={!!toolQuery.trim()}
+                      api={props.mcp}
+                      onServers={(next) =>
+                        setSettings((current) =>
+                          current ? { ...current, servers: next } : current,
+                        )
+                      }
+                    />
                   </>
                 ) : null}
               </div>
