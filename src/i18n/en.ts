@@ -807,6 +807,9 @@ export const en = {
   "connections.removeConfirm":
     "Remove {name}? Its sign-in and what this device kept for it go away.",
   "connections.signedOut": "Signed out",
+  "connections.inFile": "Saved in a file",
+  "connections.inFileNote":
+    "The system keychain did not keep a sign-in, so it is saved in a private file in the app's data folder that only your user account can read. Anyone who can sign in as you on this computer, or copy your backups, can read it. To move it back to the keychain, make sure the keychain is unlocked (on Linux, that a keyring service such as GNOME Keyring or KWallet is running), then sign in to that connection again.",
   "connections.failed": "That did not work. Try again.",
   "gateways.title": "Gateways",
   "gateways.note":

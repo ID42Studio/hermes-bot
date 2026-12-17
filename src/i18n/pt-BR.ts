@@ -813,6 +813,9 @@ export const ptBR = {
   "connections.removeConfirm":
     "Remover {name}? O login e o que este aparelho guardou dela serão apagados.",
   "connections.signedOut": "Desconectada",
+  "connections.inFile": "Salvo em arquivo",
+  "connections.inFileNote":
+    "O chaveiro do sistema não guardou um login, então ele ficou num arquivo privado na pasta de dados do app, que só a sua conta de usuário consegue ler. Quem entrar no computador com o seu usuário, ou copiar os seus backups, consegue ler esse arquivo. Para voltar ao chaveiro, confira se ele está desbloqueado (no Linux, se um serviço como GNOME Keyring ou KWallet está rodando) e entre de novo nessa conexão.",
   "connections.failed": "Não deu certo. Tente de novo.",
   "gateways.title": "Gateways",
   "gateways.note":

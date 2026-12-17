@@ -8,6 +8,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - A release no longer ends up without its `.dmg` when GitHub has no macOS runner free. When the macOS job of a release run is cancelled before it gets a runner, the new `retry macos` workflow re-runs that job (and the step that attaches the `.dmg`), up to three attempts in all. v0.13.0 and v0.14.0 hit this.
 
+### Security
+
+- On Windows, the private file that holds a sign-in when the system keychain will not keep it now gets an access list for only the signed-in user and SYSTEM, with nothing inherited from its folder. If that list cannot be set, the file is removed and the sign-in fails instead of staying readable. On Linux and macOS, a file an older release left readable by others goes back to mode `0600` on the next save.
+- Settings › Account warns when a connection's sign-in is in that file instead of the keychain, and marks the connection "Saved in a file".
+- The list of `/api/` routes the webview may call now percent-decodes each path segment before checking it. `%2e%2e` and other encoded dot, slash or backslash segments are refused, since the URL parser would fold them into `..` and leave the allowed route. Routes are matched by whole segment, so `/api/skillsx` no longer passes as `/api/skills`.
+- `/api/profiles` and `/api/sessions` only allow the calls the app makes. `DELETE` removes one whole bot (`/api/profiles/{name}`) and nothing else; sessions can be listed, searched, read, retitled and exported, not deleted.
+
 ## [0.14.0] - 2026-12-17
 
 ### Added

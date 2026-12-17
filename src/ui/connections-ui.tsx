@@ -111,6 +111,9 @@ function ConnectionRow(props: {
           ) : item.signed_out ? (
             <StatusChip tone="off" label={t("connections.signedOut")} />
           ) : null}
+          {item.in_file && !item.signed_out ? (
+            <StatusChip tone="warn" label={t("connections.inFile")} testId={`${id}-in-file`} />
+          ) : null}
           {props.active ? null : (
             <button
               type="button"
@@ -206,9 +209,15 @@ export function ConnectionsSection(props: {
   onSignOut: () => void;
 }) {
   const { t } = props;
+  const inFile = props.connections.some((item) => item.in_file && !item.signed_out);
   return (
     <section className="gateways-section connections-section" data-testid="connections-section">
       <h3 className="form-section">{t("connections.title")}</h3>
+      {inFile ? (
+        <p className="notice" role="status" data-testid="connections-in-file">
+          {t("connections.inFileNote")}
+        </p>
+      ) : null}
       <ul className="gateway-list">
         {props.connections.map((item) => (
           <ConnectionRow
