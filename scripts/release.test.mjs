@@ -240,9 +240,26 @@ describe("ci workflow for a public repository", () => {
       ["linux", "android"],
       ["android", "windows"],
       ["windows", "macos"],
-      ["macos", "release"],
     ]) {
       expect(job(name, next)).not.toMatch(/\$\{\{\s*secrets\./);
+    }
+    // macOS reads only the Apple secrets, and only in steps that run on a release.
+    const macos = job("macos", "release");
+    const steps = macos.split(/\n(?=\s{6}- )/);
+    const buildStep = steps.find((text) => text.includes("Build the macOS bundle"));
+    // The build step also runs on a main push, so each secret there is gated in its expression.
+    for (const step of steps.filter((text) => text !== buildStep && /secrets\./.test(text))) {
+      expect(step).toMatch(
+        /^\s{8}if: (env\.HERMES_RELEASE == 'true'|steps\.apple\.outputs\.sign == 'true')$/m,
+      );
+    }
+    for (const line of buildStep.split("\n").filter((text) => /secrets\./.test(text))) {
+      expect(line).toMatch(
+        /\$\{\{ steps\.apple\.outputs\.sign == 'true' && secrets\.APPLE_\w+ \|\| '' \}\}/,
+      );
+    }
+    for (const match of macos.matchAll(/secrets\.(\w+)/g)) {
+      expect(match[1]).toMatch(/^APPLE_/);
     }
     const release = job("release", "attach-macos");
     expect(release).toMatch(/secrets\.ANDROID_KEYSTORE_BASE64/);
