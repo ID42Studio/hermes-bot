@@ -1,0 +1,259 @@
+/* Edit bot > Access: connectors, passwords and MCP servers of one bot, and the
+   one row and status pattern every access list uses (also Settings > Connections). */
+.modal .edit-sheet {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: 0 16px 40px var(--shadow-1);
+}
+/* The tab form adds no box of its own: its fields sit in the body's grid. */
+.edit-sheet form.edit-tab-form {
+  display: contents;
+}
+.bot-access {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.bot-access > div[hidden] {
+  display: none;
+}
+.access-intro {
+  font-size: var(--fs-sm);
+}
+.access-section,
+.access-child,
+.access-list-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.access-child {
+  gap: 12px;
+}
+.access-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.access-section-head h3,
+.access-subhead h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.access-subhead {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.access-subhead h3 {
+  white-space: normal;
+}
+.access-section-head button.small,
+.access-row button.small,
+.access-child .choices button,
+.access-failed button {
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  flex: none;
+}
+.access-lead {
+  font-size: var(--fs-sm);
+}
+.access-subtitle {
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.access-search {
+  width: 100%;
+  min-width: 0;
+}
+.access-list,
+.access-sublist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.access-row {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.access-row.compact {
+  padding: 6px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+.access-sublist {
+  padding-left: 38px;
+  gap: 4px;
+}
+/* When the name and its status need more room than is left beside the
+   action, the action wraps under them instead of covering them. */
+.access-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.access-row-text {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.access-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.access-row-title strong {
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.access-row-text small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.access-row.is-off > .access-row-main > .access-mark,
+.access-row.is-off > .access-row-main > .access-row-text {
+  opacity: 0.6;
+}
+.access-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+}
+.access-menu {
+  position: relative;
+  display: inline-flex;
+}
+.access-row .access-more {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+}
+.access-row-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.access-row-note.mcp-signin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.access-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.access-unsupported {
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+}
+.access-failed {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+/* The one status pill. Color says the state; the word always says it too. */
+.status-chip,
+.access-tag {
+  display: inline-block;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: var(--bg-2);
+}
+.status-chip.tone-ok {
+  color: var(--success-text);
+  background: var(--success-soft);
+}
+.status-chip.tone-warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.status-chip.tone-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.status-chip.tone-off {
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.access-tag {
+  font-weight: 400;
+}
+.connection-actions .access-more {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+}
+/* Four tabs share a narrow panel: a long label wraps to two lines instead of
+   pushing the panel wider than the screen. */
+.edit-tabs {
+  min-width: 0;
+}
+.edit-tabs button {
+  white-space: normal;
+  line-height: 1.2;
+  padding: 6px 8px;
+  min-width: 0;
+}
+.edit-tabs[hidden],
+.edit-footer[hidden] {
+  display: none;
+}

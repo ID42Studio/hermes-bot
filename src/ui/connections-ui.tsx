@@ -3,6 +3,8 @@ import type { SavedConnection } from "../connections";
 import type { MessageKey } from "../i18n";
 import { hostOf } from "./app-shared";
 import { GatewayDot, named } from "./gateways-ui";
+import { StatusChip } from "./integration-row";
+import { Menu } from "./menu";
 
 type T = (key: MessageKey) => string;
 
@@ -105,11 +107,9 @@ function ConnectionRow(props: {
       {mode === "view" ? (
         <span className="connection-actions">
           {props.active ? (
-            <span className="gateway-badge" data-testid={`${id}-current`}>
-              {t("gateways.current")}
-            </span>
+            <StatusChip tone="ok" label={t("gateways.current")} testId={`${id}-current`} />
           ) : item.signed_out ? (
-            <span className="gateway-badge muted">{t("connections.signedOut")}</span>
+            <StatusChip tone="off" label={t("connections.signedOut")} />
           ) : null}
           {props.active ? null : (
             <button
@@ -122,39 +122,44 @@ function ConnectionRow(props: {
               {t("gateways.switch")}
             </button>
           )}
-          <button
-            type="button"
-            className="quiet small"
-            data-testid={`${id}-edit`}
-            disabled={busy}
-            onClick={() => setMode("edit")}
-          >
-            {t("connections.edit")}
-          </button>
-          {item.signed_out && !props.active ? null : (
-            <button
-              type="button"
-              className="quiet small"
-              data-testid={`${id}-disconnect`}
+          <span className="access-menu">
+            <Menu
+              label={t("access.moreFor").replace("{name}", item.name)}
+              testId={`${id}-more`}
+              triggerClassName="access-more"
               disabled={busy}
-              onClick={() =>
-                props.active ? props.onSignOut() : void run(() => props.onDisconnect(item.id))
-              }
-            >
-              {t("connections.disconnect")}
-            </button>
-          )}
-          {props.active ? null : (
-            <button
-              type="button"
-              className="quiet small"
-              data-testid={`${id}-remove`}
-              disabled={busy}
-              onClick={() => setMode("remove")}
-            >
-              {t("connections.remove")}
-            </button>
-          )}
+              items={[
+                {
+                  label: t("connections.edit"),
+                  testId: `${id}-edit`,
+                  onSelect: () => setMode("edit"),
+                },
+                ...(item.signed_out && !props.active
+                  ? []
+                  : [
+                      {
+                        label: t("connections.disconnect"),
+                        testId: `${id}-disconnect`,
+                        onSelect: () =>
+                          props.active
+                            ? props.onSignOut()
+                            : void run(() => props.onDisconnect(item.id)),
+                      },
+                    ]),
+                ...(props.active
+                  ? []
+                  : [
+                      {
+                        label: t("connections.remove"),
+                        testId: `${id}-remove`,
+                        danger: true,
+                        separated: true,
+                        onSelect: () => setMode("remove"),
+                      },
+                    ]),
+              ]}
+            />
+          </span>
         </span>
       ) : null}
       {mode === "remove" ? (

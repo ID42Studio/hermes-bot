@@ -25,6 +25,11 @@ describe("MCP servers section", () => {
   let servers: McpRow[];
   const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const click = async (id: string) => act(async () => find(id)!.click());
+  /** Opens a row's ⋯ menu and picks an item in it. */
+  const pick = async (row: string, item: string) => {
+    await click(`mcp-more-${row}`);
+    await click(item);
+  };
   const type = async (id: string, value: string) =>
     act(async () => {
       const input = find(id) as HTMLInputElement | HTMLSelectElement;
@@ -69,8 +74,6 @@ describe("MCP servers section", () => {
         <McpServers
           t={t}
           servers={servers}
-          shown={servers}
-          searching={false}
           api={api}
           onServers={(next) => {
             servers = next;
@@ -129,7 +132,7 @@ describe("MCP servers section", () => {
   it("edits a server by removing and adding it again", async () => {
     const api = makeApi();
     await render(api, docs);
-    await click("mcp-edit-docs");
+    await pick("docs", "mcp-edit-docs");
     expect((find("mcp-command") as HTMLInputElement).value).toBe("npx -y docs-mcp");
     await click("mcp-save");
     expect(find("mcp-problem")?.textContent).toContain("value for every variable");
@@ -152,7 +155,7 @@ describe("MCP servers section", () => {
       add: vi.fn(async () => Promise.reject(new Error("http|HTTP 400: nope"))),
     });
     await render(api, docs);
-    await click("mcp-edit-docs");
+    await pick("docs", "mcp-edit-docs");
     await type("mcp-env-value-0", "new");
     await click("mcp-save");
     expect(find("mcp-error")?.textContent).toBe("nope");
@@ -162,11 +165,31 @@ describe("MCP servers section", () => {
   it("removes a server after a confirmation", async () => {
     const api = makeApi();
     await render(api, docs);
-    await click("mcp-remove-docs");
+    await pick("docs", "mcp-remove-docs");
     expect(api.remove).not.toHaveBeenCalled();
-    await click("mcp-remove-confirm-docs");
+    expect(find("mcp-confirm-remove")?.textContent).toContain("Remove docs?");
+    await act(async () => {
+      find("mcp-confirm-remove")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
     expect(api.remove).toHaveBeenCalledWith("docs");
     expect(find("mcp-row-docs")).toBeNull();
+  });
+
+  it("keeps one action on the row and the rest, Remove last, in the menu", async () => {
+    const api = makeApi();
+    await render(api, docs);
+    expect(find("mcp-state-docs")?.textContent).toBe("On");
+    expect(find("mcp-edit-docs")).toBeNull();
+    await click("mcp-test-docs");
+    expect(find("mcp-state-docs")?.textContent).toBe("Working");
+    await click("mcp-more-docs");
+    const items = [...host.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent);
+    expect(items).toEqual(["Turn off", "Edit", "Remove"]);
+    await click("mcp-docs");
+    expect(api.toggle).toHaveBeenCalledWith("docs", false);
+    expect(find("mcp-state-docs")?.textContent).toBe("Off");
   });
 
   it("adds an OAuth server and signs in through the browser", async () => {
@@ -201,7 +224,7 @@ describe("MCP servers section", () => {
     vi.useFakeTimers();
     const api = makeApi();
     await render(api, parseMcp([{ name: "gh", url: "https://x.dev/mcp", auth: "oauth" }]));
-    await click("mcp-signin-gh");
+    await pick("gh", "mcp-signin-gh");
     await act(async () => root.unmount());
     root = createRoot(host);
     expect(api.cancelAuth).toHaveBeenCalledWith("f1");

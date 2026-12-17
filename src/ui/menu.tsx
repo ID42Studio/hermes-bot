@@ -27,6 +27,7 @@ export function Menu(props: {
   triggerClassName?: string;
   popClassName?: string;
   icon?: ReactNode;
+  disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpenState] = useState(false);
@@ -96,6 +97,7 @@ export function Menu(props: {
         title={props.label}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={props.disabled}
         onClick={() => setOpen(!open)}
       >
         {props.icon ?? <MoreIcon />}

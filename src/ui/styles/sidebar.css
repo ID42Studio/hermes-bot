@@ -195,8 +195,8 @@
     0 0 0 2px var(--bg),
     0 0 0 4px var(--text);
 }
-.modal form.edit-sheet,
-.side-panel form.edit-sheet {
+.modal .edit-sheet,
+.side-panel .edit-sheet {
   width: min(640px, 100%);
   max-height: min(860px, calc(100vh - 32px));
   max-height: min(860px, calc(100dvh - 32px));
@@ -246,7 +246,7 @@
   padding-bottom: 16px;
   background: var(--bg);
 }
-.side-panel form.edit-sheet {
+.side-panel .edit-sheet {
   width: 100%;
   max-height: none;
   height: 100%;
@@ -526,79 +526,7 @@
   top: auto;
   bottom: calc(100% + 4px);
 }
-/* Edit bot > Tools: MCP servers with their form and row actions. */
-.mcp-section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  min-width: 0;
-}
-.mcp-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-.mcp-head > span {
-  flex: 1;
-  min-width: 0;
-}
-.mcp-section .mcp-head button {
-  flex: none;
-  width: auto;
-  height: auto;
-  min-height: 0;
-  padding: 4px 10px;
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  white-space: nowrap;
-}
-.mcp-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 4px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-}
-.mcp-row .tool-row {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-.mcp-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-.mcp-name small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mcp-actions,
-.mcp-signin {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.mcp-actions button,
-.mcp-signin button {
-  width: auto;
-  height: auto;
-  padding: 4px 8px;
-  font-size: var(--fs-xs);
-}
-.mcp-actions .note,
-.mcp-signin .note {
-  margin: 0;
-  flex: 1 1 auto;
-}
-.mcp-row .note,
-.mcp-row .field-error {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
+/* Edit bot > Access: the MCP server form. Rows come from access.css. */
 .mcp-form {
   display: grid;
   gap: 10px;

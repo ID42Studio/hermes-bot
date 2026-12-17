@@ -29,6 +29,11 @@ describe("connections UI", () => {
   let root: Root;
   const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const click = async (id: string) => act(async () => find(id)!.click());
+  /** Opens a row's ⋯ menu and picks an item in it. */
+  const pick = async (row: string, item: string) => {
+    await click(`${row}-more`);
+    await click(item);
+  };
 
   beforeEach(() => {
     host = document.createElement("div");
@@ -73,21 +78,27 @@ describe("connections UI", () => {
     await renderSection();
     expect(find("connection-a-current")).not.toBeNull();
     expect(find("connection-a-switch")).toBeNull();
+    await click("connection-a-more");
+    expect(find("connection-a-edit")).not.toBeNull();
     expect(find("connection-a-remove")).toBeNull();
+    await click("connection-a-more");
     expect(find("connection-b")?.textContent).toContain("b.example · Hermes Cloud");
     expect(find("connection-c")?.textContent).toContain("Signed out");
+    await click("connection-c-more");
+    expect(find("connection-c-remove")).not.toBeNull();
     expect(find("connection-c-disconnect")).toBeNull();
+    await click("connection-c-more");
   });
 
   it("switches, disconnects, signs out and removes after asking", async () => {
     const handlers = await renderSection();
     await click("connection-b-switch");
     expect(handlers.onSwitch).toHaveBeenCalledWith("b");
-    await click("connection-b-disconnect");
+    await pick("connection-b", "connection-b-disconnect");
     expect(handlers.onDisconnect).toHaveBeenCalledWith("b");
-    await click("connection-a-disconnect");
+    await pick("connection-a", "connection-a-disconnect");
     expect(handlers.onSignOut).toHaveBeenCalled();
-    await click("connection-c-remove");
+    await pick("connection-c", "connection-c-remove");
     expect(handlers.onRemove).not.toHaveBeenCalled();
     expect(find("connection-c")?.textContent).toContain("Remove Lab?");
     await click("connection-c-remove-confirm");
@@ -98,7 +109,7 @@ describe("connections UI", () => {
 
   it("renames and recolors a connection", async () => {
     const handlers = await renderSection();
-    await click("connection-b-edit");
+    await pick("connection-b", "connection-b-edit");
     const input = find("connection-b-name") as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

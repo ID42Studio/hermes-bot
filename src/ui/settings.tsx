@@ -18,7 +18,6 @@ import { findGateway } from "../gateways";
 import { GatewaysSection } from "./gateways-ui";
 import { ConnectionsSection } from "./connections-ui";
 import type { ConnectionBook } from "../connections";
-import { hostOf } from "./app-shared";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -35,10 +34,13 @@ export function Settings(props: {
   notifyEnabled: boolean;
   onNotify: (enabled: boolean) => void;
   onAbout: () => void;
-  /** Opens Passwords & Logins for the open gateway. */
-  onPasswords?: () => void;
-  /** Opens Connectors for the open gateway. */
-  onConnectors?: () => void;
+  /**
+   * Opens the Access tab of Edit bot for the open bot: its connectors,
+   * passwords and MCP servers. Absent when no bot is open (a room).
+   */
+  onAccess?: () => void;
+  /** Name of the open bot, for the Access row. */
+  botName?: string;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
   /** The host's gateways; the section shows only when there is more than one. */
@@ -185,40 +187,16 @@ export function Settings(props: {
               onSwitch={(id) => props.onSwitchGateway?.(id)}
             />
           ) : null}
-          {props.onPasswords ? (
+          {props.onAccess ? (
             <button
               type="button"
               className="about-row"
-              data-testid="settings-passwords"
-              onClick={props.onPasswords}
+              data-testid="settings-access"
+              onClick={props.onAccess}
             >
               <span>
-                <strong>{props.t("passwords.open")}</strong>
-                <small>
-                  {props
-                    .t("passwords.openHint")
-                    .replace("{name}", gatewayName ?? hostOf(props.serverUrl))}
-                </small>
-              </span>
-              <span className="about-row-go">
-                <span aria-hidden="true">›</span>
-              </span>
-            </button>
-          ) : null}
-          {props.onConnectors ? (
-            <button
-              type="button"
-              className="about-row"
-              data-testid="settings-connectors"
-              onClick={props.onConnectors}
-            >
-              <span>
-                <strong>{props.t("connectors.open")}</strong>
-                <small>
-                  {props
-                    .t("connectors.openHint")
-                    .replace("{name}", gatewayName ?? hostOf(props.serverUrl))}
-                </small>
+                <strong>{props.t("access.open")}</strong>
+                <small>{props.t("access.openHint").replace("{bot}", props.botName ?? "")}</small>
               </span>
               <span className="about-row-go">
                 <span aria-hidden="true">›</span>

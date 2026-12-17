@@ -38,8 +38,6 @@ import { RoomTranscript, Transcript } from "./transcript";
 import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
 import { About } from "./about";
-import { PasswordsWindow } from "./passwords";
-import { ConnectorsWindow } from "./connectors";
 import { IndicatorGallery } from "./indicator-gallery";
 
 function useHashGallery(hash: string): boolean {
@@ -65,8 +63,8 @@ export function App() {
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [passwordsOpen, setPasswordsOpen] = useState(false);
-  const [connectorsOpen, setConnectorsOpen] = useState(false);
+  /** Bumped to open Edit bot on its Access tab; 0 opens it on Profile. */
+  const [accessNonce, setAccessNonce] = useState(0);
   /** A switch that waits for the user to confirm, because a bot is busy. */
   const [switchTarget, setSwitchTarget] = useState<{
     kind: "gateway" | "connection";
@@ -117,6 +115,12 @@ export function App() {
     chat.setTasksOpen(true);
   };
   const openSettings = () => {
+    setAccessNonce(0);
+    setSettings(true);
+    chat.setTasksOpen(true);
+  };
+  const openAccess = () => {
+    setAccessNonce((nonce) => nonce + 1);
     setSettings(true);
     chat.setTasksOpen(true);
   };
@@ -799,6 +803,12 @@ export function App() {
                         chat.setToolset(activeProfile.name, name, enabled)
                       }
                       mcp={chat.mcpApi(activeProfile.name)}
+                      access={{
+                        request: chat.vaultRequest,
+                        connected: chat.status === "open",
+                        gatewayName: chat.activeGateway?.label ?? hostOf(chat.serverUrl),
+                      }}
+                      accessNonce={accessNonce}
                       onSaveSoul={(content) => chat.saveSoul(activeProfile.name, content)}
                       onSaveModel={(assignment) =>
                         chat.saveProfileModel(activeProfile.name, assignment)
@@ -974,8 +984,15 @@ export function App() {
             if (enabled) void ensureNotifyPermission().catch(() => undefined);
           }}
           onAbout={() => setAboutOpen(true)}
-          onPasswords={() => setPasswordsOpen(true)}
-          onConnectors={() => setConnectorsOpen(true)}
+          onAccess={
+            chat.surface === "bot" && activeProfile
+              ? () => {
+                  chat.setSettingsOpen(false);
+                  openAccess();
+                }
+              : undefined
+          }
+          botName={activeProfile ? labelFor(activeProfile) : undefined}
           onClose={() => chat.setSettingsOpen(false)}
           onSave={async (credentials) => {
             const failure = await chat.connectWith(credentials);
@@ -1023,30 +1040,6 @@ export function App() {
           onConfirm={async () => {
             await runSwitch(switchTarget);
           }}
-        />
-      ) : null}
-      {passwordsOpen ? (
-        <PasswordsWindow
-          key={chat.gatewayRoute}
-          t={t}
-          request={chat.vaultRequest}
-          connected={chat.status === "open"}
-          gatewayName={chat.activeGateway?.label ?? hostOf(chat.serverUrl)}
-          profiles={chat.profiles}
-          profile={chat.profile}
-          onClose={() => setPasswordsOpen(false)}
-        />
-      ) : null}
-      {connectorsOpen ? (
-        <ConnectorsWindow
-          key={chat.gatewayRoute}
-          t={t}
-          request={chat.vaultRequest}
-          connected={chat.status === "open"}
-          gatewayName={chat.activeGateway?.label ?? hostOf(chat.serverUrl)}
-          profiles={chat.profiles}
-          profile={chat.profile}
-          onClose={() => setConnectorsOpen(false)}
         />
       ) : null}
       {aboutOpen ? (
