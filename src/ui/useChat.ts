@@ -2287,7 +2287,8 @@ export function useChat() {
     vaultRequest: useCallback(<T>(method: string, params: Record<string, unknown>): Promise<T> => {
       const client = clientRef.current;
       if (!client) return Promise.reject(new Error("offline"));
-      // vault.list can wait on a password manager or the browser profile.
+      // Passwords & Logins and Connectors use this. vault.list can wait on a password
+      // manager or the browser profile, connectors.connect on the hosted portal.
       return client.request<T>(method, params, 60000);
     }, []),
     debugEnabled,

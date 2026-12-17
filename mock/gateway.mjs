@@ -579,6 +579,39 @@ function freshState(options) {
       },
     ],
     vaultCounter: 0,
+    // Connectors, per profile: hosted accounts and the bot's own on/off rules.
+    connectorsAvailable: true,
+    connectorAccounts: {
+      default: [
+        {
+          connection_id: "conn_gmail_work",
+          connector: "gmail",
+          status: "active",
+          status_reason: null,
+          label: "demo@example.com",
+          alias: "work",
+          active: true,
+          disabled: false,
+          created_at: "2026-12-02T09:00:00Z",
+          updated_at: "2026-12-02T09:00:00Z",
+        },
+        {
+          connection_id: "conn_calendar",
+          connector: "google_calendar",
+          status: "expired",
+          status_reason: "The Google sign-in expired.",
+          label: "demo@example.com",
+          alias: null,
+          active: false,
+          disabled: false,
+          created_at: "2026-11-20T09:00:00Z",
+          updated_at: "2026-12-10T09:00:00Z",
+        },
+      ],
+    },
+    connectorPolicy: { default: { revision: "01JAAAAAAAAAAAAAAAAAAAAAAA", disabled: ["slack"] } },
+    connectorOps: new Map(),
+    connectorCounter: 0,
     broadcasts: 0,
     sockets: new Set(),
     calls: [],
@@ -625,6 +658,8 @@ function relayedState(host, options) {
   // Each gateway keeps its own saved logins.
   relayed.vault = { default: [] };
   relayed.vaultSources = [];
+  relayed.connectorAccounts = { default: [] };
+  relayed.connectorPolicy = {};
   // The host's sign-in admits relayed calls.
   relayed.tokens = host.tokens;
   relayed.allowOrigins = host.allowOrigins;
@@ -2393,6 +2428,200 @@ function handleVault(ws, id, method, params, state, profile) {
   }
 }
 
+const CONNECTOR_METHODS = new Set([
+  "connectors.list",
+  "connectors.catalog",
+  "connectors.accounts",
+  "connectors.accounts.rename",
+  "connectors.accounts.remove",
+  "connectors.policy.get",
+  "connectors.policy.set",
+  "connectors.connect",
+  "connectors.operation.status",
+]);
+
+const CONNECTOR_CATALOG = [
+  { slug: "gmail", name: "Gmail", description: "Read, search and send email.", category: "Email" },
+  {
+    slug: "google_calendar",
+    name: "Google Calendar",
+    description: "See and schedule events.",
+    category: "Calendar",
+  },
+  { slug: "notion", name: "Notion", description: "Pages and databases.", category: "Docs" },
+  { slug: "slack", name: "Slack", description: "Channels and messages.", category: "Chat" },
+  {
+    slug: "github",
+    name: "GitHub",
+    description: "Issues, pull requests and code.",
+    category: "Dev",
+  },
+  { slug: "linear", name: "Linear", description: "Issues and projects.", category: "Dev" },
+];
+
+function connectorRefusal(ws, id, code, reason, message) {
+  fail(ws, id, code, message, { reason });
+}
+
+/** Hosted connectors of one profile, as `tui_gateway/methods_connectors*.py` serve them. */
+function handleConnectors(ws, id, method, params, state, profile) {
+  if (process.env.HERMES_MOCK_NO_CONNECTORS) {
+    fail(ws, id, -32601, `unknown method: ${method}`);
+    return;
+  }
+  const accounts = (state.connectorAccounts[profile] ??= []);
+  const policy = (state.connectorPolicy[profile] ??= {
+    revision: "01JBBBBBBBBBBBBBBBBBBBBBBB",
+    disabled: [],
+  });
+  if (!state.connectorsAvailable) {
+    if (method === "connectors.list") return ok(ws, id, { available: false, connectors: [] });
+    return connectorRefusal(
+      ws,
+      id,
+      4031,
+      "CONNECTORS_UNAVAILABLE",
+      "Connectors are not available.",
+    );
+  }
+  if (method === "connectors.catalog") {
+    ok(ws, id, { connectors: CONNECTOR_CATALOG.map((row) => ({ ...row, logo_url: null })) });
+    return;
+  }
+  if (method === "connectors.list") {
+    ok(ws, id, {
+      available: true,
+      connectors: CONNECTOR_CATALOG.map((row) => {
+        const mine = accounts.filter(
+          (account) => account.connector === row.slug && !account.disabled,
+        );
+        return {
+          connector: row.slug,
+          enabled: !policy.disabled.includes(row.slug),
+          connected: mine.length > 0,
+          connection_status: mine[0]?.status ?? null,
+          status_reason: mine[0]?.status_reason ?? null,
+          gateway_disabled_tools: [],
+        };
+      }),
+    });
+    return;
+  }
+  if (method === "connectors.accounts") {
+    const rows = params.connector
+      ? accounts.filter((account) => account.connector === params.connector)
+      : accounts;
+    ok(ws, id, { accounts: rows });
+    return;
+  }
+  if (method === "connectors.policy.get") {
+    const body = { mode: "deny", disabled_connectors: [...policy.disabled], tools: {} };
+    ok(ws, id, {
+      layers: [{ kind: "member", revision: policy.revision, body }],
+      effective: { version: 1, revision: policy.revision, issued_at_ms: Date.now(), ...body },
+    });
+    return;
+  }
+  if (method === "connectors.policy.set") {
+    if (params.expected_revision !== policy.revision) {
+      return connectorRefusal(ws, id, 4091, "POLICY_CONFLICT", "The rules changed.");
+    }
+    const change = params.change ?? {};
+    if (change.type === "connector") {
+      policy.disabled = policy.disabled.filter((slug) => slug !== change.connector);
+      if (!change.enabled) policy.disabled.push(change.connector);
+    }
+    policy.revision = `01J${String(++state.connectorCounter).padStart(23, "C")}`;
+    ok(ws, id, { revision: policy.revision, effective: { version: 1, mode: "unrestricted" } });
+    return;
+  }
+  const account = accounts.find((row) => row.connection_id === params.connection_id);
+  if (method === "connectors.accounts.rename") {
+    if (!account) return connectorRefusal(ws, id, 4044, "CONNECTION_NOT_FOUND", "No such account.");
+    const taken = accounts.some(
+      (row) => row !== account && row.connector === account.connector && row.alias === params.alias,
+    );
+    if (taken) return connectorRefusal(ws, id, 4092, "ALIAS_TAKEN", "That name is taken.");
+    account.alias = params.alias;
+    ok(ws, id, account);
+    return;
+  }
+  if (method === "connectors.accounts.remove") {
+    if (!account) return connectorRefusal(ws, id, 4044, "CONNECTION_NOT_FOUND", "No such account.");
+    accounts.splice(accounts.indexOf(account), 1);
+    ok(ws, id, {
+      connection_id: account.connection_id,
+      connector: account.connector,
+      status: "removed",
+    });
+    return;
+  }
+  if (method === "connectors.connect") {
+    const slug = Array.isArray(params.connectors) ? params.connectors[0] : "";
+    if (!CONNECTOR_CATALOG.some((row) => row.slug === slug)) {
+      return connectorRefusal(ws, id, 4004, "CONNECTOR_NOT_FOUND", "Unknown connector.");
+    }
+    const opId = `op_${++state.connectorCounter}`;
+    const operation = {
+      op_id: opId,
+      seq: 1,
+      deadline_at: Date.now() / 1000 + 600,
+      settled: false,
+      profile,
+      reconnect: params.reconnect === true,
+      connection_id: params.connection_id ?? null,
+      alias: params.alias ?? null,
+      targets: [
+        {
+          name: slug,
+          kind: "connector",
+          action: params.reconnect ? "reconnect" : "connect",
+          state: "initiated",
+          connect_url: `https://connect.example/${slug}?op=${opId}`,
+        },
+      ],
+    };
+    state.connectorOps.set(opId, operation);
+    ok(ws, id, operation);
+    return;
+  }
+  if (method === "connectors.operation.status") {
+    const operation = state.connectorOps.get(params.op_id);
+    if (!operation)
+      return connectorRefusal(ws, id, 4004, "UNKNOWN_OPERATION", "No such operation.");
+    // The browser leg finishes by the first read back, unless a test holds it.
+    if (!operation.settled && !process.env.HERMES_MOCK_HOLD_CONNECT) {
+      const target = operation.targets[0];
+      const repaired = accounts.find((row) => row.connection_id === operation.connection_id);
+      if (repaired) {
+        repaired.status = "active";
+        repaired.status_reason = null;
+        repaired.active = true;
+      } else {
+        accounts.push({
+          connection_id: `conn_${++state.connectorCounter}`,
+          connector: target.name,
+          status: "active",
+          status_reason: null,
+          label: "demo@example.com",
+          alias: operation.alias,
+          active: true,
+          disabled: false,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+      }
+      target.state = "connected";
+      delete target.connect_url;
+      operation.settled = true;
+      operation.settled_by = "all_resolved";
+      operation.seq += 1;
+    }
+    ok(ws, id, operation);
+    return;
+  }
+}
+
 function handleGroups(ws, id, method, params, state) {
   const methods = [
     "groups.capabilities",
@@ -2703,6 +2932,10 @@ async function handleRpc(ws, frame, state, answers) {
   }
   if (method === "groups.capabilities" || method.startsWith("groups.")) {
     handleGroups(ws, id, method, params, state);
+    return;
+  }
+  if (CONNECTOR_METHODS.has(method)) {
+    handleConnectors(ws, id, method, params, state, profile);
     return;
   }
   if (method.startsWith("vault.") && VAULT_METHODS.has(method)) {

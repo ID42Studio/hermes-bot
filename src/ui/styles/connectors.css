@@ -1,0 +1,65 @@
+/* Settings > Connectors: the hosted apps one bot can use. Builds on passwords.css. */
+.connectors-logo {
+  object-fit: contain;
+  padding: 3px;
+  background: var(--bg-2);
+}
+.connectors-state {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+.connectors-state.state-connected {
+  color: var(--success-text);
+  background: var(--success-soft);
+}
+.connectors-state.state-attention,
+.connectors-state.state-pending {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.connectors-state.state-blocked {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.connectors-app.is-off > .passwords-icon,
+.connectors-app.is-off > .gateway-text {
+  opacity: 0.6;
+}
+.connectors-accounts {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 38px;
+  list-style: none;
+}
+.connectors-accounts > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--border);
+}
+.connectors-accounts .gateway-text {
+  flex: 1 1 160px;
+}
+.connectors-catalog-list {
+  max-height: min(52vh, 440px);
+  overflow-y: auto;
+}
+.connectors-signin {
+  display: grid;
+  gap: 12px;
+  width: min(520px, 100%);
+}
+.connectors-signin > button.quiet {
+  justify-self: start;
+}
+/* The state badge wraps under a long app name instead of being cut. */
+.connectors-app > .gateway-text strong {
+  white-space: normal;
+}
+.connectors-app > .gateway-text .connectors-state {
+  display: inline-block;
+}

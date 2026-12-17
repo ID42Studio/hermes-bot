@@ -745,6 +745,65 @@ async function shotPasswords(cdp, sessionId) {
   await shot(cdp, sessionId, file("mobile-light-list"));
 }
 
+/** Settings > Connectors: the bot's apps, the catalog, a sign-in, dark, and a phone. */
+async function shotConnectors(cdp, sessionId) {
+  await mkdir(new URL("../docs/screenshots/connectors/", import.meta.url), { recursive: true });
+  const file = (name) => new URL(`../docs/screenshots/connectors/${name}.png`, import.meta.url);
+  const click = (id) =>
+    evaluate(cdp, sessionId, `document.querySelector('[data-testid=${id}]').click()`);
+  const open = async () => {
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=account-menu]')");
+    await click("account-menu");
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=account-settings]')");
+    await click("account-settings");
+    await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=settings-connectors]')");
+    await click("settings-connectors");
+    await waitFor(
+      cdp,
+      sessionId,
+      "!!document.querySelector('[data-testid=connectors-list]') && document.body.innerText.includes('Gmail')",
+    );
+    await delay(300);
+  };
+  const size = (width, height, mobile) =>
+    cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile },
+      sessionId,
+    );
+  // The sign-in opens a new tab; keep the screenshot on the app.
+  await evaluate(cdp, sessionId, "window.open = () => null");
+  await size(1280, 860, false);
+  await open();
+  await shot(cdp, sessionId, file("desktop-light-list"));
+  await click("connectors-add");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=connectors-catalog]')");
+  await delay(200);
+  await shot(cdp, sessionId, file("desktop-light-catalog"));
+  await click("connectors-pick-notion");
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('[data-testid=connectors-signin-waiting]')",
+  );
+  await delay(200);
+  await shot(cdp, sessionId, file("desktop-light-signin"));
+  await click("connectors-signin-close");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=connectors-list]')");
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
+  await delay(300);
+  await shot(cdp, sessionId, file("desktop-dark-list"));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'light'");
+  await click("connectors-close");
+  await delay(200);
+  await shot(cdp, sessionId, file("desktop-light-settings-row"));
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-close]').click()");
+  await size(390, 844, true);
+  await delay(400);
+  await open();
+  await shot(cdp, sessionId, file("mobile-light-list"));
+}
+
 let failed = false;
 const shotMode = process.env.HERMES_SHOTS ?? "";
 const pageUrl =
@@ -753,6 +812,8 @@ const pageUrl =
     : "http://127.0.0.1:1420";
 const mock = start("node", ["mock/gateway.mjs"], {
   PORT: "8787",
+  // The connectors shots show a sign-in that is still waiting on the browser.
+  ...(shotMode === "connectors" ? { HERMES_MOCK_HOLD_CONNECT: "1" } : {}),
   HERMES_MOCK_ALLOW_ORIGINS: "http://127.0.0.1:1420,http://localhost:1420",
 });
 const vite = start("npx", ["vite", "--host", "127.0.0.1", "--port", "1420", "--strictPort"]);
@@ -787,7 +848,7 @@ try {
       source:
         shotMode === "right-panel"
           ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light');localStorage.setItem('hermes.sidePanel.open','0');localStorage.setItem('hermes.sidePanel.tab','activity')}catch(e){}"
-          : shotMode === "passwords"
+          : shotMode === "passwords" || shotMode === "connectors"
             ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light')}catch(e){}"
             : "try{localStorage.setItem('hermes-bot.locale','en')}catch(e){}",
     },
@@ -800,7 +861,12 @@ try {
     sessionId,
   );
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=demo-login]')");
-  if (shotMode !== "rounded-frame" && shotMode !== "right-panel" && shotMode !== "passwords") {
+  if (
+    shotMode !== "rounded-frame" &&
+    shotMode !== "right-panel" &&
+    shotMode !== "passwords" &&
+    shotMode !== "connectors"
+  ) {
     await shot(cdp, sessionId, new URL("../docs/readme/signin.png", import.meta.url));
   }
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=demo-login]').click()");
@@ -820,6 +886,12 @@ try {
     await shotPasswords(cdp, sessionId);
     cdp.close();
     console.log("passwords screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  if (shotMode === "connectors") {
+    await shotConnectors(cdp, sessionId);
+    cdp.close();
+    console.log("connectors screenshots written");
     throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
   }
   if (shotMode === "file-viewer") {

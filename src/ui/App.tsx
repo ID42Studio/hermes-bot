@@ -39,6 +39,7 @@ import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
 import { About } from "./about";
 import { PasswordsWindow } from "./passwords";
+import { ConnectorsWindow } from "./connectors";
 import { IndicatorGallery } from "./indicator-gallery";
 
 function useHashGallery(hash: string): boolean {
@@ -65,6 +66,7 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [passwordsOpen, setPasswordsOpen] = useState(false);
+  const [connectorsOpen, setConnectorsOpen] = useState(false);
   /** A switch that waits for the user to confirm, because a bot is busy. */
   const [switchTarget, setSwitchTarget] = useState<{
     kind: "gateway" | "connection";
@@ -976,6 +978,7 @@ export function App() {
           }}
           onAbout={() => setAboutOpen(true)}
           onPasswords={() => setPasswordsOpen(true)}
+          onConnectors={() => setConnectorsOpen(true)}
           onClose={() => chat.setSettingsOpen(false)}
           onSave={async (credentials) => {
             const failure = await chat.connectWith(credentials);
@@ -1035,6 +1038,18 @@ export function App() {
           profiles={chat.profiles}
           profile={chat.profile}
           onClose={() => setPasswordsOpen(false)}
+        />
+      ) : null}
+      {connectorsOpen ? (
+        <ConnectorsWindow
+          key={chat.gatewayRoute}
+          t={t}
+          request={chat.vaultRequest}
+          connected={chat.status === "open"}
+          gatewayName={chat.activeGateway?.label ?? hostOf(chat.serverUrl)}
+          profiles={chat.profiles}
+          profile={chat.profile}
+          onClose={() => setConnectorsOpen(false)}
         />
       ) : null}
       {aboutOpen ? (

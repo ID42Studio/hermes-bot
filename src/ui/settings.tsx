@@ -37,6 +37,8 @@ export function Settings(props: {
   onAbout: () => void;
   /** Opens Passwords & Logins for the open gateway. */
   onPasswords?: () => void;
+  /** Opens Connectors for the open gateway. */
+  onConnectors?: () => void;
   onClose: () => void;
   onSave: (credentials: { serverUrl: string; username: string; password: string }) => Promise<void>;
   /** The host's gateways; the section shows only when there is more than one. */
@@ -195,6 +197,26 @@ export function Settings(props: {
                 <small>
                   {props
                     .t("passwords.openHint")
+                    .replace("{name}", gatewayName ?? hostOf(props.serverUrl))}
+                </small>
+              </span>
+              <span className="about-row-go">
+                <span aria-hidden="true">›</span>
+              </span>
+            </button>
+          ) : null}
+          {props.onConnectors ? (
+            <button
+              type="button"
+              className="about-row"
+              data-testid="settings-connectors"
+              onClick={props.onConnectors}
+            >
+              <span>
+                <strong>{props.t("connectors.open")}</strong>
+                <small>
+                  {props
+                    .t("connectors.openHint")
                     .replace("{name}", gatewayName ?? hostOf(props.serverUrl))}
                 </small>
               </span>
