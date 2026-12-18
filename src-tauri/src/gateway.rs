@@ -873,13 +873,12 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         ["sessions"] | ["sessions", "search"] => is(&[Method::GET]),
         ["sessions", _] => is(&[Method::GET, Method::PATCH]),
         ["sessions", _, "export"] => is(&[Method::GET]),
-        // Memory: list a bot's entries, read one whole, delete one, or clear
-        // the files. Editing an entry and switching the memory provider stay
-        // in Hermes Agent.
+        // Memory: list a bot's entries, read, edit or delete one, or clear
+        // the files. Switching the memory provider stays in Hermes Agent.
         ["memory"] => is(&[Method::GET]),
         ["memory", "reset"] => is(&[Method::POST]),
         ["learning", "graph"] => is(&[Method::GET]),
-        ["learning", "node"] => is(&[Method::GET, Method::DELETE]),
+        ["learning", "node"] => is(&[Method::GET, Method::PUT, Method::DELETE]),
         // Voice input: one recorded clip in, its transcript out. Nothing else under /api/audio.
         ["audio", "transcribe"] => is(&[Method::POST]),
         _ => false,
@@ -1461,7 +1460,7 @@ mod tests {
     }
 
     #[test]
-    fn memory_routes_list_read_and_delete_only() {
+    fn memory_routes_list_read_edit_and_delete_only() {
         assert!(allowed_api_path("GET", "/api/memory?profile=ada").is_ok());
         assert!(allowed_api_path("POST", "/api/memory/reset?profile=ada").is_ok());
         assert!(allowed_api_path("GET", "/api/learning/graph?profile=ada").is_ok());
@@ -1471,8 +1470,9 @@ mod tests {
         )
         .is_ok());
         assert!(allowed_api_path("DELETE", "/api/learning/node?profile=ada").is_ok());
-        // No edits, no provider switch, no provider setup from the app.
-        assert!(allowed_api_path("PUT", "/api/learning/node").is_err());
+        assert!(allowed_api_path("PUT", "/api/learning/node?profile=ada").is_ok());
+        // No provider switch and no provider setup from the app.
+        assert!(allowed_api_path("POST", "/api/learning/node").is_err());
         assert!(allowed_api_path("PUT", "/api/memory/provider").is_err());
         assert!(allowed_api_path("PUT", "/api/memory/providers/honcho/config").is_err());
         assert!(allowed_api_path("GET", "/api/memory/reset").is_err());

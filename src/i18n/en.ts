@@ -835,7 +835,7 @@ export const en = {
   // Memory tab of the conversation panel (src/ui/memory-pane.tsx).
   "memory.tab": "Memory",
   "memory.intro":
-    "What this bot saved to remember between conversations. It reads this when a conversation starts, so what you delete is gone from the next one.",
+    "What this bot saved to remember between conversations. It reads this when a conversation starts, so what you edit or delete counts from the next one.",
   "memory.refresh": "Refresh",
   "memory.loading": "Loading memory…",
   "memory.unsupported":
@@ -855,6 +855,17 @@ export const en = {
   "memory.cleared": "Memory cleared. The next conversation starts without it.",
   "memory.stale": "This memory changed since the list opened. The list is up to date now.",
   "memory.slow": "Still deleting. The gateway waits for the bot to finish writing its memory.",
+  "memory.edit": "Edit",
+  "memory.editLabel": "Memory text",
+  "memory.save": "Save",
+  "memory.saving": "Saving…",
+  "memory.saved": "Memory saved. The bot uses the new text from the next conversation.",
+  "memory.tooLong":
+    "This text makes the bot's memory too long. Shorten it, or delete another memory first.",
+  "memory.editEmpty": "A memory cannot be empty. To remove it, use Delete.",
+  "memory.editDelimiter":
+    "A line with only § separates memories. Remove it to keep this as one memory.",
+  "memory.slowSave": "Still saving. The gateway waits for the bot to finish writing its memory.",
   // End of the Memory tab block.
   "onboarding.advanced": "Language and diagnostics",
   "bot.shapeNote":

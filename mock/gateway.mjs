@@ -553,11 +553,9 @@ async function handleMemory(req, res, state, url, path) {
     });
     return true;
   }
-  if (path === "/api/learning/node" && (method === "GET" || method === "DELETE")) {
-    const id =
-      method === "GET"
-        ? (url.searchParams.get("id") ?? "")
-        : String((await readBody(req)).id ?? "");
+  if (path === "/api/learning/node" && ["GET", "PUT", "DELETE"].includes(method)) {
+    const body = method === "GET" ? {} : await readBody(req);
+    const id = method === "GET" ? (url.searchParams.get("id") ?? "") : String(body.id ?? "");
     const fingerprint = id.split(":")[3] ?? "";
     const card = memoryCards(state, profile).find((row) => row.fingerprint === fingerprint);
     if (!card) {
@@ -571,6 +569,27 @@ async function handleMemory(req, res, state, url, path) {
       return true;
     }
     const list = files[card.source];
+    const name = card.source === "memory" ? "MEMORY.md" : "USER.md";
+    if (method === "PUT") {
+      const content = String(body.content ?? "").trim();
+      if (!content) {
+        sendJson(res, 400, { detail: "empty memory — use delete to remove it" });
+        return true;
+      }
+      // memory_tool's budgets: 2,200 characters for MEMORY.md, 1,375 for USER.md.
+      const limit = card.source === "memory" ? 2200 : 1375;
+      const next = list.map((text) => (text === card.text ? content : text));
+      const total = next.join("\n§\n").length;
+      if (total > limit) {
+        sendJson(res, 400, {
+          detail: `Replacement would put memory at ${total.toLocaleString("en")}/${limit.toLocaleString("en")} chars. Shorten the new content.`,
+        });
+        return true;
+      }
+      files[card.source] = next;
+      sendJson(res, 200, { ok: true, message: `updated memory in ${name}` });
+      return true;
+    }
     list.splice(list.indexOf(card.text), 1);
     sendJson(res, 200, {
       ok: true,
