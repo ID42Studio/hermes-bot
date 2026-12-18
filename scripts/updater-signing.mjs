@@ -153,8 +153,19 @@ export async function verifyUpdaterFile(path, signatureText, publicKeyText) {
 export function checkPrivateKeyShape(value) {
   const text = (value ?? "").trim();
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) {
+    // Only the shape is reported, never the content.
+    const lines = text.split(/\r?\n/).length;
+    const odd = text.search(/[^A-Za-z0-9+/=]/);
+    const padding = text.indexOf("=");
+    const shape = [
+      `${text.length} characters on ${lines} line${lines === 1 ? "" : "s"}`,
+      odd >= 0 ? `a character that is not base64 at position ${odd}` : "",
+      padding >= 0 && padding < text.length - 2 ? `"=" at position ${padding}, before the end` : "",
+    ]
+      .filter(Boolean)
+      .join("; ");
     throw new Error(
-      "TAURI_SIGNING_PRIVATE_KEY is not one base64 block. Paste only the content of the .key file, once, with nothing before or after it.",
+      `TAURI_SIGNING_PRIVATE_KEY is not one base64 block (${shape}). A Tauri key is one line of about 350 characters ending in "=". Paste only the content of the .key file, once, with nothing before or after it.`,
     );
   }
   const lines = Buffer.from(text, "base64").toString("utf8").split(/\r?\n/);
