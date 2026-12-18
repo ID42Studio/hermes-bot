@@ -89,14 +89,15 @@ The account footer names the open connection or gateway. The account menu lists 
 - System notifications, which Settings can turn off.
 - Light, dark, or match the system. English and Brazilian Portuguese.
 - A tray icon (desktop) that shows the busiest bot's avatar while it works, and a Recent bots menu with each bot's state.
-- About Hermes Bot, with the app version, the platform, the gateway version and a "Copy details" report for issues.
+- About Hermes Bot, a section of Settings, with the app version, the platform, the gateway version and a "Copy details" report for issues. The About row in Settings says when a new version is waiting.
+- Keyboard shortcuts: Ctrl+K to jump to a bot, room or gateway, Ctrl+N for a new conversation, Ctrl+F to search the chat, Ctrl+Shift+T for Activity. Ctrl+/ (or Settings > General > Keyboard shortcuts) lists them all; on macOS Cmd stands for Ctrl.
 
 **Gateways and connections**
 
 - Every gateway registered on the host shows up after one sign-in. The account menu and Settings switch between them. If a reply is still running, the app asks first.
 - Coming back to a gateway marks the chats and rooms that moved while another one was open.
 - Saved connections to other hosts, each with its own sign-in. Settings > Connections renames, recolors, disconnects or removes them.
-- Settings > Model provider saves the provider key and the main model on the gateway. The app does not keep the key.
+- Settings > Model and gateways saves the provider key and the main model on the gateway. The app does not keep the key.
 
 **What a bot can reach**
 
@@ -237,7 +238,7 @@ To try the interface on its own, use the browser preview in [Development](#devel
 | Gateway address and user | Sign in, or Settings, Account. Save and reconnect asks for the password.                                                                                                                                                                                                                    |
 | Password                 | System keychain, one entry per saved connection. `HERMES_BOT_SECRET_BACKEND=file` stores it in a private file (mode `0600` on Unix, an access list for only your user and SYSTEM on Windows). A missing keychain uses that file, and Settings › Account marks each connection stored there. |
 | Saved connections        | Settings > Connections. `connections.json` in the app data directory lists them, with no secrets.                                                                                                                                                                                           |
-| Gateway in use           | Account menu or Settings > Gateways, or Ctrl+Shift+1 to 9. The list lives on the host; the app keeps only which one was last open.                                                                                                                                                          |
+| Gateway in use           | Account menu or Settings > Model and gateways, or Ctrl+Shift+1 to 9. The list lives on the host; the app keeps only which one was last open.                                                                                                                                                |
 | Provider key, main model | Settings > Model provider. Saved on the gateway, not on the device.                                                                                                                                                                                                                         |
 | Connectors, logins, MCP  | Edit bot > Access, per bot. Saved on the gateway. Accounts, passwords and tokens never come back to the app.                                                                                                                                                                                |
 | Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                                                                                                                                                                            |

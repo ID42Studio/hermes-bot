@@ -24,6 +24,7 @@ import {
   AccessSection,
   AccessSubHead,
   IntegrationRow,
+  LetterMark,
   type RowAction,
   type StatusTone,
 } from "./integration-row";
@@ -374,11 +375,7 @@ function ItemRow(props: {
   return (
     <IntegrationRow
       testId={`passwords-item-${item.id}`}
-      mark={
-        <span className="access-mark" aria-hidden="true">
-          {(site.replace(/^www\./, "") || item.label).slice(0, 1).toUpperCase()}
-        </span>
-      }
+      mark={<LetterMark name={site.replace(/^www\./, "") || item.label} />}
       title={item.label}
       status={
         local
@@ -433,6 +430,7 @@ function ManagerRow(props: {
   return (
     <IntegrationRow
       testId={`passwords-manager-${source.name}`}
+      mark={<LetterMark name={source.displayName} />}
       title={source.displayName}
       dimmed={state === "off"}
       status={{ tone: MANAGER_TONE[state] ?? "neutral", label: t(`passwords.manager.${state}`) }}

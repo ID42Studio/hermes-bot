@@ -12,7 +12,12 @@ import {
 } from "./pending-action";
 import { useTheme, type Theme } from "./theme";
 import { InsecureServerNote } from "./insecure-server-note";
-import { useAppVersion } from "./about";
+import { AboutSection, useAppVersion } from "./about";
+import type { Updater } from "./useUpdater";
+import type { UpdatePhase } from "../updater/policy";
+import { detectPlatform } from "../about/info";
+import { keyLabels, SHORTCUTS } from "./shortcuts";
+import { phoneApp } from "./phone-nav";
 import type { HostGateways } from "../gateways";
 import { findGateway } from "../gateways";
 import { GatewaysSection } from "./gateways-ui";
@@ -21,9 +26,10 @@ import type { ConnectionBook } from "../connections";
 import { ChevronLeftIcon } from "./icons";
 import { hostOf } from "./app-shared";
 import {
+  aboutSummary,
   accountSummary,
   generalSummary,
-  nextSection,
+  parentSection,
   type SettingsSection,
 } from "./settings-sections";
 
@@ -41,7 +47,10 @@ export function Settings(props: {
   onDebug: (enabled: boolean) => void;
   notifyEnabled: boolean;
   onNotify: (enabled: boolean) => void;
-  onAbout: () => void;
+  /** For About: whether the gateway answers, and the open gateway's name. */
+  connected: boolean;
+  /** The desktop app's updater; About's Updates row and the row's note need it. */
+  updater?: Updater;
   /**
    * Opens the Access tab of Edit bot for the open bot: its connectors,
    * passwords and MCP servers. Absent when no bot is open (a room).
@@ -98,6 +107,7 @@ export function Settings(props: {
     if (busy) return;
     props.onClose();
   };
+  const parent = parentSection(section);
   const back = () => {
     if (busy) return;
     if (dirty) {
@@ -106,12 +116,12 @@ export function Settings(props: {
       setUser(props.username);
     }
     action.setError("");
-    setSection("home");
+    setSection(parent === "close" ? "home" : parent);
   };
   /** Escape and the backdrop: a section goes back to the list first. */
   const dismiss = () => {
     if (busy) return;
-    if (nextSection(section) === "close") close();
+    if (parent === "close") close();
     else back();
   };
   const titles: Record<SettingsSection, string> = {
@@ -119,7 +129,10 @@ export function Settings(props: {
     general: t("settings.sectionGeneral"),
     account: t("settings.sectionAccount"),
     gateway: t("settings.sectionGateway"),
+    about: t("settings.sectionAbout"),
+    shortcuts: t("shortcuts.title"),
   };
+  const update = updateNote(t, props.updater?.phase);
   const languageLabel = props.locale === "pt-BR" ? t("settings.langPt") : t("settings.langEn");
   const themeLabel =
     theme === "light"
@@ -170,10 +183,13 @@ export function Settings(props: {
         <nav className="settings-nav" aria-label={t("settings.about")}>
           <SectionRow
             testId="settings-about"
-            title={t("app.name")}
-            summary={t("about.version").replace("{version}", version.app)}
-            go={t("about.open")}
-            onOpen={props.onAbout}
+            title={t("about.open")}
+            summary={aboutSummary({
+              version: t("about.version").replace("{version}", version.app),
+              available: update,
+            })}
+            badge={Boolean(update)}
+            onOpen={() => setSection("about")}
           />
         </nav>
       </>
@@ -224,8 +240,31 @@ export function Settings(props: {
           </p>
         ) : null}
         <p className="note">{t("settings.preferencesNote")}</p>
+        {phoneApp() ? null : (
+          <nav className="settings-nav" aria-label={t("settings.shortcutsRow")}>
+            <SectionRow
+              testId="settings-open-shortcuts"
+              title={t("settings.shortcutsRow")}
+              summary={t("settings.shortcutsHint")}
+              onOpen={() => setSection("shortcuts")}
+            />
+          </nav>
+        )}
       </div>
     );
+  } else if (section === "about") {
+    content = (
+      <AboutSection
+        t={t}
+        locale={props.locale}
+        serverUrl={props.serverUrl}
+        gatewayName={gatewayName}
+        connected={props.connected}
+        updater={props.updater}
+      />
+    );
+  } else if (section === "shortcuts") {
+    content = <ShortcutSheet t={t} />;
   } else if (section === "gateway") {
     content = (
       <div className="settings-page" data-testid="settings-gateway">
@@ -395,7 +434,7 @@ export function Settings(props: {
                 onClick={back}
               >
                 <ChevronLeftIcon />
-                <span>{t("settings.title")}</span>
+                <span>{parent === "close" ? titles.home : titles[parent]}</span>
               </button>
             </div>
           )}
@@ -434,13 +473,59 @@ export function Settings(props: {
   );
 }
 
-/** One row of the Settings list: a section, the bot's access or About. */
+/**
+ * The About row's note while an update waits: available, downloading or
+ * installed. Hidden with "Later" on the sidebar card, it still shows here.
+ */
+function updateNote(
+  t: (key: MessageKey) => string,
+  phase: UpdatePhase | undefined,
+): string | undefined {
+  if (!phase) return undefined;
+  if (phase.kind === "available")
+    return t("settings.updateAvailable").replace("{version}", phase.version);
+  if (phase.kind === "downloading")
+    return t("settings.updateDownloading").replace("{version}", phase.version);
+  if (phase.kind === "ready") return t("settings.updateReady").replace("{version}", phase.version);
+  return undefined;
+}
+
+/** Settings > General > Keyboard shortcuts, also on Ctrl+/. */
+function ShortcutSheet(props: { t: (key: MessageKey) => string }) {
+  const { t } = props;
+  const mac =
+    detectPlatform(typeof navigator === "undefined" ? "" : navigator.userAgent, false).os ===
+    "macos";
+  return (
+    <div className="settings-page shortcut-sheet" data-testid="settings-shortcuts">
+      {SHORTCUTS.map((group) => (
+        <section key={group.group} aria-labelledby={`shortcuts-${group.group}`}>
+          <h3 id={`shortcuts-${group.group}`}>{t(group.group)}</h3>
+          <dl>
+            {group.items.map((item) => (
+              <div key={item.label}>
+                <dt>{t(item.label)}</dt>
+                <dd>
+                  {keyLabels(item.keys, mac).map((key, index) => (
+                    <kbd key={index}>{key}</kbd>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** One row of the Settings list: a section, or the bot's access. */
 function SectionRow(props: {
   testId: string;
   title: string;
   summary: string;
-  /** Text before the arrow, for a row that opens another window. */
-  go?: string;
+  /** An accent dot, as on the update card, for something new. */
+  badge?: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -455,7 +540,7 @@ function SectionRow(props: {
         <small>{props.summary}</small>
       </span>
       <span className="settings-nav-go">
-        {props.go ? <span className="settings-nav-go-text">{props.go}</span> : null}
+        {props.badge ? <i className="unread-dot" aria-hidden="true" /> : null}
         <span aria-hidden="true">›</span>
       </span>
     </button>

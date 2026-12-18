@@ -4,6 +4,21 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Ctrl+N (Cmd+N on macOS) starts a new conversation with the open bot.
+- A list of keyboard shortcuts, on Ctrl+/ and in Settings › General › Keyboard shortcuts.
+- Edit bot › Access starts with an index (Connectors · Passwords · MCP) that scrolls to each section.
+- The About row in Settings says when a new version is available, downloading or installed, with the same dot as the sidebar card, so it still shows after Later.
+
+### Changed
+
+- About Hermes Bot opens as a section of Settings, with "‹ Settings" like General, Account and the others, instead of a separate window. The account menu and the tray open it there too.
+- Settings › Gateway is now Settings › Model and gateways. Provider slugs without a name on the gateway show a readable name ("Ollama Cloud" instead of `ollama-cloud`).
+- While Edit bot is open, the side panel no longer shows the Edit bot button. Back and the footer are the ways out.
+- Password managers and MCP servers have the same letter mark as saved logins, and a row's action stays on the line of its name in the side panel.
+- "New conversation" in Activity has a + icon, like "New schedule". The message field has a label for screen readers.
+
 ## [0.16.1] - 2026-12-18
 
 ### Fixed

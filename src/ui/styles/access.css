@@ -18,6 +18,33 @@
 .bot-access > div[hidden] {
   display: none;
 }
+/* The index at the top of Access: one chip per section, which scrolls to it. */
+.access-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -8px;
+}
+.access-jump .chip {
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.access-jump .chip:hover {
+  background: var(--bg-2);
+}
+.access-part {
+  scroll-margin-top: 8px;
+}
+.access-part:focus {
+  outline: none;
+}
 .access-intro {
   font-size: var(--fs-sm);
 }
@@ -121,7 +148,10 @@
 .access-row-text {
   display: grid;
   gap: 2px;
-  flex: 1 1 150px;
+  /* Small enough that one action and the ⋯ fit beside a mark and a name in
+     the 340px side panel; a longer name truncates instead of pushing the
+     action to its own line. */
+  flex: 1 1 64px;
   min-width: 0;
 }
 .access-row-title {

@@ -1,15 +1,20 @@
 /**
  * Settings opens on a short list of sections. Each section opens in place of
  * the list, with a way back, instead of one long scroll or a window on top.
+ * About is a section too, so it looks and goes back like the others.
+ * Keyboard shortcuts open from General, and go back there.
  */
-export type SettingsSection = "home" | "general" | "account" | "gateway";
+export type SettingsSection = "home" | "general" | "account" | "gateway" | "about" | "shortcuts";
 
 /**
- * Where Escape, the Android back key or the backdrop lead: from a section back
- * to the list, from the list out of Settings ("close").
+ * Where Back, Escape, the Android back key or the backdrop lead: from a
+ * section back to the list (from the shortcuts back to General), and from the
+ * list out of Settings ("close").
  */
-export function nextSection(current: SettingsSection): SettingsSection | "close" {
-  return current === "home" ? "close" : "home";
+export function parentSection(current: SettingsSection): SettingsSection | "close" {
+  if (current === "home") return "close";
+  if (current === "shortcuts") return "general";
+  return "home";
 }
 
 /** "Português (Brasil) · Light": the General row's summary. */
@@ -24,4 +29,13 @@ export function generalSummary(parts: { language: string; theme: string }): stri
 export function accountSummary(parts: { connection?: string; who: string; host: string }): string {
   const where = [parts.who, parts.host].filter(Boolean).join("@");
   return [parts.connection ?? "", where].filter(Boolean).join(" · ");
+}
+
+/**
+ * The About row's summary: the running version, and the new one when the
+ * updater found it ("Version 0.16.0 · 0.16.1 available"), so a hidden update
+ * card still shows in Settings.
+ */
+export function aboutSummary(parts: { version: string; available?: string }): string {
+  return parts.available ? `${parts.version} · ${parts.available}` : parts.version;
 }

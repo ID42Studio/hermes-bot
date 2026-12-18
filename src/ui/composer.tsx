@@ -543,6 +543,7 @@ export function Composer(props: {
       <textarea
         ref={box}
         data-testid="composer"
+        aria-label={t("chat.messageLabel")}
         rows={2}
         value={text}
         placeholder={props.placeholder}

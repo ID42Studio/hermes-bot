@@ -9,6 +9,8 @@ import { useOverlay } from "./overlays";
  *
  * The edit button carries a pencil and a word: the gear in the sidebar footer
  * is the app's settings, and two gears for two different things read as one.
+ * While Edit bot is open the button hides: the form's Back and its footer
+ * are the ways out, and a button that does nothing there is one exit too many.
  *
  * In a frameless desktop window the window buttons sit above the panel's
  * top-right corner. There the panel's own × is hidden (see styles.css) and the
@@ -41,18 +43,19 @@ export function SidePanel(props: {
         <div className="side-identity" data-testid="panel-identity" data-tauri-drag-region>
           {props.identity}
         </div>
-        <button
-          type="button"
-          className={props.settings ? "ghost side-edit selected" : "ghost side-edit"}
-          data-testid="panel-settings"
-          aria-pressed={props.settings}
-          aria-label={props.settingsLabel}
-          title={props.settingsLabel}
-          onClick={props.onSettings}
-        >
-          <PencilIcon />
-          <span>{props.settingsLabel}</span>
-        </button>
+        {props.settings ? null : (
+          <button
+            type="button"
+            className="ghost side-edit"
+            data-testid="panel-settings"
+            aria-label={props.settingsLabel}
+            title={props.settingsLabel}
+            onClick={props.onSettings}
+          >
+            <PencilIcon />
+            <span>{props.settingsLabel}</span>
+          </button>
+        )}
         <button
           type="button"
           className="ghost panel-close"

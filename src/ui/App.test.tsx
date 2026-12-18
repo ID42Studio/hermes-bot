@@ -79,9 +79,11 @@ async function submit(form: HTMLElement) {
   });
 }
 
-async function press(key: string) {
+async function press(key: string, init: KeyboardEventInit = {}) {
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+    );
   });
 }
 
@@ -255,15 +257,16 @@ describe("App against the mock gateway", () => {
     expect(find("side-panel")).toBeNull();
   });
 
-  it("opens the bot settings from the panel gear and goes back", async () => {
+  it("opens the bot settings from the panel and goes back with Back", async () => {
     await demoSignIn();
     await click(get("panel-toggle"));
     await click(get("panel-settings"));
-    expect(get("panel-settings").getAttribute("aria-pressed")).toBe("true");
     await waitFor(() => find("edit-bot-form") !== null, "the bot settings");
     expect(find("panel-tab-activity")).toBeNull();
+    // Back and the footer are the ways out; the Edit bot button hides.
+    expect(find("panel-settings")).toBeNull();
 
-    await click(get("panel-settings"));
+    await click(get("panel-back"));
     expect(find("edit-bot-form")).toBeNull();
     expect(find("panel-tab-activity")).not.toBeNull();
   });
@@ -648,17 +651,30 @@ describe("App against the mock gateway", () => {
     expect(get("about-notes").getAttribute("href")).toBe(
       `https://github.com/ID42Studio/hermes-bot/releases/tag/v${__APP_VERSION__}`,
     );
-    await click(get("about-close"));
+    // About opens as a section of Settings, with a way back to the list.
+    expect(document.getElementById("settings-title")?.textContent).toBe("About");
+    await click(get("settings-back"));
     expect(find("about")).toBeNull();
-
-    await click(byLabel("Settings"));
-    await waitFor(() => find("settings") !== null, "the settings dialog");
-    expect(get("settings-about").textContent).toContain(`Version ${__APP_VERSION__}`);
+    expect(find("settings-about")?.textContent).toContain(`Version ${__APP_VERSION__}`);
     await click(get("settings-about"));
-    await waitFor(() => find("about") !== null, "the about dialog over settings");
-    await click(get("about-close"));
-    expect(find("about")).toBeNull();
-    expect(find("settings")).not.toBeNull();
+    await waitFor(() => find("about") !== null, "About again");
+    await click(get("settings-close"));
+    expect(find("settings")).toBeNull();
+  });
+
+  it("lists the shortcuts on Ctrl+/ and starts a conversation on Ctrl+N", async () => {
+    await demoSignIn();
+    await press("/", { ctrlKey: true, code: "Slash" });
+    await waitFor(() => find("settings-shortcuts") !== null, "the shortcut list");
+    expect(document.getElementById("settings-title")?.textContent).toBe("Keyboard shortcuts");
+    await click(get("settings-close"));
+
+    expect(host.querySelector(".topbar .titles span")?.textContent).toBe("Continuous chat");
+    await press("n", { ctrlKey: true });
+    await waitFor(
+      () => host.querySelector(".topbar .titles span")?.textContent === "New conversation",
+      "the new conversation",
+    );
   });
 
   it("asks before signing out, and cancel keeps the session", async () => {

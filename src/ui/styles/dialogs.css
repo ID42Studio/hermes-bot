@@ -571,10 +571,6 @@ button.quiet.danger-text {
   flex: none;
   color: var(--text-muted);
 }
-.settings-nav-go-text {
-  color: var(--link);
-  font-size: var(--fs-sm);
-}
 .settings-nav-go > span[aria-hidden] {
   font-size: var(--fs-lg);
   line-height: 1;
@@ -583,6 +579,56 @@ button.quiet.danger-text {
   display: grid;
   gap: 14px;
   min-width: 0;
+}
+/* Settings > General > Keyboard shortcuts: groups of "what · keys" rows. */
+.shortcut-sheet section {
+  display: grid;
+  gap: 6px;
+}
+.shortcut-sheet h3 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.shortcut-sheet dl {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.shortcut-sheet dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: var(--fs-md);
+}
+.shortcut-sheet dl > div + div {
+  border-top: 1px solid var(--border);
+}
+.shortcut-sheet dt {
+  min-width: 0;
+  color: var(--text);
+}
+.shortcut-sheet dd {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+  margin: 0;
+}
+.shortcut-sheet kbd {
+  min-width: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: center;
 }
 /* Every section keeps the same height, so moving between them does not jump. */
 .modal.settings-modal > form {
