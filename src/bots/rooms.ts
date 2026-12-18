@@ -5,6 +5,8 @@ export interface RoomMember {
   profile: string;
   handle: string;
   display_name: string;
+  /** `{kind: "local", profile}` or a pinned `{kind: "peer", …}` bot of another gateway. */
+  target?: Record<string, unknown> | null;
 }
 
 export interface RoomSummary {
@@ -12,6 +14,22 @@ export interface RoomSummary {
   name: string;
   members: RoomMember[];
   disbanded_at?: number | null;
+  /** Moves on every rename, roster or authority edit; `groups.members.update` fences on it. */
+  revision?: number;
+  authority_gateway_id?: string;
+  authority_epoch?: number;
+}
+
+/** Who answers an unaddressed message: every bot, the lead's pick, or the gateway's router. */
+export type RoomRouting = "everyone" | "lead" | "auto";
+
+export interface RoomContext {
+  purpose: string;
+  notes: string;
+  routing: RoomRouting;
+  lead_member_id: string;
+  /** The gateway reported a routing at all. An older one only keeps purpose and notes. */
+  routable: boolean;
 }
 
 export interface RoomLogEvent {
@@ -52,6 +70,10 @@ export interface RoomSupport {
   discard: boolean;
   context: boolean;
   download: boolean;
+  /** Add and remove bots of a room that already exists. */
+  members: boolean;
+  /** Seat a bot of another gateway on this host (it mints the grant, this one binds it). */
+  peer: boolean;
 }
 
 export function roomSupport(methods: unknown): RoomSupport {
@@ -69,6 +91,9 @@ export function roomSupport(methods: unknown): RoomSupport {
     discard: has("groups.discard"),
     context: has("groups.context"),
     download: has("groups.attachment.download"),
+    members: has("groups.members.update"),
+    // The invite itself runs on the other gateway; that one is asked when the user picks it.
+    peer: has("groups.members.update") && has("groups.peer.register"),
   };
 }
 
@@ -172,4 +197,209 @@ export function mergeRoomEvents(
     else next.push(event);
   }
   return next;
+}
+
+const ROUTINGS: readonly RoomRouting[] = ["everyone", "lead", "auto"];
+
+/** `groups.state`'s `context`, read defensively. */
+export function roomContext(value: unknown): RoomContext {
+  const row = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const text = (key: string) => (typeof row[key] === "string" ? (row[key] as string) : "");
+  const routing = ROUTINGS.find((mode) => mode === row.routing) ?? "everyone";
+  return {
+    purpose: text("purpose"),
+    notes: text("notes"),
+    routing,
+    lead_member_id: routing === "lead" ? text("lead_member_id") : "",
+    routable: typeof row.routing === "string",
+  };
+}
+
+/**
+ * `groups.context` params. The gateway needs an `event_id` (a retry of the same
+ * save is idempotent). Routing goes only to a gateway that reported one: an older
+ * gateway takes purpose and notes alone.
+ */
+export function roomContextParams(context: RoomContext, eventId: string): Record<string, unknown> {
+  const params: Record<string, unknown> = {
+    event_id: eventId,
+    purpose: context.purpose,
+    notes: context.notes,
+  };
+  if (context.routable) {
+    params.routing = context.routing;
+    params.lead_member_id = context.routing === "lead" ? context.lead_member_id : "";
+  }
+  return params;
+}
+
+export function contextProblem(context: RoomContext): "lead" | null {
+  return context.routing === "lead" && !context.lead_member_id ? "lead" : null;
+}
+
+export function isPeerMember(member: RoomMember): boolean {
+  return (member.target as { kind?: unknown } | null | undefined)?.kind === "peer";
+}
+
+/** The roster row as `groups.members.update` takes it: the five fields `validate_roster` knows. */
+export function rosterRow(member: RoomMember): Record<string, unknown> {
+  const row: Record<string, unknown> = {
+    member_id: member.member_id,
+    profile: member.profile,
+    handle: member.handle,
+  };
+  if (member.display_name) row.display_name = member.display_name;
+  if (member.target && typeof member.target === "object") row.target = { ...member.target };
+  return row;
+}
+
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+
+/** A room identifier from free text: what `validate_roster` accepts, or a fallback. */
+function identifierFrom(value: string, fallback: string): string {
+  const cleaned = value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9._:-]+/g, "-")
+    .replace(/^[^a-z0-9]+/, "")
+    .replace(/-+$/, "")
+    .slice(0, 48);
+  return IDENTIFIER.test(cleaned) ? cleaned : fallback;
+}
+
+/** `base`, or `base-2`, `base-3`… when the room already uses it (case-insensitive, like the gateway). */
+function unique(base: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map((item) => item.toLowerCase()));
+  used.add("all");
+  used.add("everyone");
+  if (!used.has(base.toLowerCase())) return base;
+  for (let index = 2; ; index += 1) {
+    const next = `${base}-${index}`;
+    if (!used.has(next.toLowerCase())) return next;
+  }
+}
+
+/**
+ * The roster after an edit: the members kept, in their order and with their ids
+ * (a member's id names its turns in the log), then the local bots added. A new
+ * seat never takes an id or handle another member already has.
+ */
+export function editedRoster(
+  current: RoomMember[],
+  keep: ReadonlySet<string>,
+  add: { name: string; display_name?: string }[],
+): RoomMember[] {
+  const next = current.filter((member) => keep.has(member.member_id));
+  for (const profile of add) {
+    if (next.some((member) => !isPeerMember(member) && member.profile === profile.name)) continue;
+    const seat = roomMember(profile);
+    seat.member_id = unique(
+      seat.member_id,
+      next.map((member) => member.member_id),
+    );
+    seat.handle = unique(
+      seat.handle,
+      next.map((member) => member.handle),
+    );
+    next.push(seat);
+  }
+  return next;
+}
+
+export function rosterProblem(next: RoomMember[]): "count" | null {
+  return next.length < 2 || next.length > 6 ? "count" : null;
+}
+
+/** What the other gateway's `groups.capabilities` says about lending one of its bots. */
+export interface RoomLink {
+  enabled: boolean;
+  reason: string;
+  catalog: Record<string, unknown> | null;
+}
+
+export function roomLink(value: unknown): RoomLink {
+  const row = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const catalog =
+    row.catalog && typeof row.catalog === "object"
+      ? (row.catalog as Record<string, unknown>)
+      : null;
+  const enabled =
+    row.enabled === true &&
+    catalog !== null &&
+    typeof catalog.installation_id === "string" &&
+    typeof catalog.catalog_digest === "string";
+  return {
+    enabled,
+    reason: enabled ? "" : typeof row.reason === "string" ? row.reason : "",
+    catalog: enabled ? catalog : null,
+  };
+}
+
+/**
+ * The pinned seat of another gateway's bot. The home binds the grant to exactly
+ * this target, so it repeats that gateway's installation id and catalog digest.
+ */
+export function peerMember(
+  current: RoomMember[],
+  input: { gateway: string; profile: string; label: string; catalog: Record<string, unknown> },
+): RoomMember {
+  const base = identifierFrom(input.label || input.profile, identifierFrom(input.profile, "bot"));
+  const gateway = identifierFrom(input.gateway, "gateway");
+  return {
+    member_id: unique(
+      `${gateway}.${identifierFrom(input.profile, "bot")}`,
+      current.map((m) => m.member_id),
+    ),
+    profile: input.profile,
+    handle: unique(
+      base,
+      current.map((member) => member.handle),
+    ),
+    display_name: input.label || input.profile,
+    target: {
+      kind: "peer",
+      peer_id: gateway,
+      installation_id: String(input.catalog.installation_id),
+      profile: input.profile,
+      capability_digest: String(input.catalog.catalog_digest),
+    },
+  };
+}
+
+/** `groups.peer.invite` on the bot's gateway: a grant scoped to this room and seat. */
+export function peerInviteParams(room: RoomSummary, member: RoomMember): Record<string, unknown> {
+  return {
+    profile: member.profile,
+    room_id: room.room_id,
+    member_id: member.member_id,
+    home_install_id: room.authority_gateway_id ?? "",
+    authority_gateway_id: room.authority_gateway_id ?? "",
+    authority_epoch: room.authority_epoch ?? 0,
+  };
+}
+
+/** `groups.peer.register` on the room's gateway, from the invitation's answer. */
+export function peerRegisterParams(
+  roomId: string,
+  member: RoomMember,
+  invitation: unknown,
+): Record<string, unknown> {
+  const row =
+    invitation && typeof invitation === "object" ? (invitation as Record<string, unknown>) : {};
+  const endpoint =
+    row.endpoint && typeof row.endpoint === "object"
+      ? (row.endpoint as Record<string, unknown>)
+      : {};
+  if (typeof row.grant !== "string" || !row.grant || typeof endpoint.url !== "string") {
+    throw new Error("The other gateway did not return an invitation.");
+  }
+  return {
+    room_id: roomId,
+    member_id: member.member_id,
+    target_url: endpoint.url,
+    target_profile: typeof row.target_profile === "string" ? row.target_profile : member.profile,
+    grant: row.grant,
+    catalog: row.catalog,
+  };
 }

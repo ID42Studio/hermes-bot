@@ -19,6 +19,8 @@ const FULL = [
   "groups.discard",
   "groups.context",
   "groups.attachment.download",
+  "groups.members.update",
+  "groups.peer.register",
 ];
 
 describe("room capabilities", () => {
@@ -40,7 +42,18 @@ describe("room capabilities", () => {
       discard: true,
       context: true,
       download: true,
+      members: true,
+      peer: true,
     });
+  });
+
+  it("offers an invite only when this gateway can both edit the roster and bind a grant", () => {
+    expect(roomSupport([...CORE, "groups.peer.register"]).peer).toBe(false);
+    expect(roomSupport([...CORE, "groups.members.update"]).peer).toBe(false);
+    expect(roomSupport([...CORE, "groups.members.update"]).members).toBe(true);
+    // promote/demote are replica failover, not the room's lead: they surface nothing.
+    const support = roomSupport([...CORE, "groups.promote", "groups.demote"]);
+    expect(Object.values({ ...support, enabled: false }).some(Boolean)).toBe(false);
   });
 
   it("keeps rooms on when an optional action is absent", () => {

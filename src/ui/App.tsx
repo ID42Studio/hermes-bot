@@ -1,4 +1,5 @@
 import { WindowChrome, useWindowFrame } from "./window-frame";
+import { skillsWebappUrl } from "../tasks/links";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { avatarShape, shapeSignalOffset } from "../bots/avatar";
 import { avatarVisualState, strongerVisual, type AvatarVisual } from "../bots/avatar-state";
@@ -858,6 +859,23 @@ export function App() {
                       onRename={(name) => chat.renameRoom(chat.roomId!, name)}
                       onDisband={() => chat.disbandRoom(chat.roomId!)}
                       onAct={(method, params) => chat.roomAct(method, params)}
+                      room={chat.activeRoom}
+                      profiles={chat.profiles}
+                      gateways={
+                        chat.hostGateways
+                          ? allGateways(chat.hostGateways)
+                              .filter((row) => row.id !== chat.gatewayRoute)
+                              .map((row) => ({
+                                id: row.id,
+                                label: row.label || hostOf(chat.serverUrl),
+                              }))
+                          : []
+                      }
+                      onLoadContext={() => chat.loadRoomContext(chat.roomId!)}
+                      onSaveContext={(context) => chat.saveRoomContext(chat.roomId!, context)}
+                      onSaveMembers={(members) => chat.updateRoomMembers(chat.roomId!, members)}
+                      onListPeerBots={(route) => chat.listPeerBots(route)}
+                      onInvite={(bot) => chat.invitePeer(chat.roomId!, bot)}
                     />
                   ) : activeProfile ? (
                     <EditBotDialog
@@ -888,6 +906,10 @@ export function App() {
                         chat.setToolset(activeProfile.name, name, enabled)
                       }
                       mcp={chat.mcpApi(activeProfile.name)}
+                      keys={chat.keysApi(activeProfile.name)}
+                      skillsUrl={
+                        chat.serverUrl ? skillsWebappUrl(chat.serverUrl, activeProfile.name) : ""
+                      }
                       access={{
                         request: chat.vaultRequest,
                         connected: chat.status === "open",

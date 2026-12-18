@@ -23,7 +23,9 @@ import { findGateway } from "../gateways";
 import { GatewaysSection } from "./gateways-ui";
 import { ConnectionsSection } from "./connections-ui";
 import type { ConnectionBook } from "../connections";
-import { ChevronLeftIcon } from "./icons";
+import { ChevronLeftIcon, ExternalIcon } from "./icons";
+import { openExternal } from "./open-external";
+import { AGENT_PAGES, agentPageUrl, type AgentPage } from "../agent-links";
 import { hostOf } from "./app-shared";
 import {
   aboutSummary,
@@ -129,6 +131,7 @@ export function Settings(props: {
     general: t("settings.sectionGeneral"),
     account: t("settings.sectionAccount"),
     gateway: t("settings.sectionGateway"),
+    agent: t("agentLinks.title"),
     about: t("settings.sectionAbout"),
     shortcuts: t("shortcuts.title"),
   };
@@ -177,6 +180,16 @@ export function Settings(props: {
               title={t("access.open")}
               summary={t("access.openHint").replace("{bot}", props.botName ?? "")}
               onOpen={props.onAccess}
+            />
+          </nav>
+        ) : null}
+        {props.serverUrl.trim() ? (
+          <nav className="settings-nav" aria-label={t("agentLinks.title")}>
+            <SectionRow
+              testId="settings-open-agent"
+              title={t("agentLinks.open")}
+              summary={t("agentLinks.openHint")}
+              onOpen={() => setSection("agent")}
             />
           </nav>
         ) : null}
@@ -265,6 +278,8 @@ export function Settings(props: {
     );
   } else if (section === "shortcuts") {
     content = <ShortcutSheet t={t} />;
+  } else if (section === "agent") {
+    content = <AgentPages t={t} serverUrl={props.serverUrl} />;
   } else if (section === "gateway") {
     content = (
       <div className="settings-page" data-testid="settings-gateway">
@@ -519,13 +534,58 @@ function ShortcutSheet(props: { t: (key: MessageKey) => string }) {
   );
 }
 
-/** One row of the Settings list: a section, or the bot's access. */
+const AGENT_PAGE_TEXT: Record<AgentPage, { title: MessageKey; hint: MessageKey }> = {
+  plugins: { title: "agentLinks.plugins", hint: "agentLinks.pluginsHint" },
+  market: { title: "agentLinks.market", hint: "agentLinks.marketHint" },
+  messaging: { title: "agentLinks.messaging", hint: "agentLinks.messagingHint" },
+  safety: { title: "agentLinks.safety", hint: "agentLinks.safetyHint" },
+  server: { title: "agentLinks.server", hint: "agentLinks.serverHint" },
+  backup: { title: "agentLinks.backup", hint: "agentLinks.backupHint" },
+  billing: { title: "agentLinks.billing", hint: "agentLinks.billingHint" },
+};
+
+/**
+ * Settings > Open in Hermes: the administration the Bot leaves to the Hermes
+ * Agent web app. Each row opens its page there, in the system browser.
+ */
+function AgentPages(props: { t: (key: MessageKey) => string; serverUrl: string }) {
+  const { t } = props;
+  return (
+    <div className="settings-page" data-testid="settings-agent">
+      <p className="note">{t("agentLinks.note")}</p>
+      <nav className="settings-nav" aria-label={t("agentLinks.title")}>
+        {AGENT_PAGES.map((page) => {
+          const url = agentPageUrl(props.serverUrl, page);
+          return (
+            <SectionRow
+              key={page}
+              testId={`settings-agent-${page}`}
+              title={t(AGENT_PAGE_TEXT[page].title)}
+              summary={t(AGENT_PAGE_TEXT[page].hint)}
+              external
+              label={t("agentLinks.opensInBrowser")}
+              onOpen={() => {
+                if (url) void openExternal(url).catch(() => undefined);
+              }}
+            />
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/** One row of the Settings list: a section, the bot's access, or a page in the Hermes Agent. */
 function SectionRow(props: {
   testId: string;
   title: string;
   summary: string;
   /** An accent dot, as on the update card, for something new. */
   badge?: boolean;
+  /** Opens outside the app: an external-link mark instead of the chevron. */
+  external?: boolean;
+  /** Extra words for screen readers, such as "opens in the browser". */
+  label?: string;
   onOpen: () => void;
 }) {
   return (
@@ -533,6 +593,7 @@ function SectionRow(props: {
       type="button"
       className="settings-nav-row"
       data-testid={props.testId}
+      aria-label={props.label ? `${props.title}, ${props.label}` : undefined}
       onClick={props.onOpen}
     >
       <span>
@@ -541,7 +602,7 @@ function SectionRow(props: {
       </span>
       <span className="settings-nav-go">
         {props.badge ? <i className="unread-dot" aria-hidden="true" /> : null}
-        <span aria-hidden="true">›</span>
+        {props.external ? <ExternalIcon /> : <span aria-hidden="true">›</span>}
       </span>
     </button>
   );

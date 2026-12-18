@@ -6,7 +6,10 @@ import { BotAvatar } from "./bot-avatar";
 import { ChevronLeftIcon } from "./icons";
 import { ModelList } from "./model-list";
 import type { McpApi } from "./mcp-servers";
+import type { KeysApi } from "./keys-section";
 import { BotAccess, type AccessApi } from "./bot-access";
+import { StatusChip } from "./integration-row";
+import { openExternal } from "./open-external";
 import { labelFor } from "./app-shared";
 import { profileNameField } from "../bots/edit";
 import {
@@ -22,7 +25,7 @@ import {
   soulDirty,
   type ModelChoice,
 } from "../bots/edit-dialog";
-import type { BotSettings } from "../bots/settings";
+import { needsKey, type BotSettings } from "../bots/settings";
 import type { MessageKey } from "../i18n";
 import type { ProfileRow } from "./useChat";
 
@@ -62,6 +65,9 @@ export function EditBotDialog(props: {
   onToggleSkill: (name: string, enabled: boolean) => Promise<unknown>;
   onToggleToolset: (name: string, enabled: boolean) => Promise<unknown>;
   mcp: McpApi;
+  keys: KeysApi;
+  /** The web app's Skills page, where skills are installed and archived. Empty hides the link. */
+  skillsUrl?: string;
   /** The gateway calls behind the Access tab. */
   access: AccessApi;
   /** A new value opens the Access tab; 0 leaves the dialog on Profile. */
@@ -93,8 +99,15 @@ export function EditBotDialog(props: {
   const [tab, setTab] = useState<"profile" | "tools" | "soul" | "access">(
     props.accessNonce ? "access" : "profile",
   );
+  /** Set by an action's "Add the key": Access shows only Keys until its Back. */
+  const [keysOnly, setKeysOnly] = useState(false);
   useEffect(() => {
-    if (props.accessNonce) setTab("access");
+    if (tab !== "access") setKeysOnly(false);
+  }, [tab]);
+  useEffect(() => {
+    if (!props.accessNonce) return;
+    setTab("access");
+    setKeysOnly(false);
   }, [props.accessNonce]);
   /** A child screen of the Access tab (a login form, the app catalog) stands alone. */
   const [accessChild, setAccessChild] = useState(false);
@@ -309,7 +322,13 @@ export function EditBotDialog(props: {
   const manyTools =
     !!settings && settings.skills.length + settings.toolsets.length >= TOOL_SEARCH_MIN;
   const skills = settings ? filterNamed(settings.skills, toolQuery) : [];
-  const toolsets = settings ? filterNamed(settings.toolsets, toolQuery) : [];
+  const toolsets = settings
+    ? settings.toolsets.filter(
+        (row) =>
+          filterNamed([row], toolQuery).length > 0 ||
+          row.label.toLowerCase().includes(toolQuery.trim().toLowerCase()),
+      )
+    : [];
   const currentModel = catalog.find((item) => item.id === model);
   const renaming = !isDefault && name.trim() !== props.profile.name;
 
@@ -427,6 +446,20 @@ export function EditBotDialog(props: {
                 botName={labelFor(props.profile)}
                 access={props.access}
                 mcp={props.mcp}
+                keys={props.keys}
+                keysOnly={keysOnly}
+                onKeysBack={() => {
+                  setTab("tools");
+                  // A key saved meanwhile can make an action ready.
+                  void props
+                    .onLoadSettings()
+                    .then((next) =>
+                      setSettings((current) =>
+                        current ? { ...current, toolsets: next.toolsets } : current,
+                      ),
+                    )
+                    .catch(() => undefined);
+                }}
                 servers={settings ? settings.servers : null}
                 onServers={(next) =>
                   setSettings((current) => (current ? { ...current, servers: next } : current))
@@ -586,7 +619,109 @@ export function EditBotDialog(props: {
                     ) : null}
                     {settings ? (
                       <>
+                        <h3>{t("bot.toolsets")}</h3>
+                        <p className="note">{t("bot.toolsetsLead")}</p>
+                        {toolsets.length === 0 ? (
+                          <p className="note">{t("bot.toolsEmpty")}</p>
+                        ) : null}
+                        {toolsets.map((toolset) => {
+                          const missing = needsKey(toolset);
+                          const detail = toolset.description || toolset.tools.join(", ");
+                          return (
+                            <div
+                              className={missing ? "tool-row needs-key" : "tool-row"}
+                              key={toolset.name}
+                              data-testid={`toolset-row-${toolset.name}`}
+                            >
+                              <span>
+                                <strong>
+                                  {toolset.label || toolset.name}
+                                  {missing ? (
+                                    <StatusChip
+                                      tone="warn"
+                                      label={t("bot.toolsetNeedsKey")}
+                                      testId={`toolset-needs-key-${toolset.name}`}
+                                    />
+                                  ) : null}
+                                </strong>
+                                {detail ? <small>{detail}</small> : null}
+                                {missing ? (
+                                  <button
+                                    type="button"
+                                    className="quiet small tool-row-key"
+                                    data-testid={`toolset-add-key-${toolset.name}`}
+                                    onClick={() => {
+                                      setKeysOnly(true);
+                                      setTab("access");
+                                    }}
+                                  >
+                                    {t("bot.toolsetAddKey")}
+                                  </button>
+                                ) : null}
+                              </span>
+                              <button
+                                type="button"
+                                className={toolset.enabled ? "switch on" : "switch"}
+                                role="switch"
+                                aria-checked={toolset.enabled}
+                                aria-label={toolset.label || toolset.name}
+                                data-testid={`toolset-${toolset.name}`}
+                                onClick={() => {
+                                  const enabled = !toolset.enabled;
+                                  void props
+                                    .onToggleToolset(toolset.name, enabled)
+                                    .then(() => {
+                                      setSettings((current) =>
+                                        current
+                                          ? {
+                                              ...current,
+                                              toolsets: current.toolsets.map((row) =>
+                                                row.name === toolset.name
+                                                  ? { ...row, enabled }
+                                                  : row,
+                                              ),
+                                            }
+                                          : current,
+                                      );
+                                      if (enabled) {
+                                        // The gateway works out again whether the action has its keys.
+                                        void props
+                                          .onLoadSettings()
+                                          .then((next) =>
+                                            setSettings((current) =>
+                                              current
+                                                ? { ...current, toolsets: next.toolsets }
+                                                : current,
+                                            ),
+                                          )
+                                          .catch(() => undefined);
+                                      }
+                                    })
+                                    .catch(fail);
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
                         <h3>{t("bot.skills")}</h3>
+                        <p className="note">
+                          {t("bot.skillsLead")}
+                          {props.skillsUrl ? (
+                            <>
+                              {" "}
+                              <button
+                                type="button"
+                                className="quiet small"
+                                data-testid="skills-open-web"
+                                onClick={() =>
+                                  void openExternal(props.skillsUrl ?? "").catch(() => undefined)
+                                }
+                              >
+                                {t("bot.skillsManage")}
+                              </button>
+                            </>
+                          ) : null}
+                        </p>
                         {skills.length === 0 ? <p className="note">{t("bot.toolsEmpty")}</p> : null}
                         {skills.map((skill) => (
                           <div className="tool-row" key={skill.name}>
@@ -609,36 +744,6 @@ export function EditBotDialog(props: {
                                       ...settings,
                                       skills: settings.skills.map((row) =>
                                         row.name === skill.name ? { ...row, enabled } : row,
-                                      ),
-                                    });
-                                  })
-                                  .catch(fail);
-                              }}
-                            />
-                          </div>
-                        ))}
-                        <h3>{t("bot.toolsets")}</h3>
-                        {toolsets.map((toolset) => (
-                          <div className="tool-row" key={toolset.name}>
-                            <span>
-                              <strong>{toolset.name}</strong>
-                              <small>{toolset.description}</small>
-                            </span>
-                            <button
-                              type="button"
-                              className={toolset.enabled ? "switch on" : "switch"}
-                              role="switch"
-                              aria-checked={toolset.enabled}
-                              data-testid={`toolset-${toolset.name}`}
-                              onClick={() => {
-                                const enabled = !toolset.enabled;
-                                void props
-                                  .onToggleToolset(toolset.name, enabled)
-                                  .then(() => {
-                                    setSettings({
-                                      ...settings,
-                                      toolsets: settings.toolsets.map((row) =>
-                                        row.name === toolset.name ? { ...row, enabled } : row,
                                       ),
                                     });
                                   })

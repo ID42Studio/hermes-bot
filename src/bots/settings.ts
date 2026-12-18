@@ -11,8 +11,17 @@ export interface SkillRow {
 
 export interface ToolsetRow {
   name: string;
+  /** The gateway's display name ("Web Search & Scraping"); empty on older gateways. */
+  label: string;
   description: string;
   enabled: boolean;
+  /** Tool names in the set, such as web_search. */
+  tools: string[];
+  /**
+   * Whether the keys the action needs are there. Null when the gateway does
+   * not say, so an older gateway never shows a missing key.
+   */
+  configured: boolean | null;
 }
 
 export interface BotSettings {
@@ -59,8 +68,24 @@ export function parseToolsets(value: unknown): ToolsetRow[] {
   return list.flatMap((row) => {
     const name = String(row.name ?? "").trim();
     if (!name) return [];
-    return [{ name, description: String(row.description ?? ""), enabled: row.enabled !== false }];
+    return [
+      {
+        name,
+        label: typeof row.label === "string" ? row.label.trim() : "",
+        description: String(row.description ?? ""),
+        enabled: row.enabled !== false,
+        tools: Array.isArray(row.tools)
+          ? row.tools.filter((tool): tool is string => typeof tool === "string")
+          : [],
+        configured: typeof row.configured === "boolean" ? row.configured : null,
+      },
+    ];
   });
+}
+
+/** An action that is on but cannot run: the gateway says a key it needs is missing. */
+export function needsKey(row: ToolsetRow): boolean {
+  return row.enabled && row.configured === false;
 }
 
 export function parseSoul(value: unknown): string {

@@ -40,3 +40,17 @@ export function agentsWebappUrl(serverUrl: string): string {
 export function cronWebappUrl(serverUrl: string): string {
   return hash(serverUrl, "/cron");
 }
+
+/**
+ * One bot's Skills page in the Hermes Agent app, where skills are installed
+ * and archived: the same `#/settings?agentProfile=…&panel=capabilities&tab=…`
+ * shape the Agent uses for an agent's Actions.
+ */
+export function skillsWebappUrl(serverUrl: string, profile: string): string {
+  const query = new URLSearchParams({
+    agentProfile: profile || "default",
+    panel: "capabilities",
+    tab: "skills",
+  });
+  return hash(serverUrl, `/settings?${query.toString()}`);
+}
