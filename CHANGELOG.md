@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Edit bot > Tools: each action that is on opens its providers under its row (Brave, Tavily, DuckDuckGo or Nous for web search, Browserbase or a local browser for automation, and so on), each with its readiness. Picking one goes to the gateway at once (`PUT /api/tools/toolsets/{name}/provider`), and the provider in use asks for its missing keys right there (`PUT /api/tools/toolsets/{name}/env`). A Nous sign-in or an install step points to the action's page in Hermes.
+
 ## [0.17.0] - 2026-12-18
 
 ### Added

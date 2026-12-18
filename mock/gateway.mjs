@@ -655,7 +655,13 @@ function freshState(options) {
         description: "Web tools",
         enabled: true,
         tools: ["web_search", "web_extract"],
-        needs: "BRAVE_API_KEY",
+        providers: [
+          { name: "Brave Search", tag: "Search only", keys: ["BRAVE_API_KEY"] },
+          { name: "Tavily", tag: "Search and extract", keys: ["TAVILY_API_KEY"] },
+          { name: "DuckDuckGo", tag: "Free, search only", keys: [] },
+          { name: "Nous Subscription", tag: "Billed to Nous", keys: [], managed: true },
+        ],
+        active: "Brave Search",
       },
       {
         name: "browser",
@@ -663,7 +669,15 @@ function freshState(options) {
         description: "navigate, click, type, scroll",
         enabled: true,
         tools: ["browser_navigate", "browser_click"],
-        needs: "BROWSERBASE_API_KEY",
+        providers: [
+          {
+            name: "Browserbase",
+            tag: "Cloud browser",
+            keys: ["BROWSERBASE_API_KEY", "BROWSERBASE_PROJECT_ID"],
+          },
+          { name: "Local Browser", tag: "Chromium on the gateway", keys: [], setup: true },
+        ],
+        active: "Browserbase",
       },
       { name: "terminal", label: "Terminal & Processes", description: "Terminal", enabled: false },
     ],
@@ -1285,12 +1299,85 @@ async function handleAdmin(req, res, state, url, path) {
   }
   if (method === "GET" && path === "/api/tools/toolsets") {
     sendJson(res, 200, {
-      toolsets: state.toolsets.map(({ needs, ...row }) => ({
+      toolsets: state.toolsets.map(({ providers, active, ...row }) => ({
         ...row,
-        configured: needs ? state.envSecrets.has(needs) : true,
+        configured: providers ? providerStatus(state, row.name, active) === "ready" : true,
       })),
     });
     return true;
+  }
+  const toolsetPart = /^\/api\/tools\/toolsets\/([^/]+)\/(config|provider|env)$/.exec(path);
+  if (toolsetPart) {
+    const toolset = state.toolsets.find((row) => row.name === decodeURIComponent(toolsetPart[1]));
+    if (!toolset) {
+      sendJson(res, 404, { detail: "Unknown toolset" });
+      return true;
+    }
+    const part = toolsetPart[2];
+    if (method === "GET" && part === "config") {
+      const providers = (toolset.providers ?? []).map((row) => ({
+        name: row.name,
+        badge: "",
+        tag: row.tag,
+        env_vars: row.keys.map((key) => ({
+          key,
+          prompt: key.endsWith("_ID") ? "Project id" : "API key",
+          url: key.startsWith("BRAVE") ? "https://brave.com/search/api/" : null,
+          default: null,
+          is_set: state.envSecrets.has(key),
+        })),
+        post_setup: row.setup ? "browser" : null,
+        requires_nous_auth: !!row.managed,
+        managed_nous_feature: row.managed ? toolset.name : null,
+        is_active: toolset.active === row.name,
+        status: providerStatus(state, toolset.name, row.name),
+      }));
+      sendJson(res, 200, {
+        name: toolset.name,
+        has_category: !!toolset.providers,
+        providers,
+        active_provider: toolset.active ?? null,
+      });
+      return true;
+    }
+    if (method === "PUT" && part === "provider") {
+      const body = await readBody(req);
+      const row = (toolset.providers ?? []).find((item) => item.name === body.provider);
+      if (!row) {
+        sendJson(res, 400, { detail: `Unknown provider ${body.provider}` });
+        return true;
+      }
+      toolset.active = row.name;
+      sendJson(res, 200, {
+        ok: true,
+        name: toolset.name,
+        provider: row.name,
+        written: {},
+        ...(row.managed ? { needs_nous_auth: true, feature: toolset.name } : {}),
+      });
+      return true;
+    }
+    if (method === "PUT" && part === "env") {
+      const body = await readBody(req);
+      const allowed = new Set((toolset.providers ?? []).flatMap((row) => row.keys));
+      const env = body.env && typeof body.env === "object" ? body.env : {};
+      const unknown = Object.keys(env).filter((key) => !allowed.has(key));
+      if (unknown.length) {
+        sendJson(res, 400, {
+          detail: `Unknown env var(s) for toolset ${toolset.name}: ${unknown}`,
+        });
+        return true;
+      }
+      const saved = [];
+      for (const [key, value] of Object.entries(env)) {
+        if (typeof value === "string" && value.trim() && !redactedPreview(value)) {
+          state.envSecrets.set(key, value.trim());
+          saved.push(key);
+        }
+      }
+      sendJson(res, 200, { ok: true, name: toolset.name, saved, skipped: [], is_set: {} });
+      return true;
+    }
   }
   if (method === "PUT" && path.startsWith("/api/tools/toolsets/")) {
     const name = decodeURIComponent(path.slice("/api/tools/toolsets/".length));
@@ -1718,12 +1805,29 @@ const TOOL_ENV = {
     category: "tool",
     advanced: true,
   },
+  TAVILY_API_KEY: {
+    description: "Tavily API key for web search and extract",
+    url: "https://tavily.com/",
+    is_password: true,
+    tools: ["web_search", "web_extract"],
+    category: "tool",
+  },
   BROWSER_SESSION_TIMEOUT: {
     description: "Browser session timeout in seconds",
     is_password: false,
     category: "setting",
   },
 };
+
+/** Readiness of one provider of a mock action, like the gateway's provider_readiness_status. */
+function providerStatus(state, toolsetName, providerName) {
+  const toolset = state.toolsets.find((row) => row.name === toolsetName);
+  const row = toolset?.providers?.find((item) => item.name === providerName);
+  if (!row) return "needs_keys";
+  if (row.managed) return "needs_auth";
+  if (row.setup) return "needs_setup";
+  return row.keys.every((key) => state.envSecrets.has(key)) ? "ready" : "needs_keys";
+}
 
 function envPayload(state) {
   const rows = {};

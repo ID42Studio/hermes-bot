@@ -1078,4 +1078,23 @@ export const ptBR = {
     "Este gateway não transcreve áudio. Atualize o Hermes Agent para usar a voz.",
   "voice.empty": "Não deu para ouvir nada. Tente de novo um pouco mais perto do microfone.",
   "voice.failed": "Não foi possível transcrever a gravação.",
+  // Provedores das ações (Editar bot > Ferramentas).
+  "provider.title": "Provedor",
+  "provider.open": "Provedor",
+  "provider.close": "Fechar",
+  "provider.inUse": "Em uso",
+  "provider.ready": "Pronto",
+  "provider.needsKeys": "Falta chave",
+  "provider.needsAuth": "Precisa entrar",
+  "provider.needsSetup": "Precisa instalar",
+  "provider.picked": "{name} agora roda esta ação.",
+  "provider.nousSignIn":
+    "Escolhido, mas ele roda pela assinatura Nous: entre na conta Nous no Hermes para funcionar.",
+  "provider.typeKey": "Digite a chave antes.",
+  "provider.keysSaved": "Chave salva. O bot passa a usar na próxima resposta.",
+  "provider.authInAgent": "A entrada na conta é feita no Hermes.",
+  "provider.setupInAgent": "Este provedor tem uma instalação que roda no Hermes.",
+  "provider.openAgent": "Abrir no Hermes",
+  "provider.none": "Esta ação não tem provedores para escolher.",
+  "provider.openKeys": "Abrir Chaves",
 } as const satisfies Record<MessageKey, string>;

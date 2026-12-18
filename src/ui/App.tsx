@@ -1,5 +1,5 @@
 import { WindowChrome, useWindowFrame } from "./window-frame";
-import { skillsWebappUrl } from "../tasks/links";
+import { actionsWebappUrl, skillsWebappUrl } from "../tasks/links";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { avatarShape, shapeSignalOffset } from "../bots/avatar";
 import { avatarVisualState, strongerVisual, type AvatarVisual } from "../bots/avatar-state";
@@ -907,6 +907,10 @@ export function App() {
                       }
                       mcp={chat.mcpApi(activeProfile.name)}
                       keys={chat.keysApi(activeProfile.name)}
+                      providers={chat.providersApi(activeProfile.name)}
+                      actionsUrl={
+                        chat.serverUrl ? actionsWebappUrl(chat.serverUrl, activeProfile.name) : ""
+                      }
                       skillsUrl={
                         chat.serverUrl ? skillsWebappUrl(chat.serverUrl, activeProfile.name) : ""
                       }
