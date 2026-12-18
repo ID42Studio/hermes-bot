@@ -444,6 +444,143 @@ function canonicalSession(state, profileName) {
   };
 }
 
+function seedMemories() {
+  // A Map, so a profile name from the query (even `__proto__`) is only ever a key.
+  return new Map([
+    [
+      "default",
+      {
+        memory: [
+          "Project hermes-bot\nThe desktop app is Tauri 2 with React. Releases go out from main with a tag.",
+          "Weekly report goes out on Friday afternoon, in Portuguese.",
+        ],
+        profile: [
+          "Name: Demo. Prefers short answers in Portuguese.",
+          "Works from São Paulo (UTC-3). Avoid meetings before 9 AM.",
+        ],
+      },
+    ],
+  ]);
+}
+
+function memoryFingerprint(text) {
+  return createHash("sha256").update(text.trim()).digest("hex").slice(0, 12);
+}
+
+/** `agent/learning_graph.py` shape: MEMORY.md cards first, then USER.md. */
+function memoryCards(state, profile) {
+  const files = state.memories.get(profile) ?? { memory: [], profile: [] };
+  return [
+    ...files.memory.map((text) => ({ source: "memory", text })),
+    ...files.profile.map((text) => ({ source: "profile", text })),
+  ].map((card, index) => {
+    const first = card.text
+      .split("\n")[0]
+      .replace(/^#+\s*/, "")
+      .trim();
+    const fingerprint = memoryFingerprint(card.text);
+    return {
+      id: `memory:${card.source}:${index}:${fingerprint}`,
+      source: card.source,
+      timestamp: null,
+      title: first.length > 80 ? `${first.slice(0, 80)}…` : first,
+      body: card.text.slice(0, 1200),
+      fingerprint,
+      text: card.text,
+    };
+  });
+}
+
+async function handleMemory(req, res, state, url, path) {
+  const method = req.method || "GET";
+  if (
+    path !== "/api/memory" &&
+    path !== "/api/memory/reset" &&
+    !path.startsWith("/api/learning/")
+  ) {
+    return false;
+  }
+  if (!requireSession(req, res, state)) return true;
+  const profile = url.searchParams.get("profile") || "default";
+  if (!state.memories.has(profile)) state.memories.set(profile, { memory: [], profile: [] });
+  const files = state.memories.get(profile);
+  if (method === "GET" && path === "/api/memory") {
+    sendJson(res, 200, {
+      active: "",
+      providers: [],
+      builtin_files: {
+        memory: files.memory.join("\n§\n").length,
+        user: files.profile.join("\n§\n").length,
+      },
+    });
+    return true;
+  }
+  if (method === "POST" && path === "/api/memory/reset") {
+    const body = await readBody(req);
+    const target = String(body.target ?? "all");
+    if (!["all", "memory", "user"].includes(target)) {
+      sendJson(res, 400, { detail: "target must be all, memory, or user" });
+      return true;
+    }
+    const deleted = [];
+    if (target !== "user" && files.memory.length) deleted.push("MEMORY.md");
+    if (target !== "memory" && files.profile.length) deleted.push("USER.md");
+    if (target !== "user") files.memory = [];
+    if (target !== "memory") files.profile = [];
+    sendJson(res, 200, { ok: true, deleted });
+    return true;
+  }
+  if (method === "GET" && path === "/api/learning/graph") {
+    const cards = memoryCards(state, profile);
+    sendJson(res, 200, {
+      nodes: cards.map((card) => ({
+        id: card.id,
+        label: card.title,
+        kind: "memory",
+        memorySource: card.source,
+        category: "memory",
+      })),
+      edges: [],
+      clusters: [],
+      memory: cards.map(({ source, timestamp, title, body, fingerprint }) => ({
+        source,
+        timestamp,
+        title,
+        body,
+        fingerprint,
+      })),
+      stats: { memory_nodes: cards.length },
+    });
+    return true;
+  }
+  if (path === "/api/learning/node" && (method === "GET" || method === "DELETE")) {
+    const id =
+      method === "GET"
+        ? (url.searchParams.get("id") ?? "")
+        : String((await readBody(req)).id ?? "");
+    const fingerprint = id.split(":")[3] ?? "";
+    const card = memoryCards(state, profile).find((row) => row.fingerprint === fingerprint);
+    if (!card) {
+      sendJson(res, method === "GET" ? 404 : 400, {
+        detail: "memory node id is stale — refresh the graph",
+      });
+      return true;
+    }
+    if (method === "GET") {
+      sendJson(res, 200, { ok: true, kind: "memory", id, label: card.title, content: card.text });
+      return true;
+    }
+    const list = files[card.source];
+    list.splice(list.indexOf(card.text), 1);
+    sendJson(res, 200, {
+      ok: true,
+      message: `deleted memory from ${card.source === "memory" ? "MEMORY.md" : "USER.md"}`,
+    });
+    return true;
+  }
+  return false;
+}
+
 /** Every field one gateway keeps. A relayed gateway gets its own copy. */
 function freshState(options) {
   return {
@@ -509,9 +646,26 @@ function freshState(options) {
       { name: "memoria", description: "Remember preferences", enabled: true },
       { name: "agenda", description: "Read the calendar", enabled: false },
     ],
+    // Per profile: MEMORY.md ("memory") and USER.md ("profile") entries.
+    memories: seedMemories(),
     toolsets: [
-      { name: "web", description: "Web tools", enabled: true },
-      { name: "terminal", description: "Terminal", enabled: false },
+      {
+        name: "web",
+        label: "Web Search & Scraping",
+        description: "Web tools",
+        enabled: true,
+        tools: ["web_search", "web_extract"],
+        needs: "BRAVE_API_KEY",
+      },
+      {
+        name: "browser",
+        label: "Browser Automation",
+        description: "navigate, click, type, scroll",
+        enabled: true,
+        tools: ["browser_navigate", "browser_click"],
+        needs: "BROWSERBASE_API_KEY",
+      },
+      { name: "terminal", label: "Terminal & Processes", description: "Terminal", enabled: false },
     ],
     mcpServers: [
       {
@@ -1130,7 +1284,12 @@ async function handleAdmin(req, res, state, url, path) {
     return true;
   }
   if (method === "GET" && path === "/api/tools/toolsets") {
-    sendJson(res, 200, { toolsets: state.toolsets });
+    sendJson(res, 200, {
+      toolsets: state.toolsets.map(({ needs, ...row }) => ({
+        ...row,
+        configured: needs ? state.envSecrets.has(needs) : true,
+      })),
+    });
     return true;
   }
   if (method === "PUT" && path.startsWith("/api/tools/toolsets/")) {
@@ -1530,8 +1689,70 @@ function redactedPreview(value) {
   return /^[•*.\s]+$/.test(text) && text.length >= 4;
 }
 
+const TOOL_ENV = {
+  BRAVE_API_KEY: {
+    description: "Brave Search API key for web search",
+    url: "https://brave.com/search/api/",
+    is_password: true,
+    tools: ["web_search"],
+    category: "tool",
+  },
+  BROWSERBASE_API_KEY: {
+    description: "Browserbase API key for browser automation",
+    url: "https://browserbase.com/",
+    is_password: true,
+    tools: ["browser_navigate", "browser_click"],
+    category: "tool",
+  },
+  BROWSERBASE_PROJECT_ID: {
+    description: "Browserbase project id",
+    is_password: false,
+    tools: ["browser_navigate"],
+    category: "tool",
+  },
+  ELEVENLABS_API_KEY: {
+    description: "ElevenLabs API key for text to speech",
+    url: "https://elevenlabs.io/",
+    is_password: true,
+    tools: ["text_to_speech"],
+    category: "tool",
+    advanced: true,
+  },
+  BROWSER_SESSION_TIMEOUT: {
+    description: "Browser session timeout in seconds",
+    is_password: false,
+    category: "setting",
+  },
+};
+
 function envPayload(state) {
   const rows = {};
+  for (const [key, meta] of Object.entries(TOOL_ENV)) {
+    const set = state.envSecrets.has(key);
+    rows[key] = {
+      tools: [],
+      advanced: false,
+      url: null,
+      ...meta,
+      is_set: set,
+      redacted_value: set ? "••••" : "",
+      custom: false,
+    };
+  }
+  for (const key of state.envSecrets.keys()) {
+    if (key in rows || key in PROVIDER_ENV || key === "CUSTOM_ENDPOINT_API_KEY") continue;
+    rows[key] = {
+      description: "",
+      url: null,
+      category: "custom",
+      is_password: true,
+      tools: [],
+      advanced: false,
+      is_set: true,
+      redacted_value: "••••",
+      custom: true,
+    };
+  }
   for (const [key, meta] of Object.entries(PROVIDER_ENV)) {
     const set = state.envSecrets.has(key);
     rows[key] = {
@@ -1725,6 +1946,7 @@ async function route(req, res, state) {
   }
 
   if (await handleAdmin(req, res, state, url, path)) return;
+  if (await handleMemory(req, res, state, url, path)) return;
 
   if (path === "/api/host-terminal" || path.startsWith("/api/host-terminal/")) {
     sendJson(res, 403, { detail: "Host terminal is disabled." });
@@ -1918,7 +2140,7 @@ async function route(req, res, state) {
     const body = await readBody(req);
     const key = typeof body.key === "string" ? body.key.trim() : "";
     const value = typeof body.value === "string" ? body.value : "";
-    if (!/^[A-Z][A-Z0-9_]{0,127}$/.test(key) || !value.trim() || redactedPreview(value)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key) || !value.trim() || redactedPreview(value)) {
       sendJson(res, 400, { detail: "Refusing a redacted credential preview" });
       return;
     }
@@ -2425,6 +2647,30 @@ function handleProfileWrite(ws, id, method, params, state) {
   ok(ws, id, { ok: Object.values(applied).every((value) => value !== false), applied });
 }
 
+/** Grants the relayed gateway minted, so the host's `groups.peer.register` can check them. */
+const MOCK_GRANTS = new Map();
+
+/** The relayed gateway's RoomLink catalog, as `groups.capabilities` reports it. */
+function roomLinkCatalog() {
+  const body = {
+    installation_id: "install:homelab",
+    protocol_versions: [1],
+    link_modes: ["direct"],
+    persistent_process: true,
+    text: true,
+    attachments: false,
+  };
+  return {
+    ...body,
+    catalog_digest: createHash("sha256").update(JSON.stringify(body)).digest("hex"),
+    endpoint: {
+      available: true,
+      url: "https://homelab.example/roomlink",
+      transport_security: "tls",
+    },
+  };
+}
+
 function roomView(room) {
   return {
     room_id: room.room_id,
@@ -2792,14 +3038,26 @@ function handleGroups(ws, id, method, params, state) {
     "groups.disband",
     "groups.stop",
     "groups.approve",
+    "groups.context",
+    "groups.members.update",
+    "groups.peer.invite",
+    "groups.peer.register",
   ];
   if (method === "groups.capabilities") {
     ok(ws, id, {
       protocol_version: 1,
       driver: true,
       persistent_process: false,
-      authority_gateway_id: "mock",
-      room_link: { enabled: false, reason: "mock" },
+      authority_gateway_id: state.host ? "install:homelab" : "mock",
+      // A relayed gateway lends its bots (like a real one with RoomLink set up); the host's does not.
+      room_link: state.host
+        ? {
+            enabled: true,
+            profile: params.profile || "default",
+            catalog: roomLinkCatalog(),
+            endpoint: roomLinkCatalog().endpoint,
+          }
+        : { enabled: false, reason: "endpoint_required" },
       features: ["monotonic_log", "idempotent_send"],
       methods,
       max_log_limit: 200,
@@ -2858,6 +3116,29 @@ function handleGroups(ws, id, method, params, state) {
     return;
   }
 
+  if (method === "groups.peer.invite") {
+    // Target side: `room_id` names the home's room, not one here.
+    const wanted = ["room_id", "home_install_id", "authority_gateway_id", "member_id"];
+    if (!state.host || !wanted.every((key) => typeof params[key] === "string" && params[key])) {
+      fail(ws, id, 4120, "invalid_params");
+      return;
+    }
+    if (!Number.isInteger(params.authority_epoch) || params.authority_epoch < 1) {
+      fail(ws, id, 4120, "invalid_params");
+      return;
+    }
+    const grant = `grant-${randomUUID()}`;
+    const profile = params.profile || "default";
+    MOCK_GRANTS.set(grant, { room_id: params.room_id, member_id: params.member_id, profile });
+    ok(ws, id, {
+      grant,
+      target_profile: profile,
+      catalog: roomLinkCatalog(),
+      endpoint: roomLinkCatalog().endpoint,
+    });
+    return;
+  }
+
   const room = state.rooms.find((item) => item.room_id === params.room_id);
   if (!room || (room.disbanded_at && method !== "groups.state" && method !== "groups.log")) {
     fail(ws, id, 4114, "room not found");
@@ -2867,6 +3148,7 @@ function handleGroups(ws, id, method, params, state) {
     ok(ws, id, {
       room: roomView(room),
       change_events: true,
+      context: room.context ?? { purpose: "", notes: "", routing: "everyone", lead_member_id: "" },
       driver_status: {
         running: true,
         working: false,
@@ -3021,9 +3303,88 @@ function handleGroups(ws, id, method, params, state) {
     return;
   }
   if (method === "groups.context") {
+    if (typeof params.event_id !== "string" || !params.event_id) {
+      fail(ws, id, 4125, "event_id is required");
+      return;
+    }
+    const previous = room.context ?? { routing: "everyone", lead_member_id: "" };
+    const routing = typeof params.routing === "string" ? params.routing : previous.routing;
+    const lead =
+      routing === "lead" ? String(params.lead_member_id ?? previous.lead_member_id ?? "") : "";
+    if (!["everyone", "lead", "auto"].includes(routing)) {
+      fail(ws, id, 4125, "routing must be 'everyone', 'lead' or 'auto'");
+      return;
+    }
+    if (routing === "lead" && !room.members.some((member) => member.member_id === lead)) {
+      fail(ws, id, 4125, "the lead must be a member of this Group Chat");
+      return;
+    }
+    room.context = {
+      purpose: typeof params.purpose === "string" ? params.purpose.trim() : "",
+      notes: typeof params.notes === "string" ? params.notes.trim() : "",
+      routing,
+      lead_member_id: lead,
+    };
+    broadcastGroupsChanged(state, [room.room_id]);
+    ok(ws, id, { context: room.context, event: { event_id: params.event_id } });
+    return;
+  }
+  if (method === "groups.members.update") {
+    const members = Array.isArray(params.members) ? params.members : null;
+    if (typeof params.event_id !== "string" || !params.event_id || !members) {
+      fail(ws, id, 4129, "members update needs event_id and members");
+      return;
+    }
+    if (params.expected_revision !== room.revision) {
+      fail(ws, id, 4129, "the Group Chat changed; reload it and try again");
+      return;
+    }
+    if (members.length < 2 || members.length > 6) {
+      fail(ws, id, 4129, "members must contain between 2 and 6 entries");
+      return;
+    }
+    const valid = members.every((member) =>
+      member?.target?.kind === "peer"
+        ? IDENTIFIER.test(member.member_id ?? "") && IDENTIFIER.test(member.handle ?? "")
+        : validMember(member, state.profiles),
+    );
+    const ids = members.map((member) => String(member.member_id).toLowerCase());
+    const handles = members.map((member) => String(member.handle).toLowerCase());
+    if (!valid || new Set(ids).size !== ids.length || new Set(handles).size !== handles.length) {
+      fail(ws, id, 4129, "member ids and handles must be valid and unique");
+      return;
+    }
+    room.members = members;
+    room.revision += 1;
+    if (room.context?.lead_member_id && !ids.includes(room.context.lead_member_id.toLowerCase())) {
+      room.context = { ...room.context, routing: "everyone", lead_member_id: "" };
+    }
+    broadcastGroupsChanged(state, [room.room_id]);
+    ok(ws, id, { room: roomView(room) });
+    return;
+  }
+  if (method === "groups.peer.register") {
+    const seat = room.members.find((member) => member.member_id === params.member_id);
+    const grant = MOCK_GRANTS.get(String(params.grant ?? ""));
+    const catalog = roomLinkCatalog();
+    if (
+      !seat ||
+      seat.target?.kind !== "peer" ||
+      !grant ||
+      grant.room_id !== room.room_id ||
+      grant.member_id !== seat.member_id ||
+      seat.target.capability_digest !== catalog.catalog_digest ||
+      params.target_url !== catalog.endpoint.url
+    ) {
+      fail(ws, id, 5120, "peer_target_mismatch");
+      return;
+    }
     ok(ws, id, {
-      purpose: typeof params.purpose === "string" ? params.purpose : "",
-      notes: typeof params.notes === "string" ? params.notes : "",
+      registered: true,
+      mode: "direct",
+      transport_security: "tls",
+      target_install_id: catalog.installation_id,
+      target_profile: grant.profile,
     });
     return;
   }

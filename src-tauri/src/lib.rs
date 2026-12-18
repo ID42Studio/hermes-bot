@@ -331,6 +331,16 @@ async fn gateway_http(
 }
 
 #[tauri::command]
+async fn gateway_side_call(
+    state: State<'_, AppState>,
+    route: String,
+    method: String,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    state.gateway.side_call(&route, &method, params).await
+}
+
+#[tauri::command]
 async fn gateway_upload_file(
     state: State<'_, AppState>,
     profile: String,
@@ -552,6 +562,7 @@ macro_rules! hermes_handler {
             gateway_fetch_file,
             gateway_list_cron,
             gateway_http,
+            gateway_side_call,
             gateway_upload_file,
             gateway_upload_image,
             pick_files,

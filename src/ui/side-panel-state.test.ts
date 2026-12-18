@@ -3,6 +3,7 @@ import {
   readSidePanelOpen,
   readSidePanelTab,
   resolveSideTab,
+  sideTabs,
   storeSidePanel,
 } from "./side-panel-state";
 
@@ -47,5 +48,15 @@ describe("side panel memory", () => {
     expect(resolveSideTab("room", "library")).toBe("library");
     expect(resolveSideTab("room", "activity")).toBe("activity");
     expect(resolveSideTab("bot", "library")).toBe("library");
+  });
+
+  it("shows Memory only in a bot chat and remembers it", () => {
+    expect(sideTabs("bot")).toEqual(["activity", "library", "memory"]);
+    expect(sideTabs("room")).toEqual(["activity", "library"]);
+    expect(resolveSideTab("bot", "memory")).toBe("memory");
+    expect(resolveSideTab("room", "memory")).toBe("activity");
+    const storage = memory();
+    storeSidePanel(true, "memory", storage);
+    expect(readSidePanelTab(storage)).toBe("memory");
   });
 });

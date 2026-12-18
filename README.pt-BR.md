@@ -83,7 +83,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 **Quando você abre**
 
 - Modelo, raciocínio e modo rápido, por conversa.
-- Editar bot, por bot: perfil e cor, habilidades e conjuntos de ferramentas, modelo e persona, e uma aba Acessos com os conectores, os logins salvos e os servidores MCP do bot.
+- Editar bot, por bot: perfil e cor, ações e habilidades, modelo e persona, e uma aba Acessos com os conectores, os logins salvos, as chaves e os servidores MCP do bot. Uma ação ligada sem a chave dela avisa e abre Chaves.
 - Agendas editáveis, um painel de tarefas do trabalho ao vivo e conversas anteriores.
 - Previews de PDF, HTML e outros arquivos que o bot produz. O HTML sai da própria origem, para os scripts dele rodarem.
 - Busca na conversa aberta, uma folha de arquivos e a lista Precisa de você, com aprovações, perguntas, segredos e agendas que falharam.
@@ -104,6 +104,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 
 - Conectores: apps hospedados como Gmail, Google Agenda e Notion. O login abre no navegador do sistema, e a conta fica no gateway.
 - Senhas e logins: o bot entra nos sites por você. As senhas ficam criptografadas no gateway e nunca voltam para o app. Gerenciadores de senha no gateway (1Password, Bitwarden) podem ser desbloqueados e ligados ou desligados.
+- Chaves: as chaves de API que as ações do bot leem (Brave Search, Browserbase, ElevenLabs e outras), e chaves personalizadas para os scripts, as habilidades e os servidores MCP dele. O valor vai para o `.env` daquele bot no gateway e nunca volta para o app.
 - Servidores MCP: locais (uma linha de comando) ou remotos (uma URL, com token ou OAuth). Salvar testa o servidor e lista as ferramentas.
 
 **Teclas**

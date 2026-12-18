@@ -815,6 +815,113 @@ async function shotReadmeAccess(cdp, sessionId) {
   );
 }
 
+/** Edit bot: Actions with a missing key, then Access > Keys and its forms. */
+async function shotKeys(cdp, sessionId) {
+  const dir =
+    process.env.HERMES_SHOT_DIR ?? new URL("../docs/screenshots/keys/", import.meta.url).pathname;
+  await mkdir(dir, { recursive: true });
+  const file = (name) => new URL(`file://${join(dir, `${name}.png`)}`);
+  const click = (id) =>
+    evaluate(cdp, sessionId, `document.querySelector('[data-testid="${id}"]').click()`);
+  const has = (id) => `!!document.querySelector('[data-testid="${id}"]')`;
+  /** Types into a field. The text goes in as a call argument, never as part of the code. */
+  const type = async (id, value) => {
+    const { result } = await cdp.send(
+      "Runtime.evaluate",
+      { expression: `document.querySelector('[data-testid="${id}"]')` },
+      sessionId,
+    );
+    await cdp.send(
+      "Runtime.callFunctionOn",
+      {
+        objectId: result.objectId,
+        functionDeclaration:
+          "function (text) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(this, text); this.dispatchEvent(new Event('input', { bubbles: true })); }",
+        arguments: [{ value }],
+      },
+      sessionId,
+    );
+  };
+  const size = (width, height, mobile) =>
+    cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile },
+      sessionId,
+    );
+  const openTools = async () => {
+    await waitFor(cdp, sessionId, has("account-menu"));
+    await click("account-menu");
+    await waitFor(cdp, sessionId, has("account-settings"));
+    await click("account-settings");
+    await waitFor(cdp, sessionId, has("settings-access"));
+    await click("settings-access");
+    await waitFor(cdp, sessionId, has("settings-tools"));
+    await click("settings-tools");
+    await waitFor(cdp, sessionId, has("toolset-needs-key-browser"));
+    await delay(300);
+  };
+  await evaluate(cdp, sessionId, "window.open = () => null");
+  await size(1280, 860, false);
+  await openTools();
+  await shot(cdp, sessionId, file("01-desktop-acoes"));
+  await click("toolset-add-key-browser");
+  await waitFor(cdp, sessionId, has("keys-row-BROWSERBASE_API_KEY"));
+  await delay(700);
+  await shot(cdp, sessionId, file("02-desktop-chaves"));
+  await click("keys-set-BROWSERBASE_API_KEY");
+  await waitFor(cdp, sessionId, has("keys-form"));
+  await type("keys-value", "bb_live_example");
+  await delay(200);
+  await shot(cdp, sessionId, file("03-desktop-definir-chave"));
+  await click("keys-save");
+  await waitFor(cdp, sessionId, has("keys-saved-BROWSERBASE_API_KEY"));
+  await click("keys-add");
+  await waitFor(cdp, sessionId, has("keys-name"));
+  await type("keys-name", "openai_api_key");
+  await type("keys-value", "x");
+  await click("keys-save");
+  await delay(200);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=keys-form]').scrollIntoView({ block: 'center' })",
+  );
+  await delay(200);
+  await shot(cdp, sessionId, file("04-desktop-chave-personalizada"));
+  await type("keys-name", "MY_SCRIPT_TOKEN");
+  await click("keys-save");
+  await waitFor(cdp, sessionId, has("keys-row-MY_SCRIPT_TOKEN"));
+  await click("keys-back");
+  await waitFor(
+    cdp,
+    sessionId,
+    `${has("toolset-browser")} && !${has("toolset-needs-key-browser")}`,
+  );
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
+  await delay(400);
+  await shot(cdp, sessionId, file("05-desktop-escuro-acoes"));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'light'");
+  await click("panel-close");
+  await size(390, 844, true);
+  await delay(400);
+  await waitFor(cdp, sessionId, has("account-menu"));
+  await click("account-menu");
+  await waitFor(cdp, sessionId, has("account-settings"));
+  await click("account-settings");
+  await waitFor(cdp, sessionId, has("settings-access"));
+  await click("settings-access");
+  await waitFor(cdp, sessionId, has("access-jump-keys"));
+  await waitFor(cdp, sessionId, has("keys-tools"));
+  await delay(800);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=keys-section]').scrollIntoView({ block: 'start' })",
+  );
+  await delay(300);
+  await shot(cdp, sessionId, file("06-celular-chaves"));
+}
+
 let failed = false;
 const shotMode = process.env.HERMES_SHOTS ?? "";
 const pageUrl =
@@ -861,7 +968,7 @@ try {
       source:
         shotMode === "right-panel"
           ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light');localStorage.setItem('hermes.sidePanel.open','0');localStorage.setItem('hermes.sidePanel.tab','activity')}catch(e){}"
-          : shotMode === "access"
+          : shotMode === "access" || shotMode === "keys"
             ? "try{localStorage.setItem('hermes-bot.locale','pt-BR');localStorage.setItem('hermes-bot.theme','light')}catch(e){}"
             : "try{localStorage.setItem('hermes-bot.locale','en')}catch(e){}",
     },
@@ -878,6 +985,7 @@ try {
     shotMode !== "rounded-frame" &&
     shotMode !== "right-panel" &&
     shotMode !== "access" &&
+    shotMode !== "keys" &&
     shotMode !== "readme-access"
   ) {
     await shot(cdp, sessionId, new URL("../docs/readme/signin.png", import.meta.url));
@@ -899,6 +1007,12 @@ try {
     await shotReadmeAccess(cdp, sessionId);
     cdp.close();
     console.log("README access screenshot written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
+  }
+  if (shotMode === "keys") {
+    await shotKeys(cdp, sessionId);
+    cdp.close();
+    console.log("keys screenshots written");
     throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
   }
   if (shotMode === "access") {

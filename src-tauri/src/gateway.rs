@@ -22,6 +22,9 @@ const FALLBACK_PATH: &str = "/api/auth/ws-ticket";
 const RELAY_TICKET_PATH: &str = "/api/webapp/socket-ticket?socket=relay";
 /// The host's list of saved gateways, shared with Hermes Desktop and the Webapp.
 const HOST_GATEWAYS_PATH: &str = "/api/gateway-connections";
+/// What `side_call` may ask another gateway: read its bots and lend one to a room.
+const SIDE_METHODS: [&str; 3] = ["profiles.list", "groups.capabilities", "groups.peer.invite"];
+const SIDE_CALL_ID: &str = "side-1";
 
 pub struct Gateway {
     /// `(oauth, client)`. OAuth uses a jar with no cookies so a leftover
@@ -357,6 +360,116 @@ impl Gateway {
             })
             .await?;
         json_body(response).await
+    }
+
+    /// One JSON-RPC call on another gateway of the signed-in host, over a socket
+    /// of its own that closes with the answer. The app's socket stays where it is.
+    /// Only the calls a room needs to seat a bot of that gateway are allowed:
+    /// this is not a second session.
+    pub async fn side_call(
+        &self,
+        route: &str,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        if !SIDE_METHODS.contains(&method) {
+            return Err("invalid_method|This call is not allowed on another gateway".into());
+        }
+        install_crypto();
+        let mut login = self.signed_in().await?;
+        login.relay = route.to_string();
+        let client = self.http_client(login.is_oauth()).await?;
+        let ticket = match mint_ticket(&client, &login).await {
+            Ok(ticket) => ticket,
+            Err(error) if error.starts_with("unauthorized|") => {
+                let rejected = login.access_token.clone();
+                self.reauthenticate(
+                    &client,
+                    if login.is_oauth() {
+                        Some(rejected.as_str())
+                    } else {
+                        None
+                    },
+                )
+                .await?;
+                login = self.signed_in().await?;
+                login.relay = route.to_string();
+                mint_ticket(&client, &login).await?
+            }
+            Err(error) => return Err(error),
+        };
+        let url = websocket_url(&login.api_base())?;
+        let request = if login.relay.is_empty() {
+            websocket_request(&url, &ticket)?
+        } else {
+            relay_websocket_request(&url, &ticket, &login.server_url)?
+        };
+        let hidden = vec![
+            ticket.clone(),
+            login.password.clone(),
+            login.access_token.clone(),
+            login.refresh_token.clone(),
+        ];
+        let relayed = !login.relay.is_empty();
+        let exchange = async {
+            let (mut stream, _) =
+                tokio_tungstenite::connect_async(request)
+                    .await
+                    .map_err(|error| {
+                        let refs = secret_refs(&hidden);
+                        let refused = match &error {
+                            tokio_tungstenite::tungstenite::Error::Http(answer) if relayed => {
+                                relay_socket_failure(answer.status().as_u16())
+                            }
+                            _ => None,
+                        };
+                        refused.map(str::to_string).unwrap_or_else(|| {
+                            format!("network|{}", redact(&error.to_string(), &refs))
+                        })
+                    })?;
+            let mut sent = false;
+            while let Some(incoming) = stream.next().await {
+                let text = match incoming {
+                    Ok(Message::Text(text)) => text.to_string(),
+                    Ok(Message::Binary(bytes)) => String::from_utf8_lossy(&bytes).to_string(),
+                    Ok(Message::Ping(payload)) => {
+                        let _ = stream.send(Message::Pong(payload)).await;
+                        continue;
+                    }
+                    Ok(Message::Close(_)) => break,
+                    Ok(_) => continue,
+                    Err(error) => {
+                        let refs = secret_refs(&hidden);
+                        return Err(format!("network|{}", redact(&error.to_string(), &refs)));
+                    }
+                };
+                let Ok(frame) = serde_json::from_str::<serde_json::Value>(&text) else {
+                    continue;
+                };
+                if !sent && side_ready(&frame) {
+                    let call = serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": SIDE_CALL_ID,
+                        "method": method,
+                        "params": params,
+                    });
+                    stream
+                        .send(Message::Text(call.to_string().into()))
+                        .await
+                        .map_err(|error| format!("network|{error}"))?;
+                    sent = true;
+                    continue;
+                }
+                if sent && frame.get("id").and_then(|id| id.as_str()) == Some(SIDE_CALL_ID) {
+                    let _ = stream.send(Message::Close(None)).await;
+                    return side_answer(&frame);
+                }
+            }
+            Err("network|The other gateway closed the connection".to_string())
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), exchange)
+            .await
+            .map_err(|_| "timeout|The other gateway did not answer in time".to_string())?
     }
 
     /// The gateways saved on the signed-in Hermes host (`GET /api/gateway-connections`),
@@ -760,6 +873,13 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         ["sessions"] | ["sessions", "search"] => is(&[Method::GET]),
         ["sessions", _] => is(&[Method::GET, Method::PATCH]),
         ["sessions", _, "export"] => is(&[Method::GET]),
+        // Memory: list a bot's entries, read one whole, delete one, or clear
+        // the files. Editing an entry and switching the memory provider stay
+        // in Hermes Agent.
+        ["memory"] => is(&[Method::GET]),
+        ["memory", "reset"] => is(&[Method::POST]),
+        ["learning", "graph"] => is(&[Method::GET]),
+        ["learning", "node"] => is(&[Method::GET, Method::DELETE]),
         // Voice input: one recorded clip in, its transcript out. Nothing else under /api/audio.
         ["audio", "transcribe"] => is(&[Method::POST]),
         _ => false,
@@ -1114,6 +1234,34 @@ async fn read_ticket(response: reqwest::Response) -> Result<String, String> {
         .ok_or_else(|| "ticket|The server did not return a ticket".into())
 }
 
+/// The gateway announced itself: `{"method": "event", "params": {"type": "gateway.ready"}}`.
+fn side_ready(frame: &serde_json::Value) -> bool {
+    frame.get("method").and_then(|value| value.as_str()) == Some("event")
+        && frame
+            .pointer("/params/type")
+            .and_then(|value| value.as_str())
+            == Some("gateway.ready")
+}
+
+/// The call's result, or `rpc|<code>|<message>` the page turns back into an RPC error.
+fn side_answer(frame: &serde_json::Value) -> Result<serde_json::Value, String> {
+    if let Some(error) = frame.get("error") {
+        let code = error
+            .get("code")
+            .and_then(|value| value.as_i64())
+            .unwrap_or(0);
+        let message = error
+            .get("message")
+            .and_then(|value| value.as_str())
+            .unwrap_or("The other gateway refused the call");
+        return Err(format!("rpc|{code}|{message}"));
+    }
+    Ok(frame
+        .get("result")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null))
+}
+
 /// What the host's answer to a relayed socket means. The host refuses with
 /// 401 when its own sign-in is missing and with 403 when it could not reach
 /// the other gateway (`webapp_relay_proxy`), so a 403 here is not the user's
@@ -1144,6 +1292,29 @@ fn map_status(status: u16, stage: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use futures_util::StreamExt;
+
+    #[test]
+    fn a_side_call_waits_for_ready_and_reads_its_answer() {
+        assert!(side_ready(&serde_json::json!({
+            "jsonrpc": "2.0", "method": "event", "params": {"type": "gateway.ready", "payload": {}}
+        })));
+        assert!(!side_ready(&serde_json::json!({
+            "jsonrpc": "2.0", "method": "event", "params": {"type": "message.delta"}
+        })));
+        assert_eq!(
+            side_answer(&serde_json::json!({"id": "side-1", "result": {"grant": "g"}})).unwrap(),
+            serde_json::json!({"grant": "g"})
+        );
+        assert_eq!(
+            side_answer(&serde_json::json!({
+                "id": "side-1", "error": {"code": 4120, "message": "room_link_unavailable"}
+            }))
+            .unwrap_err(),
+            "rpc|4120|room_link_unavailable"
+        );
+        assert!(SIDE_METHODS.contains(&"groups.peer.invite"));
+        assert!(!SIDE_METHODS.contains(&"groups.peer.register"));
+    }
 
     #[test]
     fn a_relay_refusal_is_not_a_wrong_password() {
@@ -1287,6 +1458,25 @@ mod tests {
         assert!(allowed_api_path("GET", "/api/status").is_ok());
         assert!(allowed_api_path("POST", "/api/status").is_err());
         assert!(allowed_api_path("GET", "/api/status/secret").is_err());
+    }
+
+    #[test]
+    fn memory_routes_list_read_and_delete_only() {
+        assert!(allowed_api_path("GET", "/api/memory?profile=ada").is_ok());
+        assert!(allowed_api_path("POST", "/api/memory/reset?profile=ada").is_ok());
+        assert!(allowed_api_path("GET", "/api/learning/graph?profile=ada").is_ok());
+        assert!(allowed_api_path(
+            "GET",
+            "/api/learning/node?profile=ada&id=memory%3Amemory%3A0%3Aab"
+        )
+        .is_ok());
+        assert!(allowed_api_path("DELETE", "/api/learning/node?profile=ada").is_ok());
+        // No edits, no provider switch, no provider setup from the app.
+        assert!(allowed_api_path("PUT", "/api/learning/node").is_err());
+        assert!(allowed_api_path("PUT", "/api/memory/provider").is_err());
+        assert!(allowed_api_path("PUT", "/api/memory/providers/honcho/config").is_err());
+        assert!(allowed_api_path("GET", "/api/memory/reset").is_err());
+        assert!(allowed_api_path("DELETE", "/api/learning/graph").is_err());
     }
 
     #[test]

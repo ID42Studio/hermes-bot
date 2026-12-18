@@ -18,6 +18,8 @@ import {
   startMcpOAuth,
 } from "../bots/mcp";
 import type { McpApi } from "./mcp-servers";
+import type { KeysApi } from "./keys-section";
+import { listKeys, removeKey, saveKey } from "../keys/keys";
 import { createProfile, listProfiles } from "../bots/create";
 import type { HermesClient } from "../protocol/client";
 import type { ProfileRow } from "./useChat";
@@ -59,6 +61,15 @@ export function useBotSettings(deps: BotSettingsDeps) {
         startAuth: (server) => startMcpOAuth(gatewayBase(), profile, server),
         readAuth: (flowId) => readMcpOAuth(gatewayBase(), profile, flowId),
         cancelAuth: (flowId) => cancelMcpOAuth(gatewayBase(), profile, flowId),
+      }),
+      [gatewayBase],
+    ),
+    /** One bot's key calls for Edit bot > Access > Keys. */
+    keysApi: useCallback(
+      (profile: string): KeysApi => ({
+        list: () => listKeys(gatewayBase(), profile),
+        save: (key, value) => saveKey(gatewayBase(), profile, key, value),
+        remove: (key) => removeKey(gatewayBase(), profile, key),
       }),
       [gatewayBase],
     ),
