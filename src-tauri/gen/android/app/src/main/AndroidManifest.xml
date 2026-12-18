@@ -11,6 +11,12 @@
          turn's answer reachable; API 34 also requires the typed permission. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Voice input in the composer. The webview asks for the microphone only when the
+         user taps the mic; wry turns that into the system prompt. MODIFY_AUDIO_SETTINGS
+         lets the webview pick the input route (headset, Bluetooth). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

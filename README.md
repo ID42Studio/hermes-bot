@@ -71,6 +71,7 @@ The account footer names the open connection or gateway. The account menu lists 
 - Rooms, when the gateway advertises the `groups` methods. A room is a shared thread for two to six bots.
 - Approvals and clarifying questions, answered in the thread. A secret, a saved login, a password-manager unlock, and a verification code open in a secure window.
 - Replies, file attachments, and slash commands.
+- Voice input: tap the mic, speak, and the gateway's own speech-to-text puts the words in the message field to review before sending. Needs a Hermes Agent with `/api/audio/transcribe` and an STT provider set on the gateway.
 - While a turn is running: Steer the reply, Queue, or Stop and send.
 
 **While it works**

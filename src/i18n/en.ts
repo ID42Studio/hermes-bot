@@ -937,6 +937,19 @@ export const en = {
   "access.jumpConnectors": "Connectors",
   "access.jumpPasswords": "Passwords",
   "access.jumpMcp": "MCP",
+
+  // Voice input in the composer (src/ui/useVoiceInput.ts).
+  "voice.start": "Speak a message",
+  "voice.listening": "Listening…",
+  "voice.transcribing": "Transcribing…",
+  "voice.done": "Done, transcribe",
+  "voice.cancel": "Discard recording",
+  "voice.denied": "Microphone access was refused. Allow it in the system settings and try again.",
+  "voice.noMic": "No microphone was found on this device.",
+  "voice.busyMic": "The microphone is in use by another app.",
+  "voice.unsupported": "This gateway does not transcribe audio. Update Hermes Agent to use voice.",
+  "voice.empty": "Nothing was heard. Try again a little closer to the microphone.",
+  "voice.failed": "The recording could not be transcribed.",
 } as const;
 
 export type MessageKey = keyof typeof en;

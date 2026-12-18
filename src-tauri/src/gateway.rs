@@ -760,6 +760,8 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         ["sessions"] | ["sessions", "search"] => is(&[Method::GET]),
         ["sessions", _] => is(&[Method::GET, Method::PATCH]),
         ["sessions", _, "export"] => is(&[Method::GET]),
+        // Voice input: one recorded clip in, its transcript out. Nothing else under /api/audio.
+        ["audio", "transcribe"] => is(&[Method::POST]),
         _ => false,
     };
     if !allowed {
@@ -1285,6 +1287,15 @@ mod tests {
         assert!(allowed_api_path("GET", "/api/status").is_ok());
         assert!(allowed_api_path("POST", "/api/status").is_err());
         assert!(allowed_api_path("GET", "/api/status/secret").is_err());
+    }
+
+    #[test]
+    fn voice_transcription_is_the_only_audio_route() {
+        assert!(allowed_api_path("POST", "/api/audio/transcribe?profile=default").is_ok());
+        assert!(allowed_api_path("GET", "/api/audio/transcribe").is_err());
+        assert!(allowed_api_path("GET", "/api/audio/voice-config").is_err());
+        assert!(allowed_api_path("POST", "/api/audio/speak").is_err());
+        assert!(allowed_api_path("POST", "/api/audio/transcribe/extra").is_err());
     }
 
     #[test]

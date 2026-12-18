@@ -2029,6 +2029,32 @@ async function route(req, res, state) {
     return;
   }
 
+  // Voice input. The demo has no STT provider, so it answers a fixed sentence for any clip.
+  if (req.method === "POST" && path === "/api/audio/transcribe") {
+    if (!requireSession(req, res, state)) return;
+    const body = await readBody(req);
+    const data = typeof body.data_url === "string" ? body.data_url : "";
+    if (!data.startsWith("data:") || !data.includes(";base64,")) {
+      sendJson(res, 400, { detail: "Invalid audio payload" });
+      return;
+    }
+    const mime = data.slice(5, data.indexOf(";")).toLowerCase();
+    if (!mime.startsWith("audio/") && mime !== "video/webm") {
+      sendJson(res, 400, { detail: "Payload must be an audio recording" });
+      return;
+    }
+    if (data.length > 25 * 1024 * 1024 * 1.4) {
+      sendJson(res, 413, { detail: "Audio recording is too large" });
+      return;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      transcript: "Summarize what changed in the project this week.",
+      provider: "mock",
+    });
+    return;
+  }
+
   if (req.method === "POST" && path === "/api/chat/file-upload") {
     if (!requireSession(req, res, state)) return;
     const raw = await readRaw(req);

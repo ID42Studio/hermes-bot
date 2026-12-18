@@ -942,4 +942,19 @@ export const ptBR = {
   "access.jumpConnectors": "Conectores",
   "access.jumpPasswords": "Senhas",
   "access.jumpMcp": "MCP",
+
+  // Voz no campo de mensagem (src/ui/useVoiceInput.ts).
+  "voice.start": "Falar uma mensagem",
+  "voice.listening": "Ouvindo…",
+  "voice.transcribing": "Transcrevendo…",
+  "voice.done": "Pronto, transcrever",
+  "voice.cancel": "Descartar gravação",
+  "voice.denied":
+    "O acesso ao microfone foi negado. Libere nos ajustes do sistema e tente de novo.",
+  "voice.noMic": "Nenhum microfone foi encontrado neste aparelho.",
+  "voice.busyMic": "O microfone está em uso por outro app.",
+  "voice.unsupported":
+    "Este gateway não transcreve áudio. Atualize o Hermes Agent para usar a voz.",
+  "voice.empty": "Não deu para ouvir nada. Tente de novo um pouco mais perto do microfone.",
+  "voice.failed": "Não foi possível transcrever a gravação.",
 } as const satisfies Record<MessageKey, string>;
