@@ -24,6 +24,37 @@ export type UpdatePhase =
   | { kind: "ready"; version: string }
   | { kind: "failed"; step: "check" | "install"; version: string | null };
 
+/**
+ * How this copy of the app was installed, as Tauri reports it. Each kind is
+ * updated from the same kind of package, and the kinds differ in what the
+ * person sees while it happens.
+ */
+export type InstallPackage = "nsis" | "msi" | "deb" | "rpm" | "appimage" | "app" | "other";
+
+export function installPackage(bundle: string | null | undefined): InstallPackage {
+  switch (bundle) {
+    case "nsis":
+    case "msi":
+    case "deb":
+    case "rpm":
+    case "appimage":
+    case "app":
+      return bundle;
+    default:
+      return "other";
+  }
+}
+
+/** The Windows installers close the app as soon as the download is checked. */
+export function installClosesApp(pkg: InstallPackage): boolean {
+  return pkg === "nsis" || pkg === "msi";
+}
+
+/** A `.deb` or `.rpm` is installed through pkexec, which asks for an admin password. */
+export function installAsksPassword(pkg: InstallPackage): boolean {
+  return pkg === "deb" || pkg === "rpm";
+}
+
 export interface Snooze {
   version: string;
   until: number;

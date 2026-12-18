@@ -7,7 +7,7 @@ import { isTauri } from "../bridge/link";
 
 export interface FoundUpdate {
   version: string;
-  /** Downloads, checks the signature and installs. Windows closes the app here. */
+  /** Downloads, checks the signature and installs. The Windows installers close the app here. */
   install(onProgress: (received: number, total: number | null) => void): Promise<void>;
 }
 
@@ -19,6 +19,16 @@ export async function updaterEnabled(): Promise<boolean> {
   } catch {
     // Android and older builds have no such command.
     return false;
+  }
+}
+
+/** The package this copy came from ("deb", "nsis", "app"…), or null when unknown. */
+export async function installBundle(): Promise<string | null> {
+  try {
+    const { getBundleType } = await import("@tauri-apps/api/app");
+    return await getBundleType();
+  } catch {
+    return null;
   }
 }
 

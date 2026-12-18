@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   CHECK_INTERVAL_MS,
   checkDue,
+  installAsksPassword,
+  installClosesApp,
+  installPackage,
   progressPercent,
   readSnooze,
   showUpdateCard,
@@ -59,5 +62,19 @@ describe("update policy", () => {
     expect(readSnooze(storage)).toBeNull();
     storage.setItem("hermes-bot.update-snooze", JSON.stringify({ version: 1, until: "x" }));
     expect(readSnooze(storage)).toBeNull();
+  });
+
+  it("knows which packages close the app or ask for a password", () => {
+    expect(installPackage("nsis")).toBe("nsis");
+    expect(installPackage(null)).toBe("other");
+    expect(installPackage("pacman")).toBe("other");
+    expect(installClosesApp("nsis")).toBe(true);
+    expect(installClosesApp("msi")).toBe(true);
+    expect(installClosesApp("deb")).toBe(false);
+    expect(installClosesApp("app")).toBe(false);
+    expect(installAsksPassword("deb")).toBe(true);
+    expect(installAsksPassword("rpm")).toBe(true);
+    expect(installAsksPassword("appimage")).toBe(false);
+    expect(installAsksPassword("nsis")).toBe(false);
   });
 });

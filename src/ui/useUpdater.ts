@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { findUpdate, restartApp, updaterEnabled, type FoundUpdate } from "../updater/client";
+import {
+  findUpdate,
+  installBundle,
+  restartApp,
+  updaterEnabled,
+  type FoundUpdate,
+} from "../updater/client";
 import {
   checkDue,
   FIRST_CHECK_DELAY_MS,
+  installClosesApp,
+  installPackage,
   readSnooze,
   showUpdateCard,
   SNOOZE_MS,
   storeSnooze,
+  type InstallPackage,
   type Snooze,
   type UpdatePhase,
 } from "../updater/policy";
@@ -15,13 +24,19 @@ export interface UpdaterClient {
   enabled(): Promise<boolean>;
   find(): Promise<FoundUpdate | null>;
   restart(): Promise<void>;
+  /** How the app was installed ("deb", "nsis"…). Missing or null when unknown. */
+  bundle?(): Promise<string | null>;
 }
 
 export const tauriUpdater: UpdaterClient = {
   enabled: updaterEnabled,
   find: findUpdate,
   restart: restartApp,
+  bundle: installBundle,
 };
+
+/** A step that closes the app, held until the person confirms it. */
+export type UpdateConfirm = "install" | "restart";
 
 export interface Updater {
   phase: UpdatePhase;
@@ -32,13 +47,35 @@ export interface Updater {
   restart(): void;
   /** Hides a found version for a day, or clears a failed install. */
   later(): void;
+  /** How this copy was installed, once known. */
+  package: InstallPackage;
+  /** Install or restart waits here while a bot is still working. */
+  confirm: UpdateConfirm | null;
+  /** Runs the held step. */
+  proceed(): Promise<void>;
+  cancelConfirm(): void;
+}
+
+export interface UpdaterOptions {
+  /**
+   * True while a reply, a subagent or a question is still open. Restart, and
+   * an install that closes the app, ask first instead of cutting it off.
+   */
+  isBusy?: () => boolean;
 }
 
 /** How often a sleeping laptop gets to notice that a check is due. */
 const WAKE_MS = 15 * 60 * 1000;
 
-export function useUpdater(client: UpdaterClient = tauriUpdater): Updater {
+export function useUpdater(
+  client: UpdaterClient = tauriUpdater,
+  options: UpdaterOptions = {},
+): Updater {
   const [phase, setPhase] = useState<UpdatePhase>({ kind: "idle" });
+  const [pkg, setPkg] = useState<InstallPackage>("other");
+  const [confirm, setConfirm] = useState<UpdateConfirm | null>(null);
+  const isBusy = useRef(options.isBusy);
+  isBusy.current = options.isBusy;
   const [enabled, setEnabled] = useState(false);
   const [snooze, setSnooze] = useState<Snooze | null>(() => readSnooze());
   const found = useRef<FoundUpdate | null>(null);
@@ -52,7 +89,13 @@ export function useUpdater(client: UpdaterClient = tauriUpdater): Updater {
     void client.enabled().then((on) => {
       if (cancelled) return;
       setEnabled(on);
-      if (!on) setPhase({ kind: "unsupported" });
+      if (!on) {
+        setPhase({ kind: "unsupported" });
+        return;
+      }
+      void (client.bundle?.() ?? Promise.resolve(null)).then((bundle) => {
+        if (!cancelled) setPkg(installPackage(bundle));
+      });
     });
     return () => {
       cancelled = true;
@@ -96,7 +139,7 @@ export function useUpdater(client: UpdaterClient = tauriUpdater): Updater {
     };
   }, [enabled, runCheck]);
 
-  const install = useCallback(() => {
+  const runInstall = useCallback(() => {
     const update = found.current;
     if (!update || busy.current) return;
     busy.current = true;
@@ -111,6 +154,28 @@ export function useUpdater(client: UpdaterClient = tauriUpdater): Updater {
         busy.current = false;
       });
   }, []);
+
+  const install = useCallback(() => {
+    if (installClosesApp(pkg) && (isBusy.current?.() ?? false)) setConfirm("install");
+    else runInstall();
+  }, [pkg, runInstall]);
+
+  const restart = useCallback(() => {
+    if (isBusy.current?.() ?? false) setConfirm("restart");
+    else void client.restart();
+  }, [client]);
+
+  const proceed = useCallback(async () => {
+    const step = confirm;
+    if (step === "install") {
+      setConfirm(null);
+      runInstall();
+    } else if (step === "restart") {
+      // Stays open on a failure, so the dialog can say so.
+      await client.restart();
+      setConfirm(null);
+    }
+  }, [client, confirm, runInstall]);
 
   const later = useCallback(() => {
     const current = phaseRef.current;
@@ -128,7 +193,11 @@ export function useUpdater(client: UpdaterClient = tauriUpdater): Updater {
     showCard: enabled && showUpdateCard(phase, snooze, Date.now()),
     checkNow: () => void runCheck(),
     install,
-    restart: () => void client.restart(),
+    restart,
     later,
+    package: pkg,
+    confirm,
+    proceed,
+    cancelConfirm: () => setConfirm(null),
   };
 }

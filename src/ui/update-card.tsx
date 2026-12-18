@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { releaseNotesUrl } from "../about/info";
 import type { MessageKey } from "../i18n";
-import { progressPercent, type UpdatePhase } from "../updater/policy";
+import { installAsksPassword, progressPercent, type UpdatePhase } from "../updater/policy";
+import { ConfirmDialog } from "./dialogs";
 import { openExternal } from "./open-external";
 import type { Updater } from "./useUpdater";
 
@@ -33,9 +34,19 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
   let body: ReactNode;
   let actions: ReactNode = null;
   let dismissable = false;
+  const passwordNote = installAsksPassword(updater.package) ? (
+    <small className="update-card-note" data-testid="update-password-note">
+      {t("update.passwordNote")}
+    </small>
+  ) : null;
   if (phase.kind === "available") {
     title = withVersion(t("update.availableTitle"), phase.version);
-    body = <span>{t("update.availableBody")}</span>;
+    body = (
+      <>
+        <span>{t("update.availableBody")}</span>
+        {passwordNote}
+      </>
+    );
     dismissable = true;
     actions = (
       <>
@@ -59,7 +70,12 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
     );
   } else if (phase.kind === "downloading") {
     title = withVersion(t("update.downloading"), phase.version);
-    body = <DownloadProgress received={phase.received} total={phase.total} />;
+    body = (
+      <>
+        <DownloadProgress received={phase.received} total={phase.total} />
+        {passwordNote}
+      </>
+    );
   } else if (phase.kind === "ready") {
     title = withVersion(t("update.readyTitle"), phase.version);
     body = <span>{t("update.readyBody")}</span>;
@@ -110,6 +126,31 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
         </button>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Asks before an update closes the app while a bot is still working: Restart
+ * now everywhere, and Update on Windows, whose installer closes the app.
+ */
+export function UpdateConfirmDialog(props: { t: T; updater: Updater }) {
+  const { t, updater } = props;
+  const step = updater.confirm;
+  if (!step) return null;
+  const restart = step === "restart";
+  return (
+    <ConfirmDialog
+      title={t(restart ? "update.busyRestartTitle" : "update.busyInstallTitle")}
+      body={t("update.busyBody")}
+      confirmLabel={t(restart ? "update.restartAnyway" : "update.installAnyway")}
+      cancelLabel={t("update.notNow")}
+      pendingLabel={t(restart ? "update.restarting" : "update.installAnyway")}
+      slowText={t(restart ? "update.restarting" : "update.installAnyway")}
+      errorFallback={t("update.restartFailed")}
+      testId="confirm-update"
+      onCancel={updater.cancelConfirm}
+      onConfirm={updater.proceed}
+    />
   );
 }
 
