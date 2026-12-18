@@ -4,6 +4,16 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Edit bot > Access > Keys: the API keys that the bot's actions read, and custom keys for its scripts, skills and MCP servers, from the gateway's `GET /api/env` (categories `tool` and `custom`). Set, replace and remove a key; a value is written once and never shown or read back.
+- An action that is on but missing its key shows "Needs a key", and Add the key opens Keys on its own, with a way back to the actions.
+- Skills link to the web app's Skills page to install or archive one.
+
+### Changed
+
+- Edit bot > Tools lists Actions (the gateway's toolsets, by their display name) before Skills, each with one line on what it is.
+
 ## [0.16.2] - 2026-12-18
 
 ### Fixed

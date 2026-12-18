@@ -40,3 +40,8 @@ export function agentsWebappUrl(serverUrl: string): string {
 export function cronWebappUrl(serverUrl: string): string {
   return hash(serverUrl, "/cron");
 }
+
+/** Skills page: install, archive and the catalog stay in the web app. */
+export function skillsWebappUrl(serverUrl: string): string {
+  return hash(serverUrl, "/skills");
+}

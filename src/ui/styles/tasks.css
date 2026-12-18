@@ -412,3 +412,13 @@
 .topbar .ghost.selected {
   background: var(--border);
 }
+.tool-row.needs-key strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tool-row .tool-row-key {
+  display: inline-block;
+  margin-top: 6px;
+}
