@@ -18,7 +18,7 @@ describe("bot settings parsers", () => {
       }),
     ).toEqual([{ name: "pesquisa", description: "Busca", enabled: true }]);
     expect(parseToolsets({ toolsets: [{ name: "web", enabled: false }] })).toEqual([
-      { name: "web", description: "", enabled: false },
+      { name: "web", label: "", description: "", enabled: false, tools: [], configured: null },
     ]);
     expect(parseMcp({ servers: [{ name: "docs", enabled: true }] })).toEqual([
       {
