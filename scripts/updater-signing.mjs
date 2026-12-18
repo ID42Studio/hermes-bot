@@ -146,6 +146,26 @@ export async function verifyUpdaterFile(path, signatureText, publicKeyText) {
 }
 
 /**
+ * Catches a private key that was pasted wrong (twice, with the public key, or
+ * cut short) before the Tauri CLI fails on it with a bare base64 error. It
+ * only checks the shape: the CLI still decrypts it with the password.
+ */
+export function checkPrivateKeyShape(value) {
+  const text = (value ?? "").trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) {
+    throw new Error(
+      "TAURI_SIGNING_PRIVATE_KEY is not one base64 block. Paste only the content of the .key file, once, with nothing before or after it.",
+    );
+  }
+  const lines = Buffer.from(text, "base64").toString("utf8").split(/\r?\n/);
+  if (!lines[0]?.startsWith("untrusted comment:") || !/secret key/i.test(lines[0])) {
+    throw new Error(
+      "TAURI_SIGNING_PRIVATE_KEY is not a Tauri private key. Use the .key file, not the .key.pub file.",
+    );
+  }
+}
+
+/**
  * The `--config` overlay for `tauri build` on a release. It only puts the
  * public key in the app, which turns its updater on. Signing happens later,
  * in the release job, so the build jobs never hold the private key.
@@ -169,6 +189,13 @@ function check() {
       parsePublicKey(process.env.TAURI_UPDATER_PUBKEY);
     } catch (error) {
       console.log(`::error title=Updater signing::TAURI_UPDATER_PUBKEY: ${error.message}`);
+      process.exitCode = 1;
+      return;
+    }
+    try {
+      checkPrivateKeyShape(process.env.TAURI_SIGNING_PRIVATE_KEY);
+    } catch (error) {
+      console.log(`::error title=Updater signing::${error.message}`);
       process.exitCode = 1;
       return;
     }

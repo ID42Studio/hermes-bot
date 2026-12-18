@@ -9,6 +9,7 @@ import { stageReleaseAssets } from "./release-assets.mjs";
 import { buildManifest, releaseDownloadUrl, updaterTargets } from "./updater-manifest.mjs";
 import {
   blake2b512,
+  checkPrivateKeyShape,
   parsePublicKey,
   signingState,
   updaterBuildConfig,
@@ -69,6 +70,14 @@ describe("updater signing settings", () => {
     expect(result.stdout).toMatch(
       /missing: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD/,
     );
+  });
+
+  it("names a private key that was pasted twice or is the public key", () => {
+    const key = b64("untrusted comment: rsign encrypted secret key\nRWRTY0Iy\n");
+    expect(() => checkPrivateKeyShape(key)).not.toThrow();
+    expect(() => checkPrivateKeyShape(`${key}${key}`)).toThrow(/one base64 block/);
+    expect(() => checkPrivateKeyShape(`${key}\n${key}`)).toThrow(/one base64 block/);
+    expect(() => checkPrivateKeyShape(makeKey().pub)).toThrow(/not the \.key\.pub file/);
   });
 
   it("puts only the public key in the build config", () => {
