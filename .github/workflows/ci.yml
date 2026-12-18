@@ -105,14 +105,23 @@ jobs:
           fi
           sudo apt-get install -y "${packages[@]}"
       - run: npm ci
+      # A release puts the updater's public key (a variable, not a secret) in the
+      # app. The files are signed later, in the release job. See docs/RELEASING.md.
       - name: Build Linux installers
+        env:
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           bundles=(deb appimage)
           if [[ "$HERMES_RELEASE" == "true" ]]; then
             bundles+=(rpm)
           fi
           joined="$(IFS=,; echo "${bundles[*]}")"
-          npm run tauri -- build --bundles "$joined"
+          config=()
+          if [[ "$HERMES_RELEASE" == "true" && -n "$UPDATER_PUBKEY" ]]; then
+            TAURI_UPDATER_PUBKEY="$UPDATER_PUBKEY" node scripts/updater-signing.mjs config "$RUNNER_TEMP/updater.conf.json"
+            config=(--config "$RUNNER_TEMP/updater.conf.json")
+          fi
+          npm run tauri -- build --bundles "$joined" ${config[@]+"${config[@]}"}
       - name: Require deb, AppImage, and rpm on a release
         if: env.HERMES_RELEASE == 'true'
         run: |
@@ -221,6 +230,8 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build Windows installers
+        env:
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           $bundles = "nsis"
           $msi = "false"
@@ -236,7 +247,14 @@ jobs:
             }
           }
           echo "HERMES_MSI=$msi" >> $env:GITHUB_ENV
-          npm run tauri -- build --bundles $bundles
+          $config = @()
+          if ($env:HERMES_RELEASE -eq "true" -and $env:UPDATER_PUBKEY) {
+            $env:TAURI_UPDATER_PUBKEY = $env:UPDATER_PUBKEY
+            node scripts/updater-signing.mjs config "$env:RUNNER_TEMP/updater.conf.json"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $config = @("--config", "$env:RUNNER_TEMP/updater.conf.json")
+          }
+          npm run tauri -- build --bundles $bundles @config
       - name: Require the setup exe and MSI on a release
         if: env.HERMES_RELEASE == 'true'
         run: |
@@ -344,11 +362,17 @@ jobs:
           NOTARY_ISSUER: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_API_ISSUER || '' }}
           NOTARY_KEY_ID: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_API_KEY || '' }}
           NOTARY_KEY_P8: ${{ steps.apple.outputs.sign == 'true' && secrets.APPLE_API_KEY_P8 || '' }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           set -euo pipefail
           bundles="app"
           if [[ "$HERMES_RELEASE" == "true" ]]; then
             bundles="app,dmg"
+          fi
+          config=()
+          if [[ "$HERMES_RELEASE" == "true" && -n "$UPDATER_PUBKEY" ]]; then
+            TAURI_UPDATER_PUBKEY="$UPDATER_PUBKEY" node scripts/updater-signing.mjs config "$RUNNER_TEMP/updater.conf.json"
+            config=(--config "$RUNNER_TEMP/updater.conf.json")
           fi
           # Tauri treats a set but empty APPLE_* variable as set, so they are
           # exported only when signing. Tauri imports the certificate into a
@@ -366,7 +390,7 @@ jobs:
             echo "NOTARY_KEY_PATH=$key_path" >>"$GITHUB_ENV"
           fi
           unset SIGN_CERTIFICATE SIGN_CERTIFICATE_PASSWORD NOTARY_KEY_P8
-          npm run tauri -- build --bundles "$bundles"
+          npm run tauri -- build --bundles "$bundles" ${config[@]+"${config[@]}"}
       - name: Require the disk image on a release
         if: env.HERMES_RELEASE == 'true'
         run: |
@@ -400,6 +424,19 @@ jobs:
       - name: Remove the notary key
         if: always() && steps.apple.outputs.sign == 'true'
         run: rm -f "$NOTARY_KEY_PATH"
+      # macOS updates from an archive of the finished (signed, stapled) .app, not
+      # from the .dmg. attach-macos signs it and adds it to latest.json.
+      - name: Archive the app for the updater
+        if: env.HERMES_RELEASE == 'true' && vars.TAURI_UPDATER_PUBKEY != ''
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(src-tauri/target/release/bundle/macos/*.app)
+          if [[ ${#apps[@]} -ne 1 ]]; then
+            echo "Expected one .app bundle, found ${#apps[@]}." >&2
+            exit 1
+          fi
+          COPYFILE_DISABLE=1 tar -czf "${apps[0]}.tar.gz" -C "$(dirname "${apps[0]}")" "$(basename "${apps[0]}")"
       # Starts the built .app and saves the sign-in in the login keychain.
       # See scripts/smoke-installed-app.mjs.
       - name: Smoke-test the app bundle
@@ -414,6 +451,7 @@ jobs:
           name: macos-app
           path: |
             src-tauri/target/release/bundle/macos/*.app
+            src-tauri/target/release/bundle/macos/*.app.tar.gz
             src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
@@ -431,6 +469,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          cache: npm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux-desktop
@@ -479,6 +518,19 @@ jobs:
           for apk in "${apks[@]}"; do
             ./scripts/sign-android-release.sh "$apk"
           done
+      # Automatic updates (docs/RELEASING.md). All three settings set: sign the
+      # installers and publish latest.json. None set: publish without updates.
+      # Only some set: stop before publishing.
+      - name: Check the updater signing settings
+        id: updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: node scripts/updater-signing.mjs check
+      - name: Install the Tauri CLI for signing
+        if: steps.updater.outputs.sign == 'true'
+        run: npm ci
       - name: Name the installers
         env:
           RELEASE_VERSION: ${{ needs.check.outputs.version }}
@@ -496,6 +548,15 @@ jobs:
           node scripts/release-assets.mjs incoming release-assets \
             --version "$RELEASE_VERSION" \
             --require "$require"
+      - name: Sign the updater files and write latest.json
+        if: steps.updater.outputs.sign == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          RELEASE_VERSION: ${{ needs.check.outputs.version }}
+          RELEASE_TAG: ${{ needs.check.outputs.tag }}
+        run: ./scripts/sign-updater-release.sh release-assets "$RELEASE_VERSION" "$RELEASE_TAG"
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -509,6 +570,8 @@ jobs:
     needs: [check, macos, release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    # Same environment as release, so updater secrets kept there are read here too.
+    environment: release
     permissions:
       contents: write
     steps:
@@ -518,10 +581,24 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          cache: npm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-app
           path: incoming/macos
+      # Automatic updates (docs/RELEASING.md). All three settings set: sign the
+      # installers and publish latest.json. None set: publish without updates.
+      # Only some set: stop before publishing.
+      - name: Check the updater signing settings
+        id: updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: node scripts/updater-signing.mjs check
+      - name: Install the Tauri CLI for signing
+        if: steps.updater.outputs.sign == 'true'
+        run: npm ci
       - name: Name the disk image
         env:
           RELEASE_VERSION: ${{ needs.check.outputs.version }}
@@ -529,6 +606,23 @@ jobs:
           node scripts/release-assets.mjs incoming release-assets \
             --version "$RELEASE_VERSION" \
             --require dmg
+      # Adds macOS to the latest.json the release job published, so Linux and
+      # Windows are offered the update without waiting for this runner.
+      - name: Sign the app archive and add macOS to latest.json
+        if: steps.updater.outputs.sign == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          RELEASE_VERSION: ${{ needs.check.outputs.version }}
+          RELEASE_TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          published="$RUNNER_TEMP/published"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$published"
+          ./scripts/sign-updater-release.sh release-assets "$RELEASE_VERSION" "$RELEASE_TAG" \
+            --merge "$published/latest.json"
       - name: Attach the disk image to the release
         env:
           GH_TOKEN: ${{ github.token }}

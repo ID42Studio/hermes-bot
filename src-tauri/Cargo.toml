@@ -45,6 +45,8 @@ rfd = "0.15"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
+# Registered only in release builds that carry the update key (src/updater.rs).
+tauri-plugin-updater = "2"
 
 # The private-file fallback for sign-ins sets its own access list on Windows.
 # Same windows-sys release keyring already pulls in.

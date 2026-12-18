@@ -647,3 +647,25 @@ button.quiet.danger-text {
   font-size: var(--fs-sm);
   flex: none;
 }
+.about-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-md);
+}
+.about-update > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.about-update span {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.about-update button {
+  flex-shrink: 0;
+}

@@ -1,13 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop",
-  "description": "System tray on Linux, Windows, and macOS. Android and iOS do not include this capability.",
+  "description": "System tray and self-update on Linux, Windows, and macOS. Android and iOS do not include this capability.",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main"],
   "permissions": [
     "allow-tray-set-menu",
     "allow-tray-set-activity",
     "allow-smoke-plan",
-    "allow-smoke-finish"
+    "allow-smoke-finish",
+    "allow-updater-status",
+    "allow-updater-restart",
+    "updater:default"
   ]
 }

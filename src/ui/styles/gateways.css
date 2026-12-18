@@ -292,3 +292,35 @@
     animation: none;
   }
 }
+
+/* The new-version card shares the news card's frame (update-card.tsx). */
+.update-card-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.update-card-text > span {
+  color: var(--muted);
+}
+.update-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.update-card .update-card-actions button {
+  min-height: 30px;
+  padding: 4px 12px;
+  line-height: 1.3;
+}
+.update-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-progress progress {
+  flex: 1;
+  height: 6px;
+  accent-color: var(--accent);
+}

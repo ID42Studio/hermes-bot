@@ -1,0 +1,90 @@
+//! Self-update for the desktop app (Linux, Windows and macOS).
+//!
+//! The updater plugin is registered only when the build carries a public key
+//! in `plugins > updater > pubkey`. `tauri.conf.json` keeps that key empty, so
+//! `tauri dev`, a local build and a push to `main` have no updater. A release
+//! build adds the key with `--config` (see `scripts/updater-signing.mjs` and
+//! docs/RELEASING.md, "Automatic updates"). Android installs come from the APK
+//! and are not updated here.
+
+/// Whether this build can update itself. The frontend asks once before it
+/// shows any update control.
+pub struct UpdaterEnabled(pub bool);
+
+/// The public key the build was made with, or `None` when it has none.
+pub fn configured_pubkey(config: &tauri::Config) -> Option<String> {
+    let key = config
+        .plugins
+        .0
+        .get("updater")?
+        .get("pubkey")?
+        .as_str()?
+        .trim();
+    if key.is_empty() {
+        None
+    } else {
+        Some(key.to_owned())
+    }
+}
+
+#[tauri::command]
+pub fn updater_status(state: tauri::State<'_, UpdaterEnabled>) -> bool {
+    state.0
+}
+
+/// Restarts into the version that was just installed. `request_restart` lets
+/// the run loop finish first, so the single-instance lock and the tray icon
+/// are released before the new process starts.
+#[tauri::command]
+pub fn updater_restart(app: tauri::AppHandle) {
+    app.request_restart();
+}
+
+/// Registers the plugin when the build has a key, and records the answer for
+/// `updater_status`.
+pub fn install<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+    config: &tauri::Config,
+) -> tauri::Builder<R> {
+    let enabled = configured_pubkey(config).is_some();
+    let builder = builder.manage(UpdaterEnabled(enabled));
+    if enabled {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::configured_pubkey;
+
+    fn config(plugins: serde_json::Value) -> tauri::Config {
+        let mut config: tauri::Config = serde_json::from_value(serde_json::json!({
+            "identifier": "dev.hermes.test",
+        }))
+        .expect("minimal config");
+        config.plugins = serde_json::from_value(plugins).expect("plugin config is a JSON object");
+        config
+    }
+
+    #[test]
+    fn no_updater_section_means_no_updater() {
+        assert_eq!(configured_pubkey(&config(serde_json::json!({}))), None);
+    }
+
+    #[test]
+    fn an_empty_key_means_no_updater() {
+        let plugins = serde_json::json!({ "updater": { "pubkey": "  ", "endpoints": [] } });
+        assert_eq!(configured_pubkey(&config(plugins)), None);
+    }
+
+    #[test]
+    fn a_release_key_turns_the_updater_on() {
+        let plugins = serde_json::json!({ "updater": { "pubkey": "dW50cnVzdGVk" } });
+        assert_eq!(
+            configured_pubkey(&config(plugins)).as_deref(),
+            Some("dW50cnVzdGVk")
+        );
+    }
+}

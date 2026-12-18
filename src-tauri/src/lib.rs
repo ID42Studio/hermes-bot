@@ -14,6 +14,8 @@ mod android_keystore;
 mod smoke;
 #[cfg(desktop)]
 mod tray;
+#[cfg(desktop)]
+mod updater;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -567,12 +569,16 @@ pub fn run() {
     // This plugin has to be first. A second process is detected while plugins
     // initialize, in registration order, and exits before the tray is created.
     // On Linux that detection is a name on the session bus.
+    let context = tauri::generate_context!();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         // Hermes Bot does not register a URL scheme, so these arguments are not a deep link.
         tray::on_second_instance(app, &args);
     }));
+    // Only a release build carries the updater key (docs/RELEASING.md).
+    #[cfg(desktop)]
+    let builder = updater::install(builder, context.config());
     let builder = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -610,12 +616,14 @@ pub fn run() {
         tray::tray_set_menu,
         tray::tray_set_activity,
         smoke::smoke_plan,
-        smoke::smoke_finish
+        smoke::smoke_finish,
+        updater::updater_status,
+        updater::updater_restart
     );
     #[cfg(not(desktop))]
     let builder = hermes_handler!(builder);
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("hermes-bot failed to start")
         .run(|app, event| {
             #[cfg(desktop)]

@@ -40,6 +40,7 @@ import { RoomTranscript, Transcript } from "./transcript";
 import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
 import { About } from "./about";
+import { useUpdater } from "./useUpdater";
 import { IndicatorGallery } from "./indicator-gallery";
 
 function useHashGallery(hash: string): boolean {
@@ -65,6 +66,7 @@ export function App() {
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const updater = useUpdater();
   /** Bumped to open Edit bot on its Access tab; 0 opens it on Profile. */
   const [accessNonce, setAccessNonce] = useState(0);
   /** A switch that waits for the user to confirm, because a bot is busy. */
@@ -512,6 +514,7 @@ export function App() {
         onNewConnection={() => void chat.startNewConnection()}
         news={chat.gatewayNews}
         onDismissNews={chat.dismissGatewayNews}
+        updater={updater}
         onDeleteBot={(name) => chat.deleteBot(name)}
       />
       {/* The library opens a file through this session, so the panel is a child of it. */}
@@ -1082,6 +1085,7 @@ export function App() {
           serverUrl={chat.serverUrl}
           gatewayName={multiGateway ? chat.activeGateway?.label : undefined}
           connected={chat.status === "open"}
+          updater={updater}
           onClose={() => setAboutOpen(false)}
         />
       ) : null}
