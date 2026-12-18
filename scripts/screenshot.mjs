@@ -824,12 +824,24 @@ async function shotKeys(cdp, sessionId) {
   const click = (id) =>
     evaluate(cdp, sessionId, `document.querySelector('[data-testid="${id}"]').click()`);
   const has = (id) => `!!document.querySelector('[data-testid="${id}"]')`;
-  const type = (id, value) =>
-    evaluate(
-      cdp,
+  /** Types into a field. The text goes in as a call argument, never as part of the code. */
+  const type = async (id, value) => {
+    const { result } = await cdp.send(
+      "Runtime.evaluate",
+      { expression: `document.querySelector('[data-testid="${id}"]')` },
       sessionId,
-      `(() => { const input = document.querySelector('[data-testid="${id}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
     );
+    await cdp.send(
+      "Runtime.callFunctionOn",
+      {
+        objectId: result.objectId,
+        functionDeclaration:
+          "function (text) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(this, text); this.dispatchEvent(new Event('input', { bubbles: true })); }",
+        arguments: [{ value }],
+      },
+      sessionId,
+    );
+  };
   const size = (width, height, mobile) =>
     cdp.send(
       "Emulation.setDeviceMetricsOverride",
