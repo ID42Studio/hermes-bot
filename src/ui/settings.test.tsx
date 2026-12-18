@@ -6,10 +6,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedConnection } from "../connections";
 import { translate } from "../i18n";
+import { openExternal } from "./open-external";
 import { Settings } from "./settings";
 import type { Updater } from "./useUpdater";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+vi.mock("./open-external", () => ({ openExternal: vi.fn(async () => undefined) }));
 
 const conn = (id: string, name: string): SavedConnection => ({
   id,
@@ -163,5 +166,24 @@ describe("Settings sections", () => {
     expect(find("settings-back")?.textContent).toBe("General");
     await escape();
     expect(document.getElementById("settings-title")?.textContent).toBe("General");
+  });
+
+  it("opens the pages left to the Hermes Agent in the browser", async () => {
+    await act(async () => root.render(<Settings {...props()} />));
+    expect(find("settings-open-agent")?.textContent).toContain("Open in Hermes");
+    await click("settings-open-agent");
+    expect(document.getElementById("settings-title")?.textContent).toBe("Hermes Agent");
+    expect(find("settings-agent")?.querySelectorAll(".settings-nav-row")).toHaveLength(7);
+    await click("settings-agent-safety");
+    expect(openExternal).toHaveBeenCalledWith(
+      "https://casa.example/#/settings?tab=config%3Asafety",
+    );
+    await click("settings-back");
+    expect(find("settings-open-agent")).not.toBeNull();
+  });
+
+  it("hides the Hermes Agent row without a server", async () => {
+    await act(async () => root.render(<Settings {...props({ serverUrl: "" })} />));
+    expect(find("settings-open-agent")).toBeNull();
   });
 });

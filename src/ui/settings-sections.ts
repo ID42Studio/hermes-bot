@@ -2,9 +2,11 @@
  * Settings opens on a short list of sections. Each section opens in place of
  * the list, with a way back, instead of one long scroll or a window on top.
  * About is a section too, so it looks and goes back like the others.
- * Keyboard shortcuts open from General, and go back there.
+ * Keyboard shortcuts open from General, and go back there. "agent" lists the
+ * pages that stay in the Hermes Agent web app, each opening there.
  */
-export type SettingsSection = "home" | "general" | "account" | "gateway" | "about" | "shortcuts";
+export type SettingsSection =
+  "home" | "general" | "account" | "gateway" | "agent" | "about" | "shortcuts";
 
 /**
  * Where Back, Escape, the Android back key or the backdrop lead: from a
