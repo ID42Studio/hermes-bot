@@ -2,7 +2,7 @@ import { gatewayFailure } from "../gateway-text";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { PendingButton } from "./pending-action";
 import { ConfirmDialog } from "./dialogs";
-import { AccessSection, IntegrationRow, type StatusTone } from "./integration-row";
+import { AccessSection, IntegrationRow, LetterMark, type StatusTone } from "./integration-row";
 import type { MenuItem } from "./menu";
 import { openExternal } from "./open-external";
 import {
@@ -590,6 +590,7 @@ export function McpServers(props: {
               <IntegrationRow
                 key={server.name}
                 testId={`mcp-row-${server.name}`}
+                mark={<LetterMark name={server.name} />}
                 title={server.name}
                 dimmed={!server.enabled}
                 status={{ ...status, testId: `mcp-state-${server.name}` }}

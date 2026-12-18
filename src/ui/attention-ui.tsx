@@ -262,6 +262,10 @@ export function useShortcuts(handlers: {
   onGatewayIndex?: (index: number) => void;
   onTasks: () => void;
   onFind: () => void;
+  /** Ctrl+N: a new conversation with the open bot. */
+  onNewChat?: () => void;
+  /** Ctrl+/: the list of shortcuts. */
+  onShortcuts?: () => void;
   onEscape: () => boolean;
 }) {
   const ref = useRef(handlers);
@@ -295,6 +299,19 @@ export function useShortcuts(handlers: {
       if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
         event.preventDefault();
         ref.current.onFind();
+        return;
+      }
+      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
+        if (!ref.current.onNewChat) return;
+        event.preventDefault();
+        ref.current.onNewChat();
+        return;
+      }
+      // "/" by key, or by code for layouts where Shift is needed to type it.
+      if (mod && !event.altKey && (event.key === "/" || event.code === "Slash")) {
+        if (!ref.current.onShortcuts) return;
+        event.preventDefault();
+        ref.current.onShortcuts();
         return;
       }
       if (mod && event.shiftKey && event.key.toLowerCase() === "t") {

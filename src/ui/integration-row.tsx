@@ -14,6 +14,18 @@ export function StatusChip(props: { tone: StatusTone; label: string; testId?: st
   );
 }
 
+/**
+ * The first letter of a name in a small tile: the mark of a row without a
+ * logo, so logins, password managers and MCP servers line up the same way.
+ */
+export function LetterMark(props: { name: string }) {
+  return (
+    <span className="access-mark" aria-hidden="true">
+      {props.name.trim().slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
 /** The one visible action of a row: a small quiet button. */
 export type RowAction = {
   label: string;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { modalErrorText } from "../bots/edit-dialog";
 import { Modal, ModalHead } from "./modal";
+import { PlusIcon } from "./icons";
 import { FormError, PendingButton, PendingNote, usePendingAction } from "./pending-action";
 import type { MessageKey } from "../i18n";
 import { orderSessions, type StoredSession } from "../bots/history";
@@ -117,6 +118,7 @@ export function HistorySheet(props: {
           pending={createAction.pending}
           disabled={action.pending}
           label={t("history.new")}
+          icon={<PlusIcon />}
           pendingLabel={t("pending.creating")}
           onClick={create}
         />
@@ -243,6 +245,7 @@ export function HistorySheet(props: {
               pending={createAction.pending}
               disabled={action.pending}
               label={t("history.new")}
+              icon={<PlusIcon />}
               pendingLabel={t("pending.creating")}
               onClick={create}
             />

@@ -96,6 +96,8 @@ export function PendingButton(props: {
   disabled?: boolean;
   type?: "submit" | "button";
   testId?: string;
+  /** An icon before the label, swapped for the spinner while pending. */
+  icon?: ReactNode;
   onClick?: () => void;
 }) {
   const className = props.className ?? "primary";
@@ -108,7 +110,7 @@ export function PendingButton(props: {
       data-testid={props.testId}
       onClick={props.onClick}
     >
-      {props.pending ? <span className="btn-spinner" aria-hidden="true" /> : null}
+      {props.pending ? <span className="btn-spinner" aria-hidden="true" /> : (props.icon ?? null)}
       {props.pending ? props.pendingLabel : props.label}
     </button>
   );

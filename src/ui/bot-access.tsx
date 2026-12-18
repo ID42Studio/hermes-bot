@@ -6,6 +6,15 @@ import { ConnectorsSection } from "./connectors";
 import { McpServers, type McpApi } from "./mcp-servers";
 import { PasswordsSection } from "./passwords";
 
+type AccessPart = "connectors" | "passwords" | "mcp";
+
+/** The index at the top of the tab, in the order the sections stack. */
+const ACCESS_PARTS: { id: AccessPart; label: MessageKey }[] = [
+  { id: "connectors", label: "access.jumpConnectors" },
+  { id: "passwords", label: "access.jumpPasswords" },
+  { id: "mcp", label: "access.jumpMcp" },
+];
+
 /** What the Access tab needs from the open gateway. */
 export interface AccessApi {
   request: VaultRequest;
@@ -34,7 +43,7 @@ export function BotAccess(props: {
   onChild?: (open: boolean) => void;
 }) {
   const { t, access } = props;
-  const [focus, setFocus] = useState<"connectors" | "passwords" | null>(null);
+  const [focus, setFocus] = useState<Exclude<AccessPart, "mcp"> | null>(null);
   const focusOn = (section: "connectors" | "passwords") => (open: boolean) =>
     setFocus((current) => (open ? section : current === section ? null : current));
   const childRef = useRef(props.onChild);
@@ -43,17 +52,52 @@ export function BotAccess(props: {
     childRef.current?.(focus !== null);
   }, [focus]);
   useEffect(() => () => childRef.current?.(false), []);
-  const shows = (section: "connectors" | "passwords" | "mcp") => !focus || focus === section;
+  const shows = (section: AccessPart) => !focus || focus === section;
+  const parts = useRef<Record<AccessPart, HTMLDivElement | null>>({
+    connectors: null,
+    passwords: null,
+    mcp: null,
+  });
+  const jump = (part: AccessPart) => {
+    const target = parts.current[part];
+    if (!target) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    // Move focus with the view, so the keyboard lands in the section too.
+    target.focus({ preventScroll: true });
+  };
   return (
     <div className="bot-access" data-testid="settings-access-panel">
       {!focus ? (
-        <p className="note access-intro">
-          {t("access.lead")
-            .replace("{bot}", props.botName)
-            .replace("{gateway}", access.gatewayName)}
-        </p>
+        <>
+          <p className="note access-intro">
+            {t("access.lead")
+              .replace("{bot}", props.botName)
+              .replace("{gateway}", access.gatewayName)}
+          </p>
+          <nav className="access-jump" aria-label={t("access.jump")} data-testid="access-jump">
+            {ACCESS_PARTS.map((part) => (
+              <button
+                key={part.id}
+                type="button"
+                className="chip"
+                data-testid={`access-jump-${part.id}`}
+                onClick={() => jump(part.id)}
+              >
+                {t(part.label)}
+              </button>
+            ))}
+          </nav>
+        </>
       ) : null}
-      <div hidden={!shows("connectors")}>
+      <div
+        className="access-part"
+        tabIndex={-1}
+        ref={(node) => {
+          parts.current.connectors = node;
+        }}
+        hidden={!shows("connectors")}
+      >
         <ConnectorsSection
           t={t}
           request={access.request}
@@ -63,7 +107,14 @@ export function BotAccess(props: {
           onFocus={focusOn("connectors")}
         />
       </div>
-      <div hidden={!shows("passwords")}>
+      <div
+        className="access-part"
+        tabIndex={-1}
+        ref={(node) => {
+          parts.current.passwords = node;
+        }}
+        hidden={!shows("passwords")}
+      >
         <PasswordsSection
           t={t}
           request={access.request}
@@ -74,7 +125,14 @@ export function BotAccess(props: {
           onFocus={focusOn("passwords")}
         />
       </div>
-      <div hidden={!shows("mcp")}>
+      <div
+        className="access-part"
+        tabIndex={-1}
+        ref={(node) => {
+          parts.current.mcp = node;
+        }}
+        hidden={!shows("mcp")}
+      >
         {props.servers ? (
           <McpServers t={t} servers={props.servers} api={props.mcp} onServers={props.onServers} />
         ) : (

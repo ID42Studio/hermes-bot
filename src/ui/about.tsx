@@ -16,7 +16,6 @@ import type { MessageKey } from "../i18n";
 import { gatewayRest } from "../protocol/rest";
 import { Wing } from "./app-shared";
 import { ClipboardIcon, ExternalIcon } from "./icons";
-import { Modal, ModalHead } from "./modal";
 import { openExternal } from "./open-external";
 import { UpdateStatus } from "./update-card";
 import type { Updater } from "./useUpdater";
@@ -100,7 +99,11 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function About(props: {
+/**
+ * Settings > About: version, platform, gateway, updates and links. It opens
+ * in place of the Settings list, like the other sections, with a way back.
+ */
+export function AboutSection(props: {
   t: (key: MessageKey) => string;
   locale: string;
   serverUrl: string;
@@ -109,7 +112,6 @@ export function About(props: {
   connected: boolean;
   /** The desktop app's updater. The Updates row is hidden without one. */
   updater?: Updater;
-  onClose: () => void;
 }) {
   const { t } = props;
   const version = useAppVersion();
@@ -151,97 +153,88 @@ export function About(props: {
   ];
 
   return (
-    <Modal labelledBy="about-title" testId="about" onClose={props.onClose}>
-      <form className="about" onSubmit={(event) => event.preventDefault()}>
-        <ModalHead
-          id="about-title"
-          title={t("about.title")}
-          closeLabel={t("nav.close")}
-          closeTestId="about-close"
-          onClose={props.onClose}
-        />
-        <div className="about-hero">
-          <Wing />
-          <div>
-            <strong>{t("app.name")}</strong>
-            <span className="about-version" data-testid="about-version">
-              {t("about.version").replace("{version}", version.app)}
-              {devBuild ? <small> · {t("about.devBuild")}</small> : null}
-            </span>
-            <span className="about-owner">{t("about.legal")}</span>
-          </div>
-        </div>
-        <dl className="about-facts">
-          <div>
-            <dt>{t("about.platform")}</dt>
-            <dd data-testid="about-platform">{platformLabel}</dd>
-          </div>
-          {version.tauri ? (
-            <div>
-              <dt>{t("about.tauri")}</dt>
-              <dd>{version.tauri}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>{t("about.gateway")}</dt>
-            <dd data-testid="about-gateway" className={gatewayStatus ? undefined : "muted"}>
-              {gateway.state === "loading"
-                ? t("about.checking")
-                : gatewayStatus
-                  ? gatewayStatus.version +
-                    (gatewayStatus.releaseDate ? ` · ${gatewayStatus.releaseDate}` : "")
-                  : t("about.gatewayUnknown")}
-            </dd>
-          </div>
-          {props.gatewayName ? (
-            <div>
-              <dt>{t("about.openGateway")}</dt>
-              <dd data-testid="about-open-gateway">{props.gatewayName}</dd>
-            </div>
-          ) : null}
-          {host ? (
-            <div>
-              <dt>{t("about.server")}</dt>
-              <dd>{host}</dd>
-            </div>
-          ) : null}
-        </dl>
-        {props.updater ? <UpdateStatus t={t} updater={props.updater} /> : null}
-        <ul className="about-links">
-          {links.map((link) => (
-            <li key={link.testId}>
-              <a
-                href={link.url}
-                data-testid={link.testId}
-                onClick={(event) => {
-                  event.preventDefault();
-                  void openExternal(link.url);
-                }}
-              >
-                <span>{link.label}</span>
-                <ExternalIcon />
-              </a>
-            </li>
-          ))}
-        </ul>
-        <p className="note">{t("about.copyHint")}</p>
-        <div className="choices">
-          <span className="about-copied" role="status" aria-live="polite">
-            {copy === "copied" ? t("about.copied") : copy === "failed" ? t("about.copyFailed") : ""}
+    <div className="settings-page about" data-testid="about">
+      <div className="about-hero">
+        <Wing />
+        <div>
+          <strong>{t("app.name")}</strong>
+          <span className="about-version" data-testid="about-version">
+            {t("about.version").replace("{version}", version.app)}
+            {devBuild ? <small> · {t("about.devBuild")}</small> : null}
           </span>
-          <button
-            type="button"
-            className="quiet about-copy"
-            data-testid="about-copy"
-            onClick={() => {
-              void copyText(report()).then((ok) => setCopy(ok ? "copied" : "failed"));
-            }}
-          >
-            <ClipboardIcon />
-            {t("about.copy")}
-          </button>
+          <span className="about-owner">{t("about.legal")}</span>
         </div>
-      </form>
-    </Modal>
+      </div>
+      <dl className="about-facts">
+        <div>
+          <dt>{t("about.platform")}</dt>
+          <dd data-testid="about-platform">{platformLabel}</dd>
+        </div>
+        {version.tauri ? (
+          <div>
+            <dt>{t("about.tauri")}</dt>
+            <dd>{version.tauri}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{t("about.gateway")}</dt>
+          <dd data-testid="about-gateway" className={gatewayStatus ? undefined : "muted"}>
+            {gateway.state === "loading"
+              ? t("about.checking")
+              : gatewayStatus
+                ? gatewayStatus.version +
+                  (gatewayStatus.releaseDate ? ` · ${gatewayStatus.releaseDate}` : "")
+                : t("about.gatewayUnknown")}
+          </dd>
+        </div>
+        {props.gatewayName ? (
+          <div>
+            <dt>{t("about.openGateway")}</dt>
+            <dd data-testid="about-open-gateway">{props.gatewayName}</dd>
+          </div>
+        ) : null}
+        {host ? (
+          <div>
+            <dt>{t("about.server")}</dt>
+            <dd>{host}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {props.updater ? <UpdateStatus t={t} updater={props.updater} /> : null}
+      <ul className="about-links">
+        {links.map((link) => (
+          <li key={link.testId}>
+            <a
+              href={link.url}
+              data-testid={link.testId}
+              onClick={(event) => {
+                event.preventDefault();
+                void openExternal(link.url);
+              }}
+            >
+              <span>{link.label}</span>
+              <ExternalIcon />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="note">{t("about.copyHint")}</p>
+      <div className="choices">
+        <span className="about-copied" role="status" aria-live="polite">
+          {copy === "copied" ? t("about.copied") : copy === "failed" ? t("about.copyFailed") : ""}
+        </span>
+        <button
+          type="button"
+          className="quiet about-copy"
+          data-testid="about-copy"
+          onClick={() => {
+            void copyText(report()).then((ok) => setCopy(ok ? "copied" : "failed"));
+          }}
+        >
+          <ClipboardIcon />
+          {t("about.copy")}
+        </button>
+      </div>
+    </div>
   );
 }

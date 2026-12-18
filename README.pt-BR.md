@@ -89,14 +89,15 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 - Notificações do sistema. O interruptor fica em Ajustes.
 - Claro, escuro, ou seguir o sistema. Inglês e português do Brasil.
 - Um ícone na bandeja (desktop) que mostra o avatar do bot mais ocupado enquanto ele trabalha, e um menu de Bots recentes com o estado de cada um.
-- Sobre o Hermes Bot, com a versão do app, a plataforma, a versão do gateway e um relatório "Copiar detalhes" para abrir issues.
+- Sobre o Hermes Bot, uma seção dos Ajustes, com a versão do app, a plataforma, a versão do gateway e um relatório "Copiar detalhes" para abrir issues. A linha Sobre nos Ajustes avisa quando há versão nova esperando.
+- Atalhos de teclado: Ctrl+K para ir a um bot, sala ou gateway, Ctrl+N para nova conversa, Ctrl+F para buscar na conversa, Ctrl+Shift+T para a Atividade. Ctrl+/ (ou Ajustes > Geral > Atalhos de teclado) mostra todos; no macOS, Cmd faz o papel do Ctrl.
 
 **Gateways e conexões**
 
 - Todo gateway cadastrado no host aparece depois de um único login. O menu da conta e os Ajustes trocam entre eles. Se uma resposta ainda está rodando, o app pergunta antes.
 - Ao voltar a um gateway, as conversas e salas que mudaram enquanto outro estava aberto ganham a marca de novidade.
 - Conexões salvas para outros hosts, cada uma com o próprio login. Ajustes > Conexões renomeia, muda a cor, desconecta ou remove.
-- Ajustes > Provedor do modelo salva a chave do provedor e o modelo principal no gateway. O app não guarda a chave.
+- Ajustes > Modelo e gateways salva a chave do provedor e o modelo principal no gateway. O app não guarda a chave.
 
 **O que um bot pode acessar**
 
@@ -237,7 +238,7 @@ Para ver a interface sozinha, use o preview do navegador em [Desenvolvimento](#d
 | Endereço e usuário       | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                                                                                                                                                            |
 | Senha                    | Chaveiro do sistema, um item por conexão salva. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix, lista de acesso só do seu usuário e do SYSTEM no Windows). Sem chaveiro, o desktop usa esse arquivo, e Ajustes › Conta marca cada conexão guardada nele. |
 | Conexões salvas          | Ajustes > Conexões. O `connections.json` na pasta de dados do app lista as conexões, sem segredos.                                                                                                                                                                                       |
-| Gateway em uso           | Menu da conta ou Ajustes > Gateways, ou Ctrl+Shift+1 a 9. A lista fica no host; o app guarda só qual foi aberto por último.                                                                                                                                                              |
+| Gateway em uso           | Menu da conta ou Ajustes > Modelo e gateways, ou Ctrl+Shift+1 a 9. A lista fica no host; o app guarda só qual foi aberto por último.                                                                                                                                                     |
 | Chave e modelo principal | Ajustes > Provedor do modelo. Ficam salvos no gateway, não no aparelho.                                                                                                                                                                                                                  |
 | Conectores, logins, MCP  | Editar bot > Acessos, por bot. Ficam no gateway. Contas, senhas e tokens nunca voltam para o app.                                                                                                                                                                                        |
 | Tokens do Hermes Cloud   | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                                                                                                                                                            |

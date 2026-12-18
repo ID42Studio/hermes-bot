@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { providerLabel } from "./model-menu";
 import type { MessageKey } from "../i18n";
 import { modalErrorText } from "../bots/edit-dialog";
 import {
@@ -267,7 +268,7 @@ export function ProviderConnection(props: {
             >
               {catalog.providers.map((item) => (
                 <option key={item.slug} value={item.slug}>
-                  {item.label}
+                  {item.label === item.slug ? providerLabel(item.slug) : item.label}
                 </option>
               ))}
               <option value={CUSTOM_ENDPOINT}>{props.t("settings.providerCustom")}</option>

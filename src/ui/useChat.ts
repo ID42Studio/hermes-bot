@@ -1766,6 +1766,8 @@ export function useChat() {
     locale,
     setLocale,
     actionError,
+    /** Shows a failed action in the conversation's error line. */
+    noteAction,
     chatLookupFailed,
     viewingStored,
     storedTitle,

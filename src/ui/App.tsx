@@ -39,7 +39,7 @@ import { RoomActions } from "./room-actions";
 import { RoomTranscript, Transcript } from "./transcript";
 import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
-import { About } from "./about";
+import type { SettingsSection } from "./settings-sections";
 import { useUpdater } from "./useUpdater";
 import { IndicatorGallery } from "./indicator-gallery";
 
@@ -65,7 +65,19 @@ export function App() {
   const [botDialog, setBotDialog] = useState(false);
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
-  const [aboutOpen, setAboutOpen] = useState(false);
+  /**
+   * The section Settings opens on: the list, or About from the account menu
+   * and the tray, or the shortcuts on Ctrl+/. The count remounts it when it is
+   * asked for again while open.
+   */
+  const [settingsStart, setSettingsStart] = useState<{ section: SettingsSection; n: number }>({
+    section: "home",
+    n: 0,
+  });
+  const openAppSettings = (section: SettingsSection = "home") => {
+    setSettingsStart((start) => ({ section, n: start.n + 1 }));
+    chat.setSettingsOpen(true);
+  };
   const updater = useUpdater();
   /** Bumped to open Edit bot on its Access tab; 0 opens it on Profile. */
   const [accessNonce, setAccessNonce] = useState(0);
@@ -240,10 +252,10 @@ export function App() {
       else void chat.selectRoom(target.id);
     },
     onOpenSettings: () => {
-      if (chat.phase === "chat") chat.setSettingsOpen(true);
+      if (chat.phase === "chat") openAppSettings();
     },
     onOpenAbout: () => {
-      if (chat.phase === "chat") setAboutOpen(true);
+      if (chat.phase === "chat") openAppSettings("about");
     },
   });
 
@@ -272,6 +284,15 @@ export function App() {
     },
     onFind: () => {
       if (chat.phase === "chat") setFindOpen(true);
+    },
+    onNewChat: () => {
+      if (chat.phase !== "chat" || chat.surface !== "bot" || chat.status !== "open") return;
+      void chat
+        .startConversation(t("history.new"))
+        .catch((error: unknown) => chat.noteAction("session.create", error));
+    },
+    onShortcuts: () => {
+      if (chat.phase === "chat") openAppSettings("shortcuts");
     },
     onEscape: () => {
       const action = listDismiss({
@@ -502,8 +523,8 @@ export function App() {
         }}
         onNewBot={() => setBotDialog(true)}
         onNewRoom={() => setRoomDialog(true)}
-        onSettings={() => chat.setSettingsOpen(true)}
-        onAbout={() => setAboutOpen(true)}
+        onSettings={() => openAppSettings()}
+        onAbout={() => openAppSettings("about")}
         onLogout={() => chat.logout()}
         gateways={chat.hostGateways}
         gatewayRoute={chat.gatewayRoute}
@@ -994,6 +1015,8 @@ export function App() {
       ) : null}
       {chat.settingsOpen ? (
         <Settings
+          key={settingsStart.n}
+          initialSection={settingsStart.section}
           t={t}
           locale={chat.locale}
           setLocale={chat.setLocale}
@@ -1019,7 +1042,8 @@ export function App() {
             storeNotifyEnabled(enabled);
             if (enabled) void ensureNotifyPermission().catch(() => undefined);
           }}
-          onAbout={() => setAboutOpen(true)}
+          connected={chat.status === "open"}
+          updater={updater}
           onAccess={
             chat.surface === "bot" && activeProfile
               ? () => {
@@ -1076,17 +1100,6 @@ export function App() {
           onConfirm={async () => {
             await runSwitch(switchTarget);
           }}
-        />
-      ) : null}
-      {aboutOpen ? (
-        <About
-          t={t}
-          locale={chat.locale}
-          serverUrl={chat.serverUrl}
-          gatewayName={multiGateway ? chat.activeGateway?.label : undefined}
-          connected={chat.status === "open"}
-          updater={updater}
-          onClose={() => setAboutOpen(false)}
         />
       ) : null}
     </div>
