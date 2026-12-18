@@ -1591,6 +1591,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "tokio-tungstenite",
+ "webkit2gtk",
  "windows-sys 0.60.2",
 ]
 

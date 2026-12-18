@@ -467,3 +467,60 @@ html.android .composer {
 .skeleton i.wide {
   width: 68%;
 }
+
+/* Voice input. The bar sits on the toolbar row between + and the actions. */
+.composer .voice-bar {
+  grid-column: 2;
+  order: 1;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.voice-bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voice-bar time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.voice-bar i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: var(--text-faint);
+}
+.voice-bar.listening i {
+  background: var(--danger);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-bar.listening i {
+    animation: none;
+  }
+}
+.composer-actions .voice-start {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+.composer-actions .voice-start:hover:not(:disabled) {
+  background: var(--bg-2);
+  color: var(--text);
+}
+.composer-actions .voice-start:disabled {
+  color: var(--text-faint);
+}

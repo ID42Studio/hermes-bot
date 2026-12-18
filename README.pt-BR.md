@@ -71,6 +71,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 - Salas, quando o gateway anuncia os métodos `groups`. Uma sala é um fio compartilhado, de dois a seis bots.
 - Aprovações e perguntas de esclarecimento, respondidas no fio. Um segredo, um acesso salvo, o desbloqueio de um gerenciador de senhas e um código de verificação abrem numa janela segura.
 - Respostas, anexos e comandos com barra.
+- Voz: toque no microfone, fale, e a transcrição do próprio gateway coloca as palavras no campo de mensagem para revisar antes de enviar. Precisa de um Hermes Agent com `/api/audio/transcribe` e um provedor de STT configurado no gateway.
 - Enquanto um turno roda: Ajustar a resposta, Colocar na fila, ou Parar e enviar.
 
 **Enquanto trabalha**

@@ -6,6 +6,7 @@ mod keep_alive;
 mod native_oauth;
 mod preview_server;
 mod secrets;
+mod voice;
 
 #[cfg(target_os = "android")]
 mod android_keystore;
@@ -590,6 +591,7 @@ pub fn run() {
     // Only a release build carries the updater key (docs/RELEASING.md).
     #[cfg(desktop)]
     let builder = updater::install(builder, context.config());
+    let builder = voice::grant_microphone(builder);
     let builder = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -611,6 +613,8 @@ pub fn run() {
                 gateway: Gateway::new(Arc::clone(&debug), dir),
                 debug,
             });
+            #[cfg(target_os = "linux")]
+            voice::enable_capture(app);
             #[cfg(desktop)]
             smoke::arm(app.handle());
             #[cfg(desktop)]

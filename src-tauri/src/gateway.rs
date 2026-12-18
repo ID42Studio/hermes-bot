@@ -880,6 +880,8 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         ["memory", "reset"] => is(&[Method::POST]),
         ["learning", "graph"] => is(&[Method::GET]),
         ["learning", "node"] => is(&[Method::GET, Method::DELETE]),
+        // Voice input: one recorded clip in, its transcript out. Nothing else under /api/audio.
+        ["audio", "transcribe"] => is(&[Method::POST]),
         _ => false,
     };
     if !allowed {
@@ -1475,6 +1477,15 @@ mod tests {
         assert!(allowed_api_path("PUT", "/api/memory/providers/honcho/config").is_err());
         assert!(allowed_api_path("GET", "/api/memory/reset").is_err());
         assert!(allowed_api_path("DELETE", "/api/learning/graph").is_err());
+    }
+
+    #[test]
+    fn voice_transcription_is_the_only_audio_route() {
+        assert!(allowed_api_path("POST", "/api/audio/transcribe?profile=default").is_ok());
+        assert!(allowed_api_path("GET", "/api/audio/transcribe").is_err());
+        assert!(allowed_api_path("GET", "/api/audio/voice-config").is_err());
+        assert!(allowed_api_path("POST", "/api/audio/speak").is_err());
+        assert!(allowed_api_path("POST", "/api/audio/transcribe/extra").is_err());
     }
 
     #[test]

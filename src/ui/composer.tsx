@@ -19,13 +19,16 @@ import { type SendMode, type SlashCommand } from "../chat/native";
 import { quoteExcerpt, type QuoteDraft } from "../chat/quote";
 import { formatBytes as formatSize } from "../files/refs";
 import type { MessageKey } from "../i18n";
+import { formatElapsed, joinTranscript, type VoiceProblem } from "../voice/recording";
 import {
   ArrowUpIcon,
+  CheckIcon,
   ClipboardIcon,
   FileIcon,
   FolderIcon,
   ImageIcon,
   LinkIcon,
+  MicIcon,
   PlusIcon,
   SnippetIcon,
   StopIcon,
@@ -37,6 +40,7 @@ import {
   slashListVisible,
   useOutsideOverlay,
 } from "./popovers";
+import { useVoiceInput } from "./useVoiceInput";
 
 interface PickedNative {
   name: string;
@@ -48,6 +52,15 @@ interface PickedNative {
 function androidDevice(): boolean {
   return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 }
+
+const VOICE_PROBLEMS: Record<VoiceProblem, MessageKey> = {
+  denied: "voice.denied",
+  noMic: "voice.noMic",
+  busyMic: "voice.busyMic",
+  unsupported: "voice.unsupported",
+  empty: "voice.empty",
+  failed: "voice.failed",
+};
 
 const ICONS = {
   files: FileIcon,
@@ -103,6 +116,23 @@ export function Composer(props: {
   const folderInput = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const android = androidDevice();
+  const voice = useVoiceInput({
+    serverUrl: props.serverUrl,
+    profile: props.profile,
+    onText: (spoken) => {
+      setText((current) => joinTranscript(current, spoken));
+      setHint("");
+      // On a phone the keyboard would cover the thread; the words are already in the field.
+      if (!android) window.setTimeout(() => box.current?.focus(), 0);
+    },
+    onProblem: (problem, detail) => {
+      const line = t(VOICE_PROBLEMS[problem]);
+      setHint(problem === "failed" && detail ? `${line} ${detail}` : line);
+    },
+  });
+  const listening = voice.state === "recording";
+  const transcribing = voice.state === "transcribing";
+  const voiceBusy = listening || transcribing;
 
   useEffect(() => {
     const node = folderInput.current;
@@ -184,6 +214,7 @@ export function Composer(props: {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      cancelVoice.current();
       setModes(false);
       setMenu(false);
       setMatches([]);
@@ -194,6 +225,9 @@ export function Composer(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  const cancelVoice = useRef(voice.cancel);
+  cancelVoice.current = voice.state === "idle" ? () => {} : voice.cancel;
 
   const submit = useMemo(
     () =>
@@ -688,8 +722,60 @@ export function Composer(props: {
           </button>
         </div>
       ) : null}
+      {voiceBusy ? (
+        <div
+          className={listening ? "voice-bar listening" : "voice-bar"}
+          data-testid="voice-bar"
+          role="status"
+          aria-live="polite"
+        >
+          <i aria-hidden="true" />
+          <span>{listening ? t("voice.listening") : t("voice.transcribing")}</span>
+          {listening ? <time>{formatElapsed(voice.elapsed)}</time> : null}
+        </div>
+      ) : null}
       <div className="composer-actions">
-        {props.streaming && canSend ? (
+        {voiceBusy ? (
+          <button
+            type="button"
+            className="ghost"
+            data-testid="voice-cancel"
+            aria-label={t("voice.cancel")}
+            title={t("voice.cancel")}
+            onClick={voice.cancel}
+          >
+            ×
+          </button>
+        ) : null}
+        {listening ? (
+          <button
+            type="button"
+            className="send voice-done"
+            data-testid="voice-done"
+            aria-label={t("voice.done")}
+            title={t("voice.done")}
+            onClick={voice.stop}
+          >
+            <CheckIcon />
+          </button>
+        ) : null}
+        {voice.supported && voice.state === "idle" ? (
+          <button
+            type="button"
+            className="ghost voice-start"
+            data-testid="voice-start"
+            aria-label={t("voice.start")}
+            title={t("voice.start")}
+            disabled={props.disabled}
+            onClick={() => {
+              setHint("");
+              void voice.start();
+            }}
+          >
+            <MicIcon />
+          </button>
+        ) : null}
+        {!voiceBusy && props.streaming && canSend ? (
           <button
             type="button"
             className="ghost"
@@ -700,7 +786,7 @@ export function Composer(props: {
             <StopIcon />
           </button>
         ) : null}
-        {!props.streaming && canSend ? (
+        {!voiceBusy && !props.streaming && canSend ? (
           <button
             type="button"
             className="text-btn"
@@ -711,15 +797,17 @@ export function Composer(props: {
             ⋯
           </button>
         ) : null}
-        <button
-          className="send"
-          data-testid="send"
-          type="submit"
-          aria-label={props.streaming && !canSend ? t("chat.stop") : t("chat.send")}
-          disabled={props.streaming ? false : props.disabled || !canSend}
-        >
-          {props.streaming && !canSend ? <StopIcon /> : <ArrowUpIcon />}
-        </button>
+        {voiceBusy ? null : (
+          <button
+            className="send"
+            data-testid="send"
+            type="submit"
+            aria-label={props.streaming && !canSend ? t("chat.stop") : t("chat.send")}
+            disabled={props.streaming ? false : props.disabled || !canSend}
+          >
+            {props.streaming && !canSend ? <StopIcon /> : <ArrowUpIcon />}
+          </button>
+        )}
       </div>
       <input
         ref={filesInput}
