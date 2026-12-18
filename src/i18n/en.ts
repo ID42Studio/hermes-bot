@@ -937,6 +937,27 @@ export const en = {
   "access.jumpConnectors": "Connectors",
   "access.jumpPasswords": "Passwords",
   "access.jumpMcp": "MCP",
+  // Settings > Open in Hermes: pages left to the Hermes Agent web app.
+  "agentLinks.title": "Hermes Agent",
+  "agentLinks.open": "Open in Hermes",
+  "agentLinks.openHint": "Plugins, messaging, safety, server, Market, backup and billing",
+  "agentLinks.note":
+    "These settings are rare, so they stay in the Hermes Agent. Each one opens there, in the browser.",
+  "agentLinks.opensInBrowser": "opens in the browser",
+  "agentLinks.plugins": "Plugins",
+  "agentLinks.pluginsHint": "Extra features for the bots",
+  "agentLinks.market": "Hermes Market",
+  "agentLinks.marketHint": "Install skills, actions and plugins",
+  "agentLinks.messaging": "Messaging",
+  "agentLinks.messagingHint": "Telegram, Slack and other channels",
+  "agentLinks.safety": "Safety policy",
+  "agentLinks.safetyHint": "What a bot may do without asking for approval",
+  "agentLinks.server": "Server settings",
+  "agentLinks.serverHint": "Proxy, webhook, API server and timeouts",
+  "agentLinks.backup": "Backup",
+  "agentLinks.backupHint": "Back up the settings, or move them to another computer",
+  "agentLinks.billing": "Account and billing",
+  "agentLinks.billingHint": "Plan, credits and usage",
 
   // Voice input in the composer (src/ui/useVoiceInput.ts).
   "voice.start": "Speak a message",

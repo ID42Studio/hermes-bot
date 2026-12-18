@@ -575,6 +575,12 @@ button.quiet.danger-text {
   font-size: var(--fs-lg);
   line-height: 1;
 }
+/* A row that opens in the Hermes Agent: the about-links' external mark. */
+.settings-nav-go svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-faint);
+}
 .settings-page {
   display: grid;
   gap: 14px;

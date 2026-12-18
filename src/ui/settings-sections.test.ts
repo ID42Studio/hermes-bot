@@ -7,6 +7,7 @@ describe("settings sections", () => {
     expect(parentSection("account")).toBe("home");
     expect(parentSection("gateway")).toBe("home");
     expect(parentSection("about")).toBe("home");
+    expect(parentSection("agent")).toBe("home");
     expect(parentSection("shortcuts")).toBe("general");
     expect(parentSection("home")).toBe("close");
   });
