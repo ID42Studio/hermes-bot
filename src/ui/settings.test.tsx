@@ -145,6 +145,10 @@ describe("Settings sections", () => {
       install: vi.fn(),
       restart: vi.fn(),
       later: vi.fn(),
+      package: "appimage",
+      confirm: null,
+      proceed: vi.fn(async () => undefined),
+      cancelConfirm: vi.fn(),
     };
     await act(async () => root.render(<Settings {...props({ updater })} />));
     expect(find("settings-about")?.textContent).toContain("9.9.9 available");

@@ -19,6 +19,15 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - Password managers and MCP servers have the same letter mark as saved logins, and a row's action stays on the line of its name in the side panel.
 - "New conversation" in Activity has a + icon, like "New schedule". The message field has a label for screen readers.
 
+## [0.16.1] - 2026-12-18
+
+### Fixed
+
+- Restart now no longer closes the app in the middle of a reply. While a reply, a subagent or a question for you is still open, it asks first ("Restart while a bot is working?"), with Not now and Restart anyway. On Windows, where the installer closes the app as soon as the download is checked, Update asks the same before it starts. The work goes on on the gateway and shows up when the app opens again.
+- The message box names the open bot ("Give Pesquisa a task") instead of always saying Hermes.
+- The Edit bot tabs no longer run off the side panel at the default window size. When the panel is narrow they show two by two.
+- The update card says, on a `.deb` or `.rpm` install, that the system asks for the administrator password to install the new version.
+
 ## [0.16.0] - 2026-12-18
 
 ### Added
@@ -533,7 +542,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.16.0
 [0.15.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.15.0
 [0.14.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.14.0
