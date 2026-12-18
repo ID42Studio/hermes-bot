@@ -407,6 +407,90 @@ describe("App against the mock gateway", () => {
     expect(host.querySelector(".topbar .titles span")?.textContent).toContain("Pesquisa");
   });
 
+  async function openRoomSettings(extraBot = "") {
+    await demoSignIn();
+    if (extraBot) {
+      await click(get("new-bot"));
+      await type(get("new-bot-name"), extraBot);
+      await submit(get("new-bot-form"));
+      await waitFor(() => find(`bot-${extraBot}`) !== null, "the new bot");
+    }
+    await waitFor(() => find("room-room-planejamento") !== null, "the room list");
+    await click(get("room-room-planejamento"));
+    await waitFor(() => find("room-log") !== null, "the room log");
+    await click(get("panel-toggle"));
+    await click(get("panel-settings"));
+    await waitFor(() => find("room-menu") !== null, "the room settings");
+  }
+
+  async function hostCalls(method: string): Promise<Array<{ params: Record<string, unknown> }>> {
+    const calls = (await fetch(`${ORIGIN}/mock/calls`).then((response) =>
+      response.json(),
+    )) as Array<{
+      method: string;
+      params: Record<string, unknown>;
+    }>;
+    return calls.filter((call) => call.method === method);
+  }
+
+  it("adds and removes bots of an existing room", async () => {
+    await openRoomSettings("notas");
+    await click(get("room-members"));
+    await waitFor(() => find("room-members-form") !== null, "the room bots form");
+    // Leaving one bot is refused before the gateway is asked.
+    await click(get("room-member-pesquisa"));
+    await submit(get("room-members-form"));
+    expect(get("room-members-form").textContent).toContain("2 to 6");
+    await click(get("room-member-pesquisa"));
+    await click(get("room-add-notas"));
+    await submit(get("room-members-form"));
+    await waitFor(() => find("room-members-form") === null, "the saved roster");
+    const [update] = await hostCalls("groups.members.update");
+    expect(update.params.expected_revision).toBe(1);
+    expect((update.params.members as Array<{ profile: string }>).map((m) => m.profile)).toEqual([
+      "default",
+      "pesquisa",
+      "notas",
+    ]);
+  });
+
+  it("chooses the room's lead without blanking its purpose", async () => {
+    await openRoomSettings();
+    await click(get("room-context"));
+    await waitFor(() => find("room-routing") !== null, "the routing choice");
+    await type(get("room-purpose"), "Plan the trip");
+    await click(get("room-routing-lead"));
+    await type(get("room-lead"), "pesquisa");
+    await submit(get("room-context-form"));
+    await waitFor(() => find("room-context-form") === null, "the saved context");
+    const [saved] = await hostCalls("groups.context");
+    expect(saved.params).toMatchObject({
+      purpose: "Plan the trip",
+      routing: "lead",
+      lead_member_id: "pesquisa",
+    });
+    expect(typeof saved.params.event_id).toBe("string");
+
+    // Reopening reads it back from the gateway.
+    await click(get("room-context"));
+    await waitFor(() => find("room-lead") !== null, "the saved lead");
+    expect((get("room-lead") as HTMLSelectElement).value).toBe("pesquisa");
+    expect((get("room-purpose") as HTMLInputElement).value).toBe("Plan the trip");
+  });
+
+  it("invites a bot from another gateway of the host", async () => {
+    await openRoomSettings();
+    await click(get("room-invite"));
+    await waitFor(() => find("room-invite-bot") !== null, "the other gateway's bots");
+    await submit(get("room-invite-form"));
+    await waitFor(() => find("room-invite-form") === null, "the invited bot");
+    const [seat] = await hostCalls("groups.members.update");
+    const members = seat.params.members as Array<{ target?: { kind?: string } }>;
+    expect(members.at(-1)?.target?.kind).toBe("peer");
+    const [bind] = await hostCalls("groups.peer.register");
+    expect(bind.params).toMatchObject({ room_id: "room-planejamento", target_profile: "default" });
+  });
+
   it("opens and closes the account settings", async () => {
     await demoSignIn();
     await click(byLabel("Settings"));

@@ -840,6 +840,23 @@ export function App() {
                       onRename={(name) => chat.renameRoom(chat.roomId!, name)}
                       onDisband={() => chat.disbandRoom(chat.roomId!)}
                       onAct={(method, params) => chat.roomAct(method, params)}
+                      room={chat.activeRoom}
+                      profiles={chat.profiles}
+                      gateways={
+                        chat.hostGateways
+                          ? allGateways(chat.hostGateways)
+                              .filter((row) => row.id !== chat.gatewayRoute)
+                              .map((row) => ({
+                                id: row.id,
+                                label: row.label || hostOf(chat.serverUrl),
+                              }))
+                          : []
+                      }
+                      onLoadContext={() => chat.loadRoomContext(chat.roomId!)}
+                      onSaveContext={(context) => chat.saveRoomContext(chat.roomId!, context)}
+                      onSaveMembers={(members) => chat.updateRoomMembers(chat.roomId!, members)}
+                      onListPeerBots={(route) => chat.listPeerBots(route)}
+                      onInvite={(bot) => chat.invitePeer(chat.roomId!, bot)}
                     />
                   ) : activeProfile ? (
                     <EditBotDialog

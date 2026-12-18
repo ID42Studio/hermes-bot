@@ -19,6 +19,7 @@ fn main() {
             "gateway_fetch_file",
             "gateway_list_cron",
             "gateway_http",
+            "gateway_side_call",
             "gateway_upload_file",
             "gateway_upload_image",
             "pick_files",

@@ -1254,7 +1254,17 @@ export function useChat() {
     loadProfiles,
   });
 
-  const { createRoom, renameRoom, disbandRoom, roomAct } = useRoomActions({
+  const {
+    createRoom,
+    renameRoom,
+    disbandRoom,
+    roomAct,
+    loadRoomContext,
+    saveRoomContext,
+    updateRoomMembers,
+    listPeerBots,
+    invitePeer,
+  } = useRoomActions({
     clientRef,
     roomRef,
     surfaceRef,
@@ -1812,6 +1822,11 @@ export function useChat() {
     applyModel,
     completeSlash,
     roomAct,
+    loadRoomContext,
+    saveRoomContext,
+    updateRoomMembers,
+    listPeerBots,
+    invitePeer,
     streaming,
     working,
     workingBots: workingBotNames(working),
