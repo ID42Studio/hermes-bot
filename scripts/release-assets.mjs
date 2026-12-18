@@ -1,6 +1,7 @@
 /**
  * Copy Tauri and Android build outputs to release file names that include
- * the version, platform, and architecture.
+ * the version, platform, and architecture. The macOS updater archive
+ * (`.app.tar.gz`) is named after the .dmg.
  */
 import { copyFileSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -47,13 +48,19 @@ function matchArch(filename, expression) {
 }
 
 /**
- * @returns {{ kind: string, name: string } | null}
+ * @returns {{ kind: string, name: string | null } | null}
  * Null means the file is not an installer. Installers with no architecture throw.
+ * The macOS updater archive (kind `app.tar.gz`) comes back with no name.
  */
 export function classifyReleaseAsset(filename, version) {
   const base = basename(filename);
   if (!version || /[/\\]/.test(version)) {
     throw new Error(`Version "${version}" cannot be used in a release file name.`);
+  }
+  // The macOS updater archive is "<Product>.app.tar.gz", with no version or
+  // architecture. stageReleaseAssets names it after the .dmg built with it.
+  if (/\.app\.tar\.gz$/i.test(base)) {
+    return { kind: "app.tar.gz", name: null };
   }
   if (!/\.(deb|AppImage|rpm|exe|msi|dmg|apk)$/i.test(base)) return null;
   if (!base.includes(version)) {
@@ -134,16 +141,30 @@ export function stageReleaseAssets(incoming, dest, version, options = {}) {
     throw new Error(`${incoming} is not a directory of build outputs.`);
   }
   mkdirSync(dest, { recursive: true });
-  const staged = new Map();
-  const kinds = new Set();
+  const found = [];
   for (const path of walkFiles(incoming)) {
     const classified = classifyReleaseAsset(path, version);
-    if (!classified) continue;
-    if (staged.has(classified.name)) {
-      throw new Error(`Two installers would both be published as ${classified.name}.`);
+    if (classified) found.push({ ...classified, path });
+  }
+  const dmgs = found.filter((item) => item.kind === "dmg");
+  for (const item of found) {
+    if (item.name !== null) continue;
+    // The .app archive takes the name and architecture of the .dmg built with it.
+    if (dmgs.length !== 1) {
+      throw new Error(
+        `Found ${basename(item.path)} but ${dmgs.length} disk images, so its architecture is unknown.`,
+      );
     }
-    staged.set(classified.name, path);
-    kinds.add(classified.kind);
+    item.name = dmgs[0].name.replace(/\.dmg$/, ".app.tar.gz");
+  }
+  const staged = new Map();
+  const kinds = new Set();
+  for (const item of found) {
+    if (staged.has(item.name)) {
+      throw new Error(`Two installers would both be published as ${item.name}.`);
+    }
+    staged.set(item.name, item.path);
+    kinds.add(item.kind);
   }
   if (staged.size === 0) {
     throw new Error(`No installers found in ${incoming}.`);

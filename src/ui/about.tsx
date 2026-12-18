@@ -18,6 +18,8 @@ import { Wing } from "./app-shared";
 import { ClipboardIcon, ExternalIcon } from "./icons";
 import { Modal, ModalHead } from "./modal";
 import { openExternal } from "./open-external";
+import { UpdateStatus } from "./update-card";
+import type { Updater } from "./useUpdater";
 
 export interface AppVersion {
   app: string;
@@ -105,6 +107,8 @@ export function About(props: {
   /** The open gateway on a multi-gateway host. */
   gatewayName?: string;
   connected: boolean;
+  /** The desktop app's updater. The Updates row is hidden without one. */
+  updater?: Updater;
   onClose: () => void;
 }) {
   const { t } = props;
@@ -202,6 +206,7 @@ export function About(props: {
             </div>
           ) : null}
         </dl>
+        {props.updater ? <UpdateStatus t={t} updater={props.updater} /> : null}
         <ul className="about-links">
           {links.map((link) => (
             <li key={link.testId}>

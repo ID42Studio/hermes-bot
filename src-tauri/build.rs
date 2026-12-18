@@ -32,6 +32,8 @@ fn main() {
             "tray_set_activity",
             "smoke_plan",
             "smoke_finish",
+            "updater_status",
+            "updater_restart",
         ]),
     ))
     .expect("failed to run tauri-build");

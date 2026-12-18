@@ -30,6 +30,8 @@ import { PendingBox, type Attention } from "./attention-ui";
 import type { ProfileRow } from "./useChat";
 import { colorFor, labelFor, roomSubtitle, Wing, hostOf } from "./app-shared";
 import { ConfirmDialog } from "./dialogs";
+import { UpdateCard } from "./update-card";
+import type { Updater } from "./useUpdater";
 
 function botStateText(
   props: {
@@ -120,6 +122,8 @@ export function Sidebar(props: {
   /** Chats that moved while another gateway was open. */
   news?: { bots: string[]; rooms: string[] };
   onDismissNews?: () => void;
+  /** The desktop app's updater; absent in tests that do not need it. */
+  updater?: Updater;
   onDeleteBot: (name: string) => Promise<void>;
   attention: Attention;
   waitingByBot: Record<string, number>;
@@ -188,6 +192,7 @@ export function Sidebar(props: {
           onOpenBot={props.onProfile}
           onOpenTasks={() => props.onOpenTasks(props.profile)}
         />
+        {props.updater ? <UpdateCard t={props.t} updater={props.updater} /> : null}
         {newsNames.length > 0 ? (
           <div className="gateway-news" role="status" data-testid="gateway-news">
             <p>

@@ -39,6 +39,8 @@ CI then builds:
 | `hermes-bot-<version>-android-arm64.apk`     | Android arm64, sideload                        |
 | `hermes-bot-<version>-macos-arm64.dmg`       | macOS Apple silicon, when that runner finishes |
 
+When the updater key is set (see [Automatic updates](#automatic-updates)), the release also gets a `.sig` next to each Linux and Windows installer, `hermes-bot-<version>-macos-arm64.app.tar.gz` with its `.sig`, and `latest.json`.
+
 Pull requests run only the `check` job (versions, lint, format, typecheck, tests, `cargo fmt`, `clippy`, and `cargo test`). They do not build installers, because macOS minutes cost ten times and Windows minutes twice a Linux minute. A push to `main` builds the same platforms as before (Linux `.deb` and AppImage, Windows setup `.exe`, Android APK, macOS `.app`). The `.rpm`, `.msi`, and `.dmg` are added only when the workflow is publishing a tag. A new push to a pull request cancels that pull request's run that is still going.
 
 ## Installed-app smoke test
@@ -83,6 +85,70 @@ Getting them needs a paid Apple Developer Program membership. Only the Account H
 4. Add the five secrets in GitHub (Settings → Secrets and variables → Actions → New repository secret). Delete the local `.p12` and `.p8` copies once they are stored somewhere safe.
 
 The next tag is then signed. Check that run's macOS job: "Notarize the disk image" should end with `source=Notarized Developer ID`. After that, update the Gatekeeper steps under Install in both READMEs.
+
+## Automatic updates
+
+The desktop app (Linux, Windows and macOS) looks for a new version 20 seconds after it opens and then every six hours. When there is one, a card in the sidebar offers **Update**, **What's new** and **Later** (hides that version for a day). **Update** downloads the file, checks its signature, installs it and offers **Restart now**. About Hermes Bot has an **Updates** row with a **Check for updates** button. A check that fails, for example offline, says so only in About. Android is not covered: the APK is still installed by hand.
+
+The app reads `https://github.com/ID42Studio/hermes-bot/releases/latest/download/latest.json`. GitHub serves that file from the newest stable release, so a prerelease (`vX.Y.Z-rc.1`) is never offered. The app installs the same kind of package it was installed from:
+
+| Installed from       | Update                                                                           |
+| -------------------- | -------------------------------------------------------------------------------- |
+| AppImage             | The AppImage file is replaced. No password.                                      |
+| `.deb` / `.rpm`      | `pkexec dpkg -i` / `pkexec rpm -U`, so Linux asks for the admin password.        |
+| Windows setup `.exe` | The setup runs in passive mode (progress bar, no questions) and reopens the app. |
+| Windows `.msi`       | `msiexec` in passive mode.                                                       |
+| macOS `.dmg`         | The `.app` is replaced from `hermes-bot-<version>-macos-arm64.app.tar.gz`.       |
+
+### How the release signs updates
+
+Every update is signed with a minisign key, and the app refuses a file whose signature does not match the public key it was built with. The signature also names the version, so a `latest.json` that announces another version than the one signed is refused too (`requireSignedVersion`).
+
+- The build jobs (Linux, Windows, macOS) read only the public key, a repository **variable**. `scripts/updater-signing.mjs config` adds it to the build with `--config`. `tauri.conf.json` keeps it empty, so `tauri dev`, local builds and pushes to `main` have no updater.
+- The `release` job signs the renamed Linux and Windows files with the private key (`scripts/sign-updater-release.sh`), checks every signature against the public key, and writes `latest.json`. A key that does not match the variable stops the release before anything is published.
+- `attach-macos` signs the `.app.tar.gz`, downloads the published `latest.json` and adds the macOS entries. Until then, Linux and Windows are already offered the update and macOS is not.
+
+`release` and `attach-macos` decide like the Apple check does:
+
+| Settings set | Result                                                              |
+| ------------ | ------------------------------------------------------------------- |
+| All three    | Signed updates and `latest.json`.                                   |
+| None         | The release is published without automatic updates, with a warning. |
+| Only some    | The job fails and names what is missing. Nothing is published.      |
+
+### One-time setup
+
+1. On a trusted computer, in a checkout of this repository after `npm ci`, generate the key. It asks for a password: use a long one.
+
+   ```bash
+   npx tauri signer generate -w ~/.tauri/hermes-bot-updater.key
+   ```
+
+   This writes `~/.tauri/hermes-bot-updater.key` (private) and `~/.tauri/hermes-bot-updater.key.pub` (public).
+
+2. In GitHub, open the repository's **Settings → Secrets and variables → Actions**.
+3. On the **Secrets** tab, choose **New repository secret** twice. (Secrets of the `release` environment work too: both jobs that sign use that environment.)
+   - `TAURI_SIGNING_PRIVATE_KEY`: the whole content of the private key file. Print it with `cat ~/.tauri/hermes-bot-updater.key` and paste it as one line.
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password from step 1.
+4. On the **Variables** tab, choose **New repository variable**:
+   - `TAURI_UPDATER_PUBKEY`: the content of `~/.tauri/hermes-bot-updater.key.pub` (`cat ~/.tauri/hermes-bot-updater.key.pub`).
+5. Keep a copy of the private key file and the password in a password manager. Then delete the local key file.
+
+The next tag is then signed. In that run, the release job's "Sign the updater files and write latest.json" step should end with `Wrote release-assets/latest.json for …`, and the release should list `latest.json`. Check what installed apps will read:
+
+```bash
+curl -sL https://github.com/ID42Studio/hermes-bot/releases/latest/download/latest.json
+```
+
+Apps installed from a release without the updater (v0.15.0 and earlier) cannot update themselves. They need one manual install of the first release that has it. From then on, updates arrive in the app.
+
+### Keep the key safe
+
+- **Lost key or password.** Installed apps only accept updates signed with the key they were built with. A new key means every user installs the next version by hand once. That is why the copy in step 5 matters.
+- **Leaked key.** Someone who also controls a download location could sign a fake update. Generate a new key, replace the two secrets and the variable, and publish a release. Apps built with the old key still trust it, so say in the release notes that users should install that release by hand.
+- Do not commit the key, and do not paste it into an issue, a pull request or a chat.
+
+Building a tag made before this change again (Actions → **ci** → **Run workflow**) while the updater settings are set fails, because that commit does not have the signing scripts. Remove the variable for that run, or build a newer tag.
 
 ## Build the same tag again
 
