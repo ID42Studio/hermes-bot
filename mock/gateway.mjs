@@ -445,18 +445,22 @@ function canonicalSession(state, profileName) {
 }
 
 function seedMemories() {
-  return {
-    default: {
-      memory: [
-        "Project hermes-bot\nThe desktop app is Tauri 2 with React. Releases go out from main with a tag.",
-        "Weekly report goes out on Friday afternoon, in Portuguese.",
-      ],
-      profile: [
-        "Name: Demo. Prefers short answers in Portuguese.",
-        "Works from São Paulo (UTC-3). Avoid meetings before 9 AM.",
-      ],
-    },
-  };
+  // A Map, so a profile name from the query (even `__proto__`) is only ever a key.
+  return new Map([
+    [
+      "default",
+      {
+        memory: [
+          "Project hermes-bot\nThe desktop app is Tauri 2 with React. Releases go out from main with a tag.",
+          "Weekly report goes out on Friday afternoon, in Portuguese.",
+        ],
+        profile: [
+          "Name: Demo. Prefers short answers in Portuguese.",
+          "Works from São Paulo (UTC-3). Avoid meetings before 9 AM.",
+        ],
+      },
+    ],
+  ]);
 }
 
 function memoryFingerprint(text) {
@@ -465,7 +469,7 @@ function memoryFingerprint(text) {
 
 /** `agent/learning_graph.py` shape: MEMORY.md cards first, then USER.md. */
 function memoryCards(state, profile) {
-  const files = state.memories[profile] ?? { memory: [], profile: [] };
+  const files = state.memories.get(profile) ?? { memory: [], profile: [] };
   return [
     ...files.memory.map((text) => ({ source: "memory", text })),
     ...files.profile.map((text) => ({ source: "profile", text })),
@@ -498,7 +502,8 @@ async function handleMemory(req, res, state, url, path) {
   }
   if (!requireSession(req, res, state)) return true;
   const profile = url.searchParams.get("profile") || "default";
-  const files = (state.memories[profile] ??= { memory: [], profile: [] });
+  if (!state.memories.has(profile)) state.memories.set(profile, { memory: [], profile: [] });
+  const files = state.memories.get(profile);
   if (method === "GET" && path === "/api/memory") {
     sendJson(res, 200, {
       active: "",
