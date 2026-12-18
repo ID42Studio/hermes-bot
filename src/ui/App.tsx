@@ -871,7 +871,9 @@ export function App() {
                       }
                       mcp={chat.mcpApi(activeProfile.name)}
                       keys={chat.keysApi(activeProfile.name)}
-                      skillsUrl={chat.serverUrl ? skillsWebappUrl(chat.serverUrl) : ""}
+                      skillsUrl={
+                        chat.serverUrl ? skillsWebappUrl(chat.serverUrl, activeProfile.name) : ""
+                      }
                       access={{
                         request: chat.vaultRequest,
                         connected: chat.status === "open",
