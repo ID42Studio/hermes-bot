@@ -1,4 +1,5 @@
 import { WindowChrome, useWindowFrame } from "./window-frame";
+import { skillsWebappUrl } from "../tasks/links";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { avatarShape, shapeSignalOffset } from "../bots/avatar";
 import { avatarVisualState, strongerVisual, type AvatarVisual } from "../bots/avatar-state";
@@ -869,6 +870,10 @@ export function App() {
                         chat.setToolset(activeProfile.name, name, enabled)
                       }
                       mcp={chat.mcpApi(activeProfile.name)}
+                      keys={chat.keysApi(activeProfile.name)}
+                      skillsUrl={
+                        chat.serverUrl ? skillsWebappUrl(chat.serverUrl, activeProfile.name) : ""
+                      }
                       access={{
                         request: chat.vaultRequest,
                         connected: chat.status === "open",

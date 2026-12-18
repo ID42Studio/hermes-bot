@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { HermesClient } from "../protocol/client";
 import { RpcError } from "../protocol/frames";
 import { readTask } from "./load";
-import { agentsWebappUrl, cronWebappUrl, sessionWebappUrl } from "./links";
+import { agentsWebappUrl, cronWebappUrl, sessionWebappUrl, skillsWebappUrl } from "./links";
 import {
   applyTaskEvent,
   assembleWorking,
@@ -38,6 +38,9 @@ describe("webapp deep links", () => {
     );
     expect(agentsWebappUrl("https://hermes.example")).toBe("https://hermes.example/#/agents");
     expect(cronWebappUrl("https://hermes.example/")).toBe("https://hermes.example/#/cron");
+    expect(skillsWebappUrl("https://hermes.example/", "pesquisa")).toBe(
+      "https://hermes.example/#/settings?agentProfile=pesquisa&panel=capabilities&tab=skills",
+    );
   });
 });
 

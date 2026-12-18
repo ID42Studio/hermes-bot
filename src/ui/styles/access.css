@@ -287,3 +287,17 @@
 .edit-footer[hidden] {
   display: none;
 }
+/* Keys: an env name is read whole, so it wraps instead of truncating. */
+.keys-list .access-row-title strong {
+  white-space: normal;
+}
+.keys-list .access-row-title code {
+  font-size: var(--fs-sm);
+}
+.keys-list .access-row-text small {
+  white-space: normal;
+}
+.access-section button.keys-show-all {
+  width: auto;
+  justify-self: start;
+}

@@ -510,8 +510,23 @@ function freshState(options) {
       { name: "agenda", description: "Read the calendar", enabled: false },
     ],
     toolsets: [
-      { name: "web", description: "Web tools", enabled: true },
-      { name: "terminal", description: "Terminal", enabled: false },
+      {
+        name: "web",
+        label: "Web Search & Scraping",
+        description: "Web tools",
+        enabled: true,
+        tools: ["web_search", "web_extract"],
+        needs: "BRAVE_API_KEY",
+      },
+      {
+        name: "browser",
+        label: "Browser Automation",
+        description: "navigate, click, type, scroll",
+        enabled: true,
+        tools: ["browser_navigate", "browser_click"],
+        needs: "BROWSERBASE_API_KEY",
+      },
+      { name: "terminal", label: "Terminal & Processes", description: "Terminal", enabled: false },
     ],
     mcpServers: [
       {
@@ -1130,7 +1145,12 @@ async function handleAdmin(req, res, state, url, path) {
     return true;
   }
   if (method === "GET" && path === "/api/tools/toolsets") {
-    sendJson(res, 200, { toolsets: state.toolsets });
+    sendJson(res, 200, {
+      toolsets: state.toolsets.map(({ needs, ...row }) => ({
+        ...row,
+        configured: needs ? state.envSecrets.has(needs) : true,
+      })),
+    });
     return true;
   }
   if (method === "PUT" && path.startsWith("/api/tools/toolsets/")) {
@@ -1530,8 +1550,70 @@ function redactedPreview(value) {
   return /^[•*.\s]+$/.test(text) && text.length >= 4;
 }
 
+const TOOL_ENV = {
+  BRAVE_API_KEY: {
+    description: "Brave Search API key for web search",
+    url: "https://brave.com/search/api/",
+    is_password: true,
+    tools: ["web_search"],
+    category: "tool",
+  },
+  BROWSERBASE_API_KEY: {
+    description: "Browserbase API key for browser automation",
+    url: "https://browserbase.com/",
+    is_password: true,
+    tools: ["browser_navigate", "browser_click"],
+    category: "tool",
+  },
+  BROWSERBASE_PROJECT_ID: {
+    description: "Browserbase project id",
+    is_password: false,
+    tools: ["browser_navigate"],
+    category: "tool",
+  },
+  ELEVENLABS_API_KEY: {
+    description: "ElevenLabs API key for text to speech",
+    url: "https://elevenlabs.io/",
+    is_password: true,
+    tools: ["text_to_speech"],
+    category: "tool",
+    advanced: true,
+  },
+  BROWSER_SESSION_TIMEOUT: {
+    description: "Browser session timeout in seconds",
+    is_password: false,
+    category: "setting",
+  },
+};
+
 function envPayload(state) {
   const rows = {};
+  for (const [key, meta] of Object.entries(TOOL_ENV)) {
+    const set = state.envSecrets.has(key);
+    rows[key] = {
+      tools: [],
+      advanced: false,
+      url: null,
+      ...meta,
+      is_set: set,
+      redacted_value: set ? "••••" : "",
+      custom: false,
+    };
+  }
+  for (const key of state.envSecrets.keys()) {
+    if (key in rows || key in PROVIDER_ENV || key === "CUSTOM_ENDPOINT_API_KEY") continue;
+    rows[key] = {
+      description: "",
+      url: null,
+      category: "custom",
+      is_password: true,
+      tools: [],
+      advanced: false,
+      is_set: true,
+      redacted_value: "••••",
+      custom: true,
+    };
+  }
   for (const [key, meta] of Object.entries(PROVIDER_ENV)) {
     const set = state.envSecrets.has(key);
     rows[key] = {
@@ -1918,7 +2000,7 @@ async function route(req, res, state) {
     const body = await readBody(req);
     const key = typeof body.key === "string" ? body.key.trim() : "";
     const value = typeof body.value === "string" ? body.value : "";
-    if (!/^[A-Z][A-Z0-9_]{0,127}$/.test(key) || !value.trim() || redactedPreview(value)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key) || !value.trim() || redactedPreview(value)) {
       sendJson(res, 400, { detail: "Refusing a redacted credential preview" });
       return;
     }

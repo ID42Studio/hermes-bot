@@ -82,7 +82,7 @@ The account footer names the open connection or gateway. The account menu lists 
 **When you open it**
 
 - Per-chat model, reasoning, and Fast mode.
-- Edit bot, per bot: profile and color, skills and toolsets, model and persona, and an Access tab with the bot's connectors, saved logins and MCP servers.
+- Edit bot, per bot: profile and color, actions and skills, model and persona, and an Access tab with the bot's connectors, saved logins, keys and MCP servers. An action that is on but missing its key says so and opens Keys.
 - Editable schedules, a tasks panel for live work, and past chats.
 - Previews for PDF, HTML, and other files the bot produces. HTML is served from its own origin so its scripts can run.
 - Search in the open chat, a files sheet, and a Needs you list for approvals, questions, secrets, and failed schedules.
@@ -103,6 +103,7 @@ The account footer names the open connection or gateway. The account menu lists 
 
 - Connectors: hosted apps such as Gmail, Google Calendar and Notion. Signing in opens the system browser, and the account stays on the gateway.
 - Passwords & Logins: the bot signs in to sites for you. Passwords stay encrypted on the gateway and are never sent back to the app. Password managers on the gateway (1Password, Bitwarden) can be unlocked and turned on or off.
+- Keys: the API keys that the bot's actions read (Brave Search, Browserbase, ElevenLabs and others), and custom keys for its own scripts, skills and MCP servers. A value goes to the gateway's `.env` for that bot and never comes back to the app.
 - MCP servers: local (a command line) or remote (a URL, with a token or OAuth). Saving tests the server and lists its tools.
 
 **Keys**
