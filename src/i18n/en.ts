@@ -832,6 +832,30 @@ export const en = {
   "panel.week": "This week",
   "panel.older": "Older",
   "panel.libraryEmpty": "No files match.",
+  // Memory tab of the conversation panel (src/ui/memory-pane.tsx).
+  "memory.tab": "Memory",
+  "memory.intro":
+    "What this bot saved to remember between conversations. It reads this when a conversation starts, so what you delete is gone from the next one.",
+  "memory.refresh": "Refresh",
+  "memory.loading": "Loading memory…",
+  "memory.unsupported":
+    "This gateway does not show the bot's memory. Update Hermes Agent to see and delete what it remembers.",
+  "memory.provider":
+    "This bot also uses {name} memory. What is kept there does not show here; manage it in Hermes Agent.",
+  "memory.aboutYou": "About you",
+  "memory.aboutYouEmpty": "Nothing saved about you yet.",
+  "memory.notes": "Bot notes",
+  "memory.notesEmpty": "No notes yet.",
+  "memory.showAll": "Show all",
+  "memory.delete": "Delete",
+  "memory.deleteConfirm": "Delete this memory? The bot will no longer know it.",
+  "memory.deleted": "Memory deleted. It is gone from the next conversation.",
+  "memory.clearAll": "Delete all memory",
+  "memory.clearConfirm": "Delete everything this bot remembers? This cannot be undone.",
+  "memory.cleared": "Memory cleared. The next conversation starts without it.",
+  "memory.stale": "This memory changed since the list opened. The list is up to date now.",
+  "memory.slow": "Still deleting. The gateway waits for the bot to finish writing its memory.",
+  // End of the Memory tab block.
   "onboarding.advanced": "Language and diagnostics",
   "bot.shapeNote":
     "The shape comes from the bot's id and color, so it looks the same on every device. Renaming the bot or changing its color changes it. The color is saved in Hermes.",

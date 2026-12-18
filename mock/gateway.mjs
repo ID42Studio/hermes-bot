@@ -444,6 +444,143 @@ function canonicalSession(state, profileName) {
   };
 }
 
+function seedMemories() {
+  // A Map, so a profile name from the query (even `__proto__`) is only ever a key.
+  return new Map([
+    [
+      "default",
+      {
+        memory: [
+          "Project hermes-bot\nThe desktop app is Tauri 2 with React. Releases go out from main with a tag.",
+          "Weekly report goes out on Friday afternoon, in Portuguese.",
+        ],
+        profile: [
+          "Name: Demo. Prefers short answers in Portuguese.",
+          "Works from São Paulo (UTC-3). Avoid meetings before 9 AM.",
+        ],
+      },
+    ],
+  ]);
+}
+
+function memoryFingerprint(text) {
+  return createHash("sha256").update(text.trim()).digest("hex").slice(0, 12);
+}
+
+/** `agent/learning_graph.py` shape: MEMORY.md cards first, then USER.md. */
+function memoryCards(state, profile) {
+  const files = state.memories.get(profile) ?? { memory: [], profile: [] };
+  return [
+    ...files.memory.map((text) => ({ source: "memory", text })),
+    ...files.profile.map((text) => ({ source: "profile", text })),
+  ].map((card, index) => {
+    const first = card.text
+      .split("\n")[0]
+      .replace(/^#+\s*/, "")
+      .trim();
+    const fingerprint = memoryFingerprint(card.text);
+    return {
+      id: `memory:${card.source}:${index}:${fingerprint}`,
+      source: card.source,
+      timestamp: null,
+      title: first.length > 80 ? `${first.slice(0, 80)}…` : first,
+      body: card.text.slice(0, 1200),
+      fingerprint,
+      text: card.text,
+    };
+  });
+}
+
+async function handleMemory(req, res, state, url, path) {
+  const method = req.method || "GET";
+  if (
+    path !== "/api/memory" &&
+    path !== "/api/memory/reset" &&
+    !path.startsWith("/api/learning/")
+  ) {
+    return false;
+  }
+  if (!requireSession(req, res, state)) return true;
+  const profile = url.searchParams.get("profile") || "default";
+  if (!state.memories.has(profile)) state.memories.set(profile, { memory: [], profile: [] });
+  const files = state.memories.get(profile);
+  if (method === "GET" && path === "/api/memory") {
+    sendJson(res, 200, {
+      active: "",
+      providers: [],
+      builtin_files: {
+        memory: files.memory.join("\n§\n").length,
+        user: files.profile.join("\n§\n").length,
+      },
+    });
+    return true;
+  }
+  if (method === "POST" && path === "/api/memory/reset") {
+    const body = await readBody(req);
+    const target = String(body.target ?? "all");
+    if (!["all", "memory", "user"].includes(target)) {
+      sendJson(res, 400, { detail: "target must be all, memory, or user" });
+      return true;
+    }
+    const deleted = [];
+    if (target !== "user" && files.memory.length) deleted.push("MEMORY.md");
+    if (target !== "memory" && files.profile.length) deleted.push("USER.md");
+    if (target !== "user") files.memory = [];
+    if (target !== "memory") files.profile = [];
+    sendJson(res, 200, { ok: true, deleted });
+    return true;
+  }
+  if (method === "GET" && path === "/api/learning/graph") {
+    const cards = memoryCards(state, profile);
+    sendJson(res, 200, {
+      nodes: cards.map((card) => ({
+        id: card.id,
+        label: card.title,
+        kind: "memory",
+        memorySource: card.source,
+        category: "memory",
+      })),
+      edges: [],
+      clusters: [],
+      memory: cards.map(({ source, timestamp, title, body, fingerprint }) => ({
+        source,
+        timestamp,
+        title,
+        body,
+        fingerprint,
+      })),
+      stats: { memory_nodes: cards.length },
+    });
+    return true;
+  }
+  if (path === "/api/learning/node" && (method === "GET" || method === "DELETE")) {
+    const id =
+      method === "GET"
+        ? (url.searchParams.get("id") ?? "")
+        : String((await readBody(req)).id ?? "");
+    const fingerprint = id.split(":")[3] ?? "";
+    const card = memoryCards(state, profile).find((row) => row.fingerprint === fingerprint);
+    if (!card) {
+      sendJson(res, method === "GET" ? 404 : 400, {
+        detail: "memory node id is stale — refresh the graph",
+      });
+      return true;
+    }
+    if (method === "GET") {
+      sendJson(res, 200, { ok: true, kind: "memory", id, label: card.title, content: card.text });
+      return true;
+    }
+    const list = files[card.source];
+    list.splice(list.indexOf(card.text), 1);
+    sendJson(res, 200, {
+      ok: true,
+      message: `deleted memory from ${card.source === "memory" ? "MEMORY.md" : "USER.md"}`,
+    });
+    return true;
+  }
+  return false;
+}
+
 /** Every field one gateway keeps. A relayed gateway gets its own copy. */
 function freshState(options) {
   return {
@@ -509,6 +646,8 @@ function freshState(options) {
       { name: "memoria", description: "Remember preferences", enabled: true },
       { name: "agenda", description: "Read the calendar", enabled: false },
     ],
+    // Per profile: MEMORY.md ("memory") and USER.md ("profile") entries.
+    memories: seedMemories(),
     toolsets: [
       {
         name: "web",
@@ -1807,6 +1946,7 @@ async function route(req, res, state) {
   }
 
   if (await handleAdmin(req, res, state, url, path)) return;
+  if (await handleMemory(req, res, state, url, path)) return;
 
   if (path === "/api/host-terminal" || path.startsWith("/api/host-terminal/")) {
     sendJson(res, 403, { detail: "Host terminal is disabled." });

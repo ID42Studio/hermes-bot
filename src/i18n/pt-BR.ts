@@ -839,6 +839,30 @@ export const ptBR = {
   "panel.week": "Esta semana",
   "panel.older": "Mais antigos",
   "panel.libraryEmpty": "Nenhum arquivo encontrado.",
+  // Aba Memória do painel da conversa (src/ui/memory-pane.tsx).
+  "memory.tab": "Memória",
+  "memory.intro":
+    "O que este bot guardou para lembrar entre conversas. Ele lê isto quando uma conversa começa, então o que você apagar some a partir da próxima.",
+  "memory.refresh": "Atualizar",
+  "memory.loading": "Carregando a memória…",
+  "memory.unsupported":
+    "Este gateway não mostra a memória do bot. Atualize o Hermes Agent para ver e apagar o que ele lembra.",
+  "memory.provider":
+    "Este bot também usa a memória {name}. O que fica lá não aparece aqui; gerencie no Hermes Agent.",
+  "memory.aboutYou": "Sobre você",
+  "memory.aboutYouEmpty": "Nada guardado sobre você ainda.",
+  "memory.notes": "Anotações do bot",
+  "memory.notesEmpty": "Nenhuma anotação ainda.",
+  "memory.showAll": "Mostrar tudo",
+  "memory.delete": "Apagar",
+  "memory.deleteConfirm": "Apagar esta lembrança? O bot não vai mais saber disso.",
+  "memory.deleted": "Lembrança apagada. Ela some a partir da próxima conversa.",
+  "memory.clearAll": "Apagar toda a memória",
+  "memory.clearConfirm": "Apagar tudo o que este bot lembra? Não dá para desfazer.",
+  "memory.cleared": "Memória apagada. A próxima conversa começa sem ela.",
+  "memory.stale": "Esta lembrança mudou desde que a lista abriu. A lista já foi atualizada.",
+  "memory.slow": "Ainda apagando. O gateway espera o bot terminar de gravar a memória.",
+  // Fim do bloco da aba Memória.
   "onboarding.advanced": "Idioma e diagnóstico",
   "bot.shapeNote":
     "A forma vem do identificador e da cor do bot, e é a mesma em todos os aparelhos. Renomear ou trocar a cor muda a forma. A cor fica salva no Hermes.",

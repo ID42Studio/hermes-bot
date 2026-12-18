@@ -20,7 +20,15 @@ import { DocumentPanel, DocumentSession, LatestReply } from "./document-panel-vi
 import { HistorySheet } from "./history-sheet";
 import { LibraryPane } from "./library-pane";
 import { SidePanel } from "./side-panel";
-import { readSidePanelTab, resolveSideTab, storeSidePanel, type SideTab } from "./side-panel-state";
+import {
+  readSidePanelTab,
+  resolveSideTab,
+  sideTabs,
+  storeSidePanel,
+  type SideTab,
+} from "./side-panel-state";
+import { MemoryPane } from "./memory-pane";
+import { memoryApi } from "../bots/memory";
 import { TasksPanel } from "./tasks-panel";
 import { EditBotDialog } from "./edit-bot";
 import { ModelPicker } from "./model-picker";
@@ -55,6 +63,12 @@ function useHashGallery(hash: string): boolean {
   }, [hash]);
   return on;
 }
+
+const TAB_LABEL: Record<SideTab, MessageKey> = {
+  activity: "panel.activity",
+  library: "panel.library",
+  memory: "memory.tab",
+};
 
 export function App() {
   const chat = useChat();
@@ -146,6 +160,11 @@ export function App() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const shownTab = resolveSideTab(chat.surface, panelTab);
+  const botMemory = useMemo(
+    () => memoryApi(chat.serverUrl, chat.profile),
+    [chat.serverUrl, chat.profile],
+  );
+  const memoryKey = `${chat.serverUrl}|${chat.profile}`;
   const closePanel = () => {
     if (!leaveGuard.current()) return;
     setSettings(false);
@@ -910,7 +929,7 @@ export function App() {
               ) : (
                 <>
                   <div className="segmented" role="tablist">
-                    {(["activity", "library"] as const).map((id) => (
+                    {sideTabs(chat.surface).map((id) => (
                       <button
                         key={id}
                         type="button"
@@ -919,7 +938,7 @@ export function App() {
                         data-testid={`panel-tab-${id}`}
                         onClick={() => setPanelTab(id)}
                       >
-                        {t(id === "activity" ? "panel.activity" : "panel.library")}
+                        {t(TAB_LABEL[id])}
                       </button>
                     ))}
                   </div>
@@ -980,6 +999,8 @@ export function App() {
                           />
                         ) : null}
                       </>
+                    ) : shownTab === "memory" ? (
+                      <MemoryPane key={memoryKey} t={t} api={botMemory} />
                     ) : (
                       <LibraryPane
                         t={t}

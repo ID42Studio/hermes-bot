@@ -1,4 +1,4 @@
-export type SideTab = "activity" | "library";
+export type SideTab = "activity" | "library" | "memory";
 
 const OPEN_KEY = "hermes.sidePanel.open";
 const TAB_KEY = "hermes.sidePanel.tab";
@@ -16,7 +16,7 @@ function browserStorage(): Store | null {
   }
 }
 
-/** Older builds stored a tab per tool. Those names fold into the two panes. */
+/** Older builds stored a tab per tool. Those names fold into the current panes. */
 const LEGACY: Record<string, SideTab> = {
   activity: "activity",
   library: "library",
@@ -25,6 +25,7 @@ const LEGACY: Record<string, SideTab> = {
   tasks: "activity",
   room: "activity",
   files: "library",
+  memory: "memory",
 };
 
 /** Remember whether the conversation panel was open. Closed when storage is unavailable. */
@@ -59,7 +60,12 @@ export function storeSidePanel(
   }
 }
 
-/** Both a bot chat and a room use the same two panes. */
-export function resolveSideTab(_surface: "bot" | "room", tab: SideTab): SideTab {
-  return tab === "library" ? "library" : "activity";
+/** The tabs a surface shows. Memory belongs to one bot, so a room has none. */
+export function sideTabs(surface: "bot" | "room"): SideTab[] {
+  return surface === "bot" ? ["activity", "library", "memory"] : ["activity", "library"];
+}
+
+/** The pane to show: a tab the surface lacks falls back to Activity. */
+export function resolveSideTab(surface: "bot" | "room", tab: SideTab): SideTab {
+  return sideTabs(surface).includes(tab) ? tab : "activity";
 }
