@@ -4,18 +4,23 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-18
+
 ### Added
 
+- Speak a message in the composer. Tap the mic, speak, and tap Done; the gateway's own speech-to-text puts the words in the message field so you can review them before sending. × or Escape discards the clip. Needs a Hermes Agent with `/api/audio/transcribe` and an STT provider set on the gateway.
+- A Memory tab in a bot's conversation panel, next to Activity and Library. It lists what the bot saved About you and in Bot notes. An entry opens to its text; Delete and Delete all memory ask first. Hermes reads memory when a conversation starts, so a delete counts from the next one. A room has no memory of its own. An older gateway, or a bot that also uses an external memory provider, says so.
+- Settings › Open in Hermes lists Plugins, Hermes Market, Messaging, Safety policy, Server settings, Backup, and Account and billing. Each row opens that page in the gateway's Hermes Agent web app, in the browser. The row is hidden when there is no server address.
 - Room settings › Bots in the room adds and removes bots of a room that already exists (`groups.members.update`), keeping each member's id so its turns in the log still name it.
 - Room settings › Invite a bot from another gateway seats a bot of another gateway on the same Hermes host. That gateway lends it (`groups.peer.invite`) on a short socket of its own, this one binds it (`groups.peer.register`), and the app's own connection stays where it is. When the other gateway cannot lend a bot, the form says which piece is missing.
 - Room settings › Context and lead chooses who answers a message with no @: every bot, a lead who picks, or the gateway's automatic router. Each option shows only when the gateway serves it.
-- Edit bot > Access > Keys: the API keys that the bot's actions read, and custom keys for its scripts, skills and MCP servers, from the gateway's `GET /api/env` (categories `tool` and `custom`). Set, replace and remove a key; a value is written once and never shown or read back.
+- Edit bot › Access › Keys: the API keys that the bot's actions read, and custom keys for its scripts, skills and MCP servers, from the gateway's `GET /api/env` (categories `tool` and `custom`). Set, replace and remove a key; a value is written once and never shown or read back.
 - An action that is on but missing its key shows "Needs a key", and Add the key opens Keys on its own, with a way back to the actions.
 - Skills link to the web app's Skills page to install or archive one.
 
 ### Changed
 
-- Edit bot > Tools lists Actions (the gateway's toolsets, by their display name) before Skills, each with one line on what it is.
+- Edit bot › Tools lists Actions (the gateway's toolsets, by their display name) before Skills, each with one line on what it is.
 
 ### Fixed
 
@@ -567,7 +572,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.16.0
