@@ -1078,4 +1078,19 @@ export const ptBR = {
     "Este gateway não transcreve áudio. Atualize o Hermes Agent para usar a voz.",
   "voice.empty": "Não deu para ouvir nada. Tente de novo um pouco mais perto do microfone.",
   "voice.failed": "Não foi possível transcrever a gravação.",
+
+  // Respostas em voz alta e conversa sem as mãos (src/ui/speech-context.tsx, useVoiceConversation.ts).
+  "voice.speak": "Ouvir",
+  "voice.speakStop": "Parar de ler",
+  "voice.speakLoading": "Preparando o áudio…",
+  "voice.speakUnsupported":
+    "Este gateway não lê respostas em voz alta. Atualize o Hermes Agent para usar.",
+  "voice.speakFailed": "Não foi possível ler a resposta em voz alta.",
+  "voice.speakBlocked": "O aparelho bloqueou o áudio. Toque em Ouvir na resposta para escutar.",
+  "voice.conversation": "Conversar sem as mãos",
+  "voice.endConversation": "Encerrar conversa",
+  "voice.yourTurn": "Sua vez, pode falar…",
+  "voice.waiting": "Esperando a resposta…",
+  "voice.speaking": "Lendo a resposta…",
+  "voice.interrupt": "Parar a leitura e falar",
 } as const satisfies Record<MessageKey, string>;

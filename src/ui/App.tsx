@@ -17,6 +17,8 @@ import { ChevronLeftIcon, MenuIcon, PanelIcon, SearchIcon } from "./icons";
 import { FindBar } from "./find-bar";
 import { conversationScope, latestAssistantExcerpt } from "./document-panel";
 import { DocumentPanel, DocumentSession, LatestReply } from "./document-panel-view";
+import { SpeechProvider } from "./speech-context";
+import { lastAssistantMessage } from "./useVoiceConversation";
 import { HistorySheet } from "./history-sheet";
 import { LibraryPane } from "./library-pane";
 import { SidePanel } from "./side-panel";
@@ -469,6 +471,7 @@ export function App() {
   const taskMembers = chat.surface === "room" ? (chat.activeRoom?.members ?? []) : [];
   const transcriptItems = chat.surface === "room" ? timelineFromRoom(chat.roomEvents) : chat.items;
   const latestReply = latestAssistantExcerpt(transcriptItems);
+  const lastBotReply = chat.surface === "bot" ? lastAssistantMessage(chat.items) : null;
   const documentScopeKey = conversationScope({
     surface: chat.surface,
     profile: chat.profile,
@@ -479,682 +482,692 @@ export function App() {
   const listCovers = chat.drawerOpen && phoneLayout;
 
   return (
-    <div
-      className={chat.tasksOpen ? "shell with-panel" : "shell"}
-      data-gateway={gatewayOnline ? "online" : "offline"}
-    >
-      {gatewayOnline ? null : (
-        <p className="gateway-warning" role="status">
-          {t("avatar.gatewayOffline")}
-        </p>
-      )}
-      {frame === "system" ? null : <WindowChrome mode={frame} t={t} />}
-      {chat.drawerOpen ? (
-        <button
-          className="scrim"
-          aria-label={t("nav.close")}
-          onClick={() => chat.setDrawerOpen(false)}
-        />
-      ) : null}
-      <Sidebar
-        t={t}
-        profiles={chat.profiles}
-        profile={chat.profile}
-        rooms={chat.rooms}
-        roomsEnabled={chat.roomsEnabled}
-        roomId={chat.roomId}
-        surface={chat.surface}
-        open={chat.drawerOpen}
-        username={chat.username}
-        serverUrl={chat.serverUrl}
-        botPreviews={chat.botPreviews}
-        visuals={visuals}
-        connected={gatewayOnline}
-        locale={chat.locale}
-        busy={Object.fromEntries(
-          chat.profiles.map((row) => [row.name, (visuals[row.name] ?? "idle") === "working"]),
+    <SpeechProvider serverUrl={chat.serverUrl} profile={taskProfileName}>
+      <div
+        className={chat.tasksOpen ? "shell with-panel" : "shell"}
+        data-gateway={gatewayOnline ? "online" : "offline"}
+      >
+        {gatewayOnline ? null : (
+          <p className="gateway-warning" role="status">
+            {t("avatar.gatewayOffline")}
+          </p>
         )}
-        roomPreviews={chat.roomPreviews}
-        attention={attention}
-        waitingByBot={Object.fromEntries(
-          chat.profiles.map((row) => [
-            row.name,
-            attention.waiting.filter((item) => item.bot === row.name).length,
-          ]),
-        )}
-        onOpenTasks={openTasksFor}
-        onBotGroup={(name, group) => chat.moveBotToGroup(name, group)}
-        onOpenHistory={(name) => {
-          void chat.selectProfile(name).then(() => openPanel("activity"));
-        }}
-        onOpenFiles={(name) => {
-          if (chat.surface === "bot" && chat.profile === name) {
-            chat.setDrawerOpen(false);
-            openPanel("library");
-            return;
-          }
-          void chat.selectProfile(name).then(() => openPanel("library"));
-        }}
-        onDisbandRoom={(id) => chat.disbandRoom(id)}
-        onProfile={(name) => {
-          setSettings(false);
-          void chat.selectProfile(name);
-        }}
-        onRoom={(id) => void chat.selectRoom(id)}
-        avatarColors={chat.avatarColors}
-        onEditBot={(profile) => {
-          void chat.selectProfile(profile.name).then(() => openSettings());
-        }}
-        onNewBot={() => setBotDialog(true)}
-        onNewRoom={() => setRoomDialog(true)}
-        onSettings={() => openAppSettings()}
-        onAbout={() => openAppSettings("about")}
-        onLogout={() => chat.logout()}
-        gateways={chat.hostGateways}
-        gatewayRoute={chat.gatewayRoute}
-        onSwitchGateway={requestSwitch}
-        connections={chat.connectionBook.connections}
-        activeConnection={activeConnectionId}
-        onSwitchConnection={requestConnection}
-        onNewConnection={() => void chat.startNewConnection()}
-        news={chat.gatewayNews}
-        onDismissNews={chat.dismissGatewayNews}
-        updater={updater}
-        onDeleteBot={(name) => chat.deleteBot(name)}
-      />
-      {/* The library opens a file through this session, so the panel is a child of it. */}
-      <DocumentSession scope={documentScopeKey}>
-        {(documentOpen) => (
-          <>
-            <section
-              className={["chat", dropping ? "dropping" : "", documentOpen ? "document-open" : ""]
-                .filter(Boolean)
-                .join(" ")}
-              onDragOver={(event) => {
-                if ([...event.dataTransfer.types].includes("Files")) {
-                  event.preventDefault();
-                  setDropping(true);
-                }
-              }}
-              onDragLeave={() => setDropping(false)}
-              onDrop={(event) => {
-                if (![...event.dataTransfer.types].includes("Files")) return;
-                event.preventDefault();
-                setDropping(false);
-                dropAttach.current([...event.dataTransfer.files]);
-              }}
-            >
-              {dropping ? <p className="drop-overlay">{t("attach.drop")}</p> : null}
-              <div className="chat-column" inert={documentOpen || listCovers ? true : undefined}>
-                <header className="topbar" data-tauri-drag-region>
-                  <button
-                    className="ghost menu-button"
-                    data-testid="menu"
-                    aria-label={t("nav.menu")}
-                    title={t("nav.menu")}
-                    onClick={() => chat.setDrawerOpen(true)}
-                  >
-                    <MenuIcon />
-                  </button>
-                  <div className="titles" data-tauri-drag-region>
-                    <strong data-tauri-drag-region>{title}</strong>
-                    <span data-tauri-drag-region>{subtitle}</span>
-                  </div>
-                  <div className="topbar-tools">
-                    <button
-                      type="button"
-                      className={findOpen ? "ghost find-open selected" : "ghost find-open"}
-                      data-testid="find-open"
-                      aria-label={t("find.open")}
-                      title={`${t("find.open")} (Ctrl+F)`}
-                      onClick={() => setFindOpen((open) => !open)}
-                    >
-                      <SearchIcon />
-                    </button>
-                    {chat.surface === "bot" ? (
-                      <ModelPicker
-                        t={t}
-                        label={chat.modelId || t("model.open")}
-                        reasoning={chat.reasoning}
-                        fast={chat.fastMode}
-                        models={chat.models}
-                        onOpen={() => void chat.loadModels()}
-                        onApply={(patch) => void chat.applyModel(patch)}
-                      />
-                    ) : null}
-                    <span
-                      className={`status status-${chat.status}`}
-                      data-testid="connection"
-                      title={t(`status.${chat.status}` as MessageKey)}
-                    >
-                      <i className="status-dot" aria-hidden="true" />
-                      <span className="status-label">
-                        {t(`status.${chat.status}` as MessageKey)}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      className={
-                        chat.tasksOpen ? "ghost panel-toggle selected" : "ghost panel-toggle"
-                      }
-                      data-testid="panel-toggle"
-                      aria-label={chat.tasksOpen ? t("panel.close") : t("panel.open")}
-                      aria-pressed={chat.tasksOpen}
-                      title={chat.tasksOpen ? t("panel.close") : t("panel.open")}
-                      onClick={() => (chat.tasksOpen ? closePanel() : openPanel(panelTab))}
-                    >
-                      <PanelIcon />
-                    </button>
-                  </div>
-                </header>
-                {findOpen ? (
-                  <FindBar
-                    t={t}
-                    revision={`${chat.items.length}:${chat.roomEvents.length}:${chat.profile}:${chat.roomId}`}
-                    onClose={() => setFindOpen(false)}
-                  />
-                ) : null}
-                {disconnected && chat.failure ? (
-                  <p className="banner" data-testid="banner">
-                    {bannerText(t, chat.failure.code, chat.failure.detail)}
-                  </p>
-                ) : null}
-                {chat.actionError ? <p className="notice">{chat.actionError}</p> : null}
-                {chat.chatLookupFailed ? (
-                  <p className="banner" data-testid="history-retry">
-                    {t("history.lookupFailed")}
-                    <button type="button" onClick={() => void chat.retryChat()}>
-                      {t("history.retry")}
-                    </button>
-                  </p>
-                ) : null}
-                {chat.viewingStored ? (
-                  <p className="stored-bar" data-testid="history-back-bar">
-                    <button
-                      type="button"
-                      className="quiet"
-                      data-testid="history-back"
-                      onClick={() => void chat.backToBotChat()}
-                    >
-                      <ChevronLeftIcon />
-                      {t("history.back")}
-                    </button>
-                  </p>
-                ) : null}
-                {chat.surface === "room" ? (
-                  <RoomTranscript
-                    t={t}
-                    events={chat.roomEvents}
-                    pending={chat.historyPending}
-                    serverUrl={chat.serverUrl}
-                    cards={chat.cards}
-                    prompts={chat.prompts}
-                    faces={chat.profiles.map((profile) => ({
-                      profile,
-                      color: colorFor(profile, chat.serverUrl, chat.avatarColors),
-                      label: labelFor(profile),
-                    }))}
-                    face={
-                      activeProfile
-                        ? {
-                            profile: activeProfile,
-                            color: colorFor(activeProfile, chat.serverUrl, chat.avatarColors),
-                            label: labelFor(activeProfile),
-                          }
-                        : undefined
-                    }
-                    onAnswer={chat.answer}
-                    onLock={chat.lockClarify}
-                    onAck={chat.ackPrompt}
-                    onReply={setQuote}
-                    visuals={visuals}
-                    connected={gatewayOnline}
-                    locale={chat.locale}
-                    bindJump={(jump) => {
-                      jumpRoom.current = jump;
-                    }}
-                  />
-                ) : (
-                  <Transcript
-                    t={t}
-                    items={chat.items}
-                    pending={chat.historyPending}
-                    prompts={chat.prompts}
-                    slots={chat.live.slots}
-                    work={chat.live.work}
-                    meters={chat.live.meters}
-                    faces={chat.profiles.map((profile) => ({
-                      profile,
-                      color: colorFor(profile, chat.serverUrl, chat.avatarColors),
-                      label: labelFor(profile),
-                    }))}
-                    face={
-                      activeProfile
-                        ? {
-                            profile: activeProfile,
-                            color: colorFor(activeProfile, chat.serverUrl, chat.avatarColors),
-                            label: labelFor(activeProfile),
-                          }
-                        : undefined
-                    }
-                    onRetry={
-                      chat.live.slots.some((slot) => slot.retry)
-                        ? () => void chat.retryLive()
-                        : undefined
-                    }
-                    unified={{
-                      visual: visuals[chat.profile] ?? "idle",
-                      connected: gatewayOnline,
-                      description:
-                        activeProfile?.description || activeProfile?.model || chat.profile,
-                      locale: chat.locale,
-                    }}
-                    serverUrl={chat.serverUrl}
-                    profile={chat.profile}
-                    profileLabel={activeProfile ? labelFor(activeProfile) : chat.profile}
-                    onAnswer={chat.answer}
-                    onLock={chat.lockClarify}
-                    onAck={chat.ackPrompt}
-                    onReply={setQuote}
-                    bindJump={(jump) => {
-                      jumpBot.current = jump;
-                    }}
-                  />
-                )}
-              </div>
-              <div className="document-dock">
-                {documentOpen ? <LatestReply text={latestReply} /> : null}
-                <Composer
-                  t={t}
-                  streaming={chat.surface === "bot" && chat.streaming}
-                  disabled={
-                    chat.surface === "room"
-                      ? !chat.roomId || chat.status === "connecting"
-                      : !chat.sessionId || chat.status === "connecting"
-                  }
-                  placeholder={
-                    chat.surface === "room"
-                      ? t("room.placeholder")
-                      : t("chat.placeholder").replace(
-                          "{name}",
-                          activeProfile ? labelFor(activeProfile) : "Hermes",
-                        )
-                  }
-                  quote={quote}
-                  onCancelQuote={() => setQuote(null)}
-                  serverUrl={chat.serverUrl}
-                  profile={
-                    chat.surface === "room" ? chat.taskProfile || chat.profile : chat.profile
-                  }
-                  room={chat.surface === "room"}
-                  sessionId={chat.sessionId}
-                  onComplete={(word) => chat.completePath(word)}
-                  bindDrop={(add) => {
-                    dropAttach.current = add;
-                  }}
-                  queue={chat.queue}
-                  onEditQueue={chat.editQueue}
-                  onRemoveQueue={chat.removeQueue}
-                  onSlash={(query) => chat.completeSlash(query)}
-                  onSend={async (text, drafts, mode) => {
-                    const body = mode && mode !== "send" ? text : composeOutgoing(text, quote);
-                    const sent = await chat.send(body, drafts, mode);
-                    if (sent) {
-                      setQuote(null);
-                      (chat.surface === "room" ? jumpRoom : jumpBot).current();
-                    }
-                    return sent;
-                  }}
-                  onStop={() => void chat.interrupt()}
-                />
-              </div>
-              <DocumentPanel t={t} />
-            </section>
-            {chat.tasksOpen ? (
-              <button
-                type="button"
-                className="scrim side-scrim"
-                aria-label={t("panel.close")}
-                onClick={closePanel}
-              />
-            ) : null}
-            <SidePanel
-              t={t}
-              open={chat.tasksOpen}
-              inert={phoneLayout && documentOpen}
-              settings={settings}
-              settingsLabel={t(chat.surface === "room" ? "panel.roomSettings" : "panel.settings")}
-              identity={
-                <>
-                  {activeProfile && chat.surface === "bot" ? (
-                    <BotAvatar
-                      profile={activeProfile}
-                      color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
-                      label={labelFor(activeProfile)}
-                      size={32}
-                      visual={visuals[activeProfile.name] ?? "idle"}
-                    />
-                  ) : null}
-                  <strong>{chat.surface === "room" ? (chat.activeRoom?.name ?? "") : title}</strong>
-                </>
-              }
-              onSettings={() => {
-                if (!settings) {
-                  openSettings();
-                  return;
-                }
-                if (!leaveGuard.current()) return;
-                setSettings(false);
-              }}
-              onClose={closePanel}
-            >
-              {settings ? (
-                <div className="side-body side-settings">
-                  {chat.surface === "room" && chat.roomId ? (
-                    <RoomActions
-                      t={t}
-                      support={chat.roomsSupport}
-                      name={chat.activeRoom?.name ?? ""}
-                      onBack={() => setSettings(false)}
-                      onRename={(name) => chat.renameRoom(chat.roomId!, name)}
-                      onDisband={() => chat.disbandRoom(chat.roomId!)}
-                      onAct={(method, params) => chat.roomAct(method, params)}
-                      room={chat.activeRoom}
-                      profiles={chat.profiles}
-                      gateways={
-                        chat.hostGateways
-                          ? allGateways(chat.hostGateways)
-                              .filter((row) => row.id !== chat.gatewayRoute)
-                              .map((row) => ({
-                                id: row.id,
-                                label: row.label || hostOf(chat.serverUrl),
-                              }))
-                          : []
-                      }
-                      onLoadContext={() => chat.loadRoomContext(chat.roomId!)}
-                      onSaveContext={(context) => chat.saveRoomContext(chat.roomId!, context)}
-                      onSaveMembers={(members) => chat.updateRoomMembers(chat.roomId!, members)}
-                      onListPeerBots={(route) => chat.listPeerBots(route)}
-                      onInvite={(bot) => chat.invitePeer(chat.roomId!, bot)}
-                    />
-                  ) : activeProfile ? (
-                    <EditBotDialog
-                      key={activeProfile.name}
-                      embedded
-                      bindLeave={bindLeave}
-                      onReveal={() => setSettings(true)}
-                      t={t}
-                      profile={activeProfile}
-                      taken={
-                        new Set(
-                          chat.profiles
-                            .map((row) => row.name)
-                            .filter((name) => name !== activeProfile.name),
-                        )
-                      }
-                      color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
-                      onClose={() => setSettings(false)}
-                      onSave={async (input) => {
-                        const next = await chat.updateBot(activeProfile.name, input);
-                        return next;
-                      }}
-                      onLoadSettings={() => chat.loadBotSettings(activeProfile.name)}
-                      onToggleSkill={(name, enabled) =>
-                        chat.setSkill(activeProfile.name, name, enabled)
-                      }
-                      onToggleToolset={(name, enabled) =>
-                        chat.setToolset(activeProfile.name, name, enabled)
-                      }
-                      mcp={chat.mcpApi(activeProfile.name)}
-                      keys={chat.keysApi(activeProfile.name)}
-                      skillsUrl={
-                        chat.serverUrl ? skillsWebappUrl(chat.serverUrl, activeProfile.name) : ""
-                      }
-                      access={{
-                        request: chat.vaultRequest,
-                        connected: chat.status === "open",
-                        gatewayName: chat.activeGateway?.label ?? hostOf(chat.serverUrl),
-                      }}
-                      accessNonce={accessNonce}
-                      onSaveSoul={(content) => chat.saveSoul(activeProfile.name, content)}
-                      onSaveModel={(assignment) =>
-                        chat.saveProfileModel(activeProfile.name, assignment)
-                      }
-                      onDuplicate={(name) => chat.duplicateBot(activeProfile.name, name)}
-                      onDelete={() => chat.deleteBot(activeProfile.name)}
-                      onLoadModels={() => chat.loadProfileModels(activeProfile.name)}
-                    />
-                  ) : null}
-                </div>
-              ) : (
-                <>
-                  <div className="segmented" role="tablist">
-                    {sideTabs(chat.surface).map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        aria-selected={shownTab === id}
-                        data-testid={`panel-tab-${id}`}
-                        onClick={() => setPanelTab(id)}
-                      >
-                        {t(TAB_LABEL[id])}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="side-body">
-                    {shownTab === "activity" ? (
-                      <>
-                        <TasksPanel
-                          t={t}
-                          locale={chat.locale}
-                          open={chat.tasksOpen}
-                          serverUrl={chat.serverUrl}
-                          profile={taskProfileName}
-                          profileLabel={
-                            chat.profiles.find((row) => row.name === taskProfileName)
-                              ?.display_name || taskProfileName
-                          }
-                          sessionId={taskSession}
-                          profileSessions={chat.ownedSessions}
-                          members={taskMembers}
-                          board={chat.board}
-                          onProfile={chat.focusTaskProfile}
-                          onClose={closePanel}
-                          onStopSubagent={(id) => chat.stopSubagent(id)}
-                          onStopProcess={(id) => chat.stopProcess(id)}
-                          onToggleJob={(job) => void chat.toggleJob(job)}
-                          onSaveJob={(draft) => chat.saveJob(draft)}
-                          onDeleteJob={(id) => chat.deleteJob(id)}
-                          onRunJob={(id) => chat.runJob(id)}
-                          onJobRuns={(id) => chat.jobRuns(id)}
-                          onTargets={() => chat.deliveryTargets()}
-                          onLoadJob={(draft) => chat.loadJob(draft)}
-                        />
-                        {chat.surface === "bot" ? (
-                          <HistorySheet
-                            card
-                            t={t}
-                            onClose={closePanel}
-                            activeId={chat.sessionId}
-                            onLoad={(query) => chat.loadHistory(query)}
-                            onOpen={(row) => {
-                              void chat.openStoredSession(row);
-                            }}
-                            onCreate={(title) => chat.startConversation(title)}
-                            onPin={(row) =>
-                              chat.changeSession(row.id, { operation: "pin", pinned: !row.pinned })
-                            }
-                            onArchive={(row) =>
-                              chat.changeSession(row.id, {
-                                operation: "archive",
-                                archived: !row.archived,
-                              })
-                            }
-                            onRename={(row, title) =>
-                              chat.changeSession(row.id, { operation: "rename", title })
-                            }
-                            onDelete={(row) => chat.changeSession(row.id, { operation: "delete" })}
-                            onExport={(row) => chat.exportSession(row.id)}
-                          />
-                        ) : null}
-                      </>
-                    ) : shownTab === "memory" ? (
-                      <MemoryPane key={memoryKey} t={t} api={botMemory} />
-                    ) : (
-                      <LibraryPane
-                        t={t}
-                        items={
-                          chat.surface === "room" ? timelineFromRoom(chat.roomEvents) : chat.items
-                        }
-                        serverUrl={chat.serverUrl}
-                        profile={chat.profile}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
-            </SidePanel>
-          </>
-        )}
-      </DocumentSession>
-      {botDialog ? (
-        <NewBotDialog
-          t={t}
-          taken={new Set(chat.profiles.map((row) => row.name))}
-          onClose={() => setBotDialog(false)}
-          onCreate={async (input) => {
-            await chat.createBot(input);
-            setBotDialog(false);
-          }}
-        />
-      ) : null}
-      {roomDialog ? (
-        <NewRoomDialog
+        {frame === "system" ? null : <WindowChrome mode={frame} t={t} />}
+        {chat.drawerOpen ? (
+          <button
+            className="scrim"
+            aria-label={t("nav.close")}
+            onClick={() => chat.setDrawerOpen(false)}
+          />
+        ) : null}
+        <Sidebar
           t={t}
           profiles={chat.profiles}
-          onClose={() => setRoomDialog(false)}
-          onCreate={async (name, members) => {
-            await chat.createRoom(name, members);
-            setRoomDialog(false);
-          }}
-        />
-      ) : null}
-      {switcherOpen ? (
-        <QuickSwitcher
-          t={t}
-          targets={[
-            ...chat.profiles.map((row, index) => ({
-              id: row.name,
-              kind: "bot" as const,
-              label: labelFor(row),
-              hint: index < 9 ? `Ctrl+${index + 1}` : row.name,
-            })),
-            ...(chat.roomsEnabled ? chat.rooms : []).map((room) => ({
-              id: room.room_id,
-              kind: "room" as const,
-              label: room.name,
-              hint: t("switcher.room"),
-            })),
-          ]}
-          onClose={() => setSwitcherOpen(false)}
-          onPick={(target) => {
-            setSwitcherOpen(false);
-            if (target.kind === "bot") void chat.selectProfile(target.id);
-            else void chat.selectRoom(target.id);
-          }}
-        />
-      ) : null}
-      {chat.settingsOpen ? (
-        <Settings
-          key={settingsStart.n}
-          initialSection={settingsStart.section}
-          t={t}
-          locale={chat.locale}
-          setLocale={chat.setLocale}
-          serverUrl={chat.serverUrl}
           profile={chat.profile}
+          rooms={chat.rooms}
+          roomsEnabled={chat.roomsEnabled}
+          roomId={chat.roomId}
+          surface={chat.surface}
+          open={chat.drawerOpen}
           username={chat.username}
-          authMode={chat.authMode}
-          onCloudSignIn={async (serverUrl) => {
-            const result = await chat.connectCloud(serverUrl);
-            if (result === "cancelled") return "cancelled";
-            if (result !== "connected") {
-              throw new Error(bannerText(t, result.code, result.detail));
+          serverUrl={chat.serverUrl}
+          botPreviews={chat.botPreviews}
+          visuals={visuals}
+          connected={gatewayOnline}
+          locale={chat.locale}
+          busy={Object.fromEntries(
+            chat.profiles.map((row) => [row.name, (visuals[row.name] ?? "idle") === "working"]),
+          )}
+          roomPreviews={chat.roomPreviews}
+          attention={attention}
+          waitingByBot={Object.fromEntries(
+            chat.profiles.map((row) => [
+              row.name,
+              attention.waiting.filter((item) => item.bot === row.name).length,
+            ]),
+          )}
+          onOpenTasks={openTasksFor}
+          onBotGroup={(name, group) => chat.moveBotToGroup(name, group)}
+          onOpenHistory={(name) => {
+            void chat.selectProfile(name).then(() => openPanel("activity"));
+          }}
+          onOpenFiles={(name) => {
+            if (chat.surface === "bot" && chat.profile === name) {
+              chat.setDrawerOpen(false);
+              openPanel("library");
+              return;
             }
-            chat.setSettingsOpen(false);
-            return "connected";
+            void chat.selectProfile(name).then(() => openPanel("library"));
           }}
-          debugEnabled={chat.debugEnabled}
-          debugPath={chat.debugPath}
-          onDebug={(enabled) => void chat.setDebug(enabled)}
-          notifyEnabled={notifyOn}
-          onNotify={(enabled) => {
-            setNotifyOn(enabled);
-            storeNotifyEnabled(enabled);
-            if (enabled) void ensureNotifyPermission().catch(() => undefined);
+          onDisbandRoom={(id) => chat.disbandRoom(id)}
+          onProfile={(name) => {
+            setSettings(false);
+            void chat.selectProfile(name);
           }}
-          connected={chat.status === "open"}
-          updater={updater}
-          onAccess={
-            chat.surface === "bot" && activeProfile
-              ? () => {
-                  chat.setSettingsOpen(false);
-                  openAccess();
-                }
-              : undefined
-          }
-          botName={activeProfile ? labelFor(activeProfile) : undefined}
-          onClose={() => chat.setSettingsOpen(false)}
-          onSave={async (credentials) => {
-            const failure = await chat.connectWith(credentials);
-            if (failure) throw new Error(bannerText(t, failure.code, failure.detail));
-            chat.setSettingsOpen(false);
+          onRoom={(id) => void chat.selectRoom(id)}
+          avatarColors={chat.avatarColors}
+          onEditBot={(profile) => {
+            void chat.selectProfile(profile.name).then(() => openSettings());
           }}
+          onNewBot={() => setBotDialog(true)}
+          onNewRoom={() => setRoomDialog(true)}
+          onSettings={() => openAppSettings()}
+          onAbout={() => openAppSettings("about")}
+          onLogout={() => chat.logout()}
           gateways={chat.hostGateways}
           gatewayRoute={chat.gatewayRoute}
           onSwitchGateway={requestSwitch}
-          connections={
-            chat.connectionBook.connections.length > 0
-              ? {
-                  book: chat.connectionBook,
-                  onSwitch: requestConnection,
-                  onNew: () => {
-                    chat.setSettingsOpen(false);
-                    void chat.startNewConnection();
-                  },
-                  onEdit: chat.editConnection,
-                  onDisconnect: chat.disconnectOther,
-                  onRemove: chat.forgetConnection,
-                  onSignOut: () => {
-                    chat.setSettingsOpen(false);
-                    void chat.logout();
-                  },
+          connections={chat.connectionBook.connections}
+          activeConnection={activeConnectionId}
+          onSwitchConnection={requestConnection}
+          onNewConnection={() => void chat.startNewConnection()}
+          news={chat.gatewayNews}
+          onDismissNews={chat.dismissGatewayNews}
+          updater={updater}
+          onDeleteBot={(name) => chat.deleteBot(name)}
+        />
+        {/* The library opens a file through this session, so the panel is a child of it. */}
+        <DocumentSession scope={documentScopeKey}>
+          {(documentOpen) => (
+            <>
+              <section
+                className={["chat", dropping ? "dropping" : "", documentOpen ? "document-open" : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+                onDragOver={(event) => {
+                  if ([...event.dataTransfer.types].includes("Files")) {
+                    event.preventDefault();
+                    setDropping(true);
+                  }
+                }}
+                onDragLeave={() => setDropping(false)}
+                onDrop={(event) => {
+                  if (![...event.dataTransfer.types].includes("Files")) return;
+                  event.preventDefault();
+                  setDropping(false);
+                  dropAttach.current([...event.dataTransfer.files]);
+                }}
+              >
+                {dropping ? <p className="drop-overlay">{t("attach.drop")}</p> : null}
+                <div className="chat-column" inert={documentOpen || listCovers ? true : undefined}>
+                  <header className="topbar" data-tauri-drag-region>
+                    <button
+                      className="ghost menu-button"
+                      data-testid="menu"
+                      aria-label={t("nav.menu")}
+                      title={t("nav.menu")}
+                      onClick={() => chat.setDrawerOpen(true)}
+                    >
+                      <MenuIcon />
+                    </button>
+                    <div className="titles" data-tauri-drag-region>
+                      <strong data-tauri-drag-region>{title}</strong>
+                      <span data-tauri-drag-region>{subtitle}</span>
+                    </div>
+                    <div className="topbar-tools">
+                      <button
+                        type="button"
+                        className={findOpen ? "ghost find-open selected" : "ghost find-open"}
+                        data-testid="find-open"
+                        aria-label={t("find.open")}
+                        title={`${t("find.open")} (Ctrl+F)`}
+                        onClick={() => setFindOpen((open) => !open)}
+                      >
+                        <SearchIcon />
+                      </button>
+                      {chat.surface === "bot" ? (
+                        <ModelPicker
+                          t={t}
+                          label={chat.modelId || t("model.open")}
+                          reasoning={chat.reasoning}
+                          fast={chat.fastMode}
+                          models={chat.models}
+                          onOpen={() => void chat.loadModels()}
+                          onApply={(patch) => void chat.applyModel(patch)}
+                        />
+                      ) : null}
+                      <span
+                        className={`status status-${chat.status}`}
+                        data-testid="connection"
+                        title={t(`status.${chat.status}` as MessageKey)}
+                      >
+                        <i className="status-dot" aria-hidden="true" />
+                        <span className="status-label">
+                          {t(`status.${chat.status}` as MessageKey)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className={
+                          chat.tasksOpen ? "ghost panel-toggle selected" : "ghost panel-toggle"
+                        }
+                        data-testid="panel-toggle"
+                        aria-label={chat.tasksOpen ? t("panel.close") : t("panel.open")}
+                        aria-pressed={chat.tasksOpen}
+                        title={chat.tasksOpen ? t("panel.close") : t("panel.open")}
+                        onClick={() => (chat.tasksOpen ? closePanel() : openPanel(panelTab))}
+                      >
+                        <PanelIcon />
+                      </button>
+                    </div>
+                  </header>
+                  {findOpen ? (
+                    <FindBar
+                      t={t}
+                      revision={`${chat.items.length}:${chat.roomEvents.length}:${chat.profile}:${chat.roomId}`}
+                      onClose={() => setFindOpen(false)}
+                    />
+                  ) : null}
+                  {disconnected && chat.failure ? (
+                    <p className="banner" data-testid="banner">
+                      {bannerText(t, chat.failure.code, chat.failure.detail)}
+                    </p>
+                  ) : null}
+                  {chat.actionError ? <p className="notice">{chat.actionError}</p> : null}
+                  {chat.chatLookupFailed ? (
+                    <p className="banner" data-testid="history-retry">
+                      {t("history.lookupFailed")}
+                      <button type="button" onClick={() => void chat.retryChat()}>
+                        {t("history.retry")}
+                      </button>
+                    </p>
+                  ) : null}
+                  {chat.viewingStored ? (
+                    <p className="stored-bar" data-testid="history-back-bar">
+                      <button
+                        type="button"
+                        className="quiet"
+                        data-testid="history-back"
+                        onClick={() => void chat.backToBotChat()}
+                      >
+                        <ChevronLeftIcon />
+                        {t("history.back")}
+                      </button>
+                    </p>
+                  ) : null}
+                  {chat.surface === "room" ? (
+                    <RoomTranscript
+                      t={t}
+                      events={chat.roomEvents}
+                      pending={chat.historyPending}
+                      serverUrl={chat.serverUrl}
+                      cards={chat.cards}
+                      prompts={chat.prompts}
+                      faces={chat.profiles.map((profile) => ({
+                        profile,
+                        color: colorFor(profile, chat.serverUrl, chat.avatarColors),
+                        label: labelFor(profile),
+                      }))}
+                      face={
+                        activeProfile
+                          ? {
+                              profile: activeProfile,
+                              color: colorFor(activeProfile, chat.serverUrl, chat.avatarColors),
+                              label: labelFor(activeProfile),
+                            }
+                          : undefined
+                      }
+                      onAnswer={chat.answer}
+                      onLock={chat.lockClarify}
+                      onAck={chat.ackPrompt}
+                      onReply={setQuote}
+                      visuals={visuals}
+                      connected={gatewayOnline}
+                      locale={chat.locale}
+                      bindJump={(jump) => {
+                        jumpRoom.current = jump;
+                      }}
+                    />
+                  ) : (
+                    <Transcript
+                      t={t}
+                      items={chat.items}
+                      pending={chat.historyPending}
+                      prompts={chat.prompts}
+                      slots={chat.live.slots}
+                      work={chat.live.work}
+                      meters={chat.live.meters}
+                      faces={chat.profiles.map((profile) => ({
+                        profile,
+                        color: colorFor(profile, chat.serverUrl, chat.avatarColors),
+                        label: labelFor(profile),
+                      }))}
+                      face={
+                        activeProfile
+                          ? {
+                              profile: activeProfile,
+                              color: colorFor(activeProfile, chat.serverUrl, chat.avatarColors),
+                              label: labelFor(activeProfile),
+                            }
+                          : undefined
+                      }
+                      onRetry={
+                        chat.live.slots.some((slot) => slot.retry)
+                          ? () => void chat.retryLive()
+                          : undefined
+                      }
+                      unified={{
+                        visual: visuals[chat.profile] ?? "idle",
+                        connected: gatewayOnline,
+                        description:
+                          activeProfile?.description || activeProfile?.model || chat.profile,
+                        locale: chat.locale,
+                      }}
+                      serverUrl={chat.serverUrl}
+                      profile={chat.profile}
+                      profileLabel={activeProfile ? labelFor(activeProfile) : chat.profile}
+                      onAnswer={chat.answer}
+                      onLock={chat.lockClarify}
+                      onAck={chat.ackPrompt}
+                      onReply={setQuote}
+                      bindJump={(jump) => {
+                        jumpBot.current = jump;
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="document-dock">
+                  {documentOpen ? <LatestReply text={latestReply} /> : null}
+                  <Composer
+                    t={t}
+                    streaming={chat.surface === "bot" && chat.streaming}
+                    disabled={
+                      chat.surface === "room"
+                        ? !chat.roomId || chat.status === "connecting"
+                        : !chat.sessionId || chat.status === "connecting"
+                    }
+                    placeholder={
+                      chat.surface === "room"
+                        ? t("room.placeholder")
+                        : t("chat.placeholder").replace(
+                            "{name}",
+                            activeProfile ? labelFor(activeProfile) : "Hermes",
+                          )
+                    }
+                    quote={quote}
+                    onCancelQuote={() => setQuote(null)}
+                    serverUrl={chat.serverUrl}
+                    profile={
+                      chat.surface === "room" ? chat.taskProfile || chat.profile : chat.profile
+                    }
+                    room={chat.surface === "room"}
+                    sessionId={chat.sessionId}
+                    onComplete={(word) => chat.completePath(word)}
+                    bindDrop={(add) => {
+                      dropAttach.current = add;
+                    }}
+                    queue={chat.queue}
+                    onEditQueue={chat.editQueue}
+                    onRemoveQueue={chat.removeQueue}
+                    onSlash={(query) => chat.completeSlash(query)}
+                    onSend={async (text, drafts, mode) => {
+                      const body = mode && mode !== "send" ? text : composeOutgoing(text, quote);
+                      const sent = await chat.send(body, drafts, mode);
+                      if (sent) {
+                        setQuote(null);
+                        (chat.surface === "room" ? jumpRoom : jumpBot).current();
+                      }
+                      return sent;
+                    }}
+                    onStop={() => void chat.interrupt()}
+                    lastReply={lastBotReply}
+                  />
+                </div>
+                <DocumentPanel t={t} />
+              </section>
+              {chat.tasksOpen ? (
+                <button
+                  type="button"
+                  className="scrim side-scrim"
+                  aria-label={t("panel.close")}
+                  onClick={closePanel}
+                />
+              ) : null}
+              <SidePanel
+                t={t}
+                open={chat.tasksOpen}
+                inert={phoneLayout && documentOpen}
+                settings={settings}
+                settingsLabel={t(chat.surface === "room" ? "panel.roomSettings" : "panel.settings")}
+                identity={
+                  <>
+                    {activeProfile && chat.surface === "bot" ? (
+                      <BotAvatar
+                        profile={activeProfile}
+                        color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
+                        label={labelFor(activeProfile)}
+                        size={32}
+                        visual={visuals[activeProfile.name] ?? "idle"}
+                      />
+                    ) : null}
+                    <strong>
+                      {chat.surface === "room" ? (chat.activeRoom?.name ?? "") : title}
+                    </strong>
+                  </>
                 }
-              : undefined
-          }
-        />
-      ) : null}
-      {switchTarget !== null ? (
-        <ConfirmDialog
-          title={t("gateways.busyTitle").replace(
-            "{name}",
-            chat.activeGateway?.label ?? t("app.name"),
+                onSettings={() => {
+                  if (!settings) {
+                    openSettings();
+                    return;
+                  }
+                  if (!leaveGuard.current()) return;
+                  setSettings(false);
+                }}
+                onClose={closePanel}
+              >
+                {settings ? (
+                  <div className="side-body side-settings">
+                    {chat.surface === "room" && chat.roomId ? (
+                      <RoomActions
+                        t={t}
+                        support={chat.roomsSupport}
+                        name={chat.activeRoom?.name ?? ""}
+                        onBack={() => setSettings(false)}
+                        onRename={(name) => chat.renameRoom(chat.roomId!, name)}
+                        onDisband={() => chat.disbandRoom(chat.roomId!)}
+                        onAct={(method, params) => chat.roomAct(method, params)}
+                        room={chat.activeRoom}
+                        profiles={chat.profiles}
+                        gateways={
+                          chat.hostGateways
+                            ? allGateways(chat.hostGateways)
+                                .filter((row) => row.id !== chat.gatewayRoute)
+                                .map((row) => ({
+                                  id: row.id,
+                                  label: row.label || hostOf(chat.serverUrl),
+                                }))
+                            : []
+                        }
+                        onLoadContext={() => chat.loadRoomContext(chat.roomId!)}
+                        onSaveContext={(context) => chat.saveRoomContext(chat.roomId!, context)}
+                        onSaveMembers={(members) => chat.updateRoomMembers(chat.roomId!, members)}
+                        onListPeerBots={(route) => chat.listPeerBots(route)}
+                        onInvite={(bot) => chat.invitePeer(chat.roomId!, bot)}
+                      />
+                    ) : activeProfile ? (
+                      <EditBotDialog
+                        key={activeProfile.name}
+                        embedded
+                        bindLeave={bindLeave}
+                        onReveal={() => setSettings(true)}
+                        t={t}
+                        profile={activeProfile}
+                        taken={
+                          new Set(
+                            chat.profiles
+                              .map((row) => row.name)
+                              .filter((name) => name !== activeProfile.name),
+                          )
+                        }
+                        color={colorFor(activeProfile, chat.serverUrl, chat.avatarColors)}
+                        onClose={() => setSettings(false)}
+                        onSave={async (input) => {
+                          const next = await chat.updateBot(activeProfile.name, input);
+                          return next;
+                        }}
+                        onLoadSettings={() => chat.loadBotSettings(activeProfile.name)}
+                        onToggleSkill={(name, enabled) =>
+                          chat.setSkill(activeProfile.name, name, enabled)
+                        }
+                        onToggleToolset={(name, enabled) =>
+                          chat.setToolset(activeProfile.name, name, enabled)
+                        }
+                        mcp={chat.mcpApi(activeProfile.name)}
+                        keys={chat.keysApi(activeProfile.name)}
+                        skillsUrl={
+                          chat.serverUrl ? skillsWebappUrl(chat.serverUrl, activeProfile.name) : ""
+                        }
+                        access={{
+                          request: chat.vaultRequest,
+                          connected: chat.status === "open",
+                          gatewayName: chat.activeGateway?.label ?? hostOf(chat.serverUrl),
+                        }}
+                        accessNonce={accessNonce}
+                        onSaveSoul={(content) => chat.saveSoul(activeProfile.name, content)}
+                        onSaveModel={(assignment) =>
+                          chat.saveProfileModel(activeProfile.name, assignment)
+                        }
+                        onDuplicate={(name) => chat.duplicateBot(activeProfile.name, name)}
+                        onDelete={() => chat.deleteBot(activeProfile.name)}
+                        onLoadModels={() => chat.loadProfileModels(activeProfile.name)}
+                      />
+                    ) : null}
+                  </div>
+                ) : (
+                  <>
+                    <div className="segmented" role="tablist">
+                      {sideTabs(chat.surface).map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={shownTab === id}
+                          data-testid={`panel-tab-${id}`}
+                          onClick={() => setPanelTab(id)}
+                        >
+                          {t(TAB_LABEL[id])}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="side-body">
+                      {shownTab === "activity" ? (
+                        <>
+                          <TasksPanel
+                            t={t}
+                            locale={chat.locale}
+                            open={chat.tasksOpen}
+                            serverUrl={chat.serverUrl}
+                            profile={taskProfileName}
+                            profileLabel={
+                              chat.profiles.find((row) => row.name === taskProfileName)
+                                ?.display_name || taskProfileName
+                            }
+                            sessionId={taskSession}
+                            profileSessions={chat.ownedSessions}
+                            members={taskMembers}
+                            board={chat.board}
+                            onProfile={chat.focusTaskProfile}
+                            onClose={closePanel}
+                            onStopSubagent={(id) => chat.stopSubagent(id)}
+                            onStopProcess={(id) => chat.stopProcess(id)}
+                            onToggleJob={(job) => void chat.toggleJob(job)}
+                            onSaveJob={(draft) => chat.saveJob(draft)}
+                            onDeleteJob={(id) => chat.deleteJob(id)}
+                            onRunJob={(id) => chat.runJob(id)}
+                            onJobRuns={(id) => chat.jobRuns(id)}
+                            onTargets={() => chat.deliveryTargets()}
+                            onLoadJob={(draft) => chat.loadJob(draft)}
+                          />
+                          {chat.surface === "bot" ? (
+                            <HistorySheet
+                              card
+                              t={t}
+                              onClose={closePanel}
+                              activeId={chat.sessionId}
+                              onLoad={(query) => chat.loadHistory(query)}
+                              onOpen={(row) => {
+                                void chat.openStoredSession(row);
+                              }}
+                              onCreate={(title) => chat.startConversation(title)}
+                              onPin={(row) =>
+                                chat.changeSession(row.id, {
+                                  operation: "pin",
+                                  pinned: !row.pinned,
+                                })
+                              }
+                              onArchive={(row) =>
+                                chat.changeSession(row.id, {
+                                  operation: "archive",
+                                  archived: !row.archived,
+                                })
+                              }
+                              onRename={(row, title) =>
+                                chat.changeSession(row.id, { operation: "rename", title })
+                              }
+                              onDelete={(row) =>
+                                chat.changeSession(row.id, { operation: "delete" })
+                              }
+                              onExport={(row) => chat.exportSession(row.id)}
+                            />
+                          ) : null}
+                        </>
+                      ) : shownTab === "memory" ? (
+                        <MemoryPane key={memoryKey} t={t} api={botMemory} />
+                      ) : (
+                        <LibraryPane
+                          t={t}
+                          items={
+                            chat.surface === "room" ? timelineFromRoom(chat.roomEvents) : chat.items
+                          }
+                          serverUrl={chat.serverUrl}
+                          profile={chat.profile}
+                        />
+                      )}
+                    </div>
+                  </>
+                )}
+              </SidePanel>
+            </>
           )}
-          body={t("gateways.busyBody")}
-          confirmLabel={t("gateways.switch")}
-          cancelLabel={t("nav.cancel")}
-          pendingLabel={t("gateways.switching")}
-          slowText={t("gateways.switching")}
-          errorFallback={t("gateways.failed")}
-          testId="confirm-switch-gateway"
-          onCancel={() => setSwitchTarget(null)}
-          onConfirm={async () => {
-            await runSwitch(switchTarget);
-          }}
-        />
-      ) : null}
-      <UpdateConfirmDialog t={t} updater={updater} />
-    </div>
+        </DocumentSession>
+        {botDialog ? (
+          <NewBotDialog
+            t={t}
+            taken={new Set(chat.profiles.map((row) => row.name))}
+            onClose={() => setBotDialog(false)}
+            onCreate={async (input) => {
+              await chat.createBot(input);
+              setBotDialog(false);
+            }}
+          />
+        ) : null}
+        {roomDialog ? (
+          <NewRoomDialog
+            t={t}
+            profiles={chat.profiles}
+            onClose={() => setRoomDialog(false)}
+            onCreate={async (name, members) => {
+              await chat.createRoom(name, members);
+              setRoomDialog(false);
+            }}
+          />
+        ) : null}
+        {switcherOpen ? (
+          <QuickSwitcher
+            t={t}
+            targets={[
+              ...chat.profiles.map((row, index) => ({
+                id: row.name,
+                kind: "bot" as const,
+                label: labelFor(row),
+                hint: index < 9 ? `Ctrl+${index + 1}` : row.name,
+              })),
+              ...(chat.roomsEnabled ? chat.rooms : []).map((room) => ({
+                id: room.room_id,
+                kind: "room" as const,
+                label: room.name,
+                hint: t("switcher.room"),
+              })),
+            ]}
+            onClose={() => setSwitcherOpen(false)}
+            onPick={(target) => {
+              setSwitcherOpen(false);
+              if (target.kind === "bot") void chat.selectProfile(target.id);
+              else void chat.selectRoom(target.id);
+            }}
+          />
+        ) : null}
+        {chat.settingsOpen ? (
+          <Settings
+            key={settingsStart.n}
+            initialSection={settingsStart.section}
+            t={t}
+            locale={chat.locale}
+            setLocale={chat.setLocale}
+            serverUrl={chat.serverUrl}
+            profile={chat.profile}
+            username={chat.username}
+            authMode={chat.authMode}
+            onCloudSignIn={async (serverUrl) => {
+              const result = await chat.connectCloud(serverUrl);
+              if (result === "cancelled") return "cancelled";
+              if (result !== "connected") {
+                throw new Error(bannerText(t, result.code, result.detail));
+              }
+              chat.setSettingsOpen(false);
+              return "connected";
+            }}
+            debugEnabled={chat.debugEnabled}
+            debugPath={chat.debugPath}
+            onDebug={(enabled) => void chat.setDebug(enabled)}
+            notifyEnabled={notifyOn}
+            onNotify={(enabled) => {
+              setNotifyOn(enabled);
+              storeNotifyEnabled(enabled);
+              if (enabled) void ensureNotifyPermission().catch(() => undefined);
+            }}
+            connected={chat.status === "open"}
+            updater={updater}
+            onAccess={
+              chat.surface === "bot" && activeProfile
+                ? () => {
+                    chat.setSettingsOpen(false);
+                    openAccess();
+                  }
+                : undefined
+            }
+            botName={activeProfile ? labelFor(activeProfile) : undefined}
+            onClose={() => chat.setSettingsOpen(false)}
+            onSave={async (credentials) => {
+              const failure = await chat.connectWith(credentials);
+              if (failure) throw new Error(bannerText(t, failure.code, failure.detail));
+              chat.setSettingsOpen(false);
+            }}
+            gateways={chat.hostGateways}
+            gatewayRoute={chat.gatewayRoute}
+            onSwitchGateway={requestSwitch}
+            connections={
+              chat.connectionBook.connections.length > 0
+                ? {
+                    book: chat.connectionBook,
+                    onSwitch: requestConnection,
+                    onNew: () => {
+                      chat.setSettingsOpen(false);
+                      void chat.startNewConnection();
+                    },
+                    onEdit: chat.editConnection,
+                    onDisconnect: chat.disconnectOther,
+                    onRemove: chat.forgetConnection,
+                    onSignOut: () => {
+                      chat.setSettingsOpen(false);
+                      void chat.logout();
+                    },
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+        {switchTarget !== null ? (
+          <ConfirmDialog
+            title={t("gateways.busyTitle").replace(
+              "{name}",
+              chat.activeGateway?.label ?? t("app.name"),
+            )}
+            body={t("gateways.busyBody")}
+            confirmLabel={t("gateways.switch")}
+            cancelLabel={t("nav.cancel")}
+            pendingLabel={t("gateways.switching")}
+            slowText={t("gateways.switching")}
+            errorFallback={t("gateways.failed")}
+            testId="confirm-switch-gateway"
+            onCancel={() => setSwitchTarget(null)}
+            onConfirm={async () => {
+              await runSwitch(switchTarget);
+            }}
+          />
+        ) : null}
+        <UpdateConfirmDialog t={t} updater={updater} />
+      </div>
+    </SpeechProvider>
   );
 }

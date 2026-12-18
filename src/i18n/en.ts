@@ -1069,6 +1069,21 @@ export const en = {
   "voice.unsupported": "This gateway does not transcribe audio. Update Hermes Agent to use voice.",
   "voice.empty": "Nothing was heard. Try again a little closer to the microphone.",
   "voice.failed": "The recording could not be transcribed.",
+
+  // Replies read aloud and hands-free conversation (src/ui/speech-context.tsx, useVoiceConversation.ts).
+  "voice.speak": "Read aloud",
+  "voice.speakStop": "Stop reading",
+  "voice.speakLoading": "Preparing the audio…",
+  "voice.speakUnsupported":
+    "This gateway does not read replies aloud. Update Hermes Agent to use it.",
+  "voice.speakFailed": "The reply could not be read aloud.",
+  "voice.speakBlocked": "This device blocked the audio. Tap Read aloud on the reply to hear it.",
+  "voice.conversation": "Talk hands-free",
+  "voice.endConversation": "End conversation",
+  "voice.yourTurn": "Your turn, speak…",
+  "voice.waiting": "Waiting for the reply…",
+  "voice.speaking": "Reading the reply…",
+  "voice.interrupt": "Stop reading and speak",
 } as const;
 
 export type MessageKey = keyof typeof en;

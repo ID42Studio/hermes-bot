@@ -72,6 +72,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 - Aprovações e perguntas de esclarecimento, respondidas no fio. Um segredo, um acesso salvo, o desbloqueio de um gerenciador de senhas e um código de verificação abrem numa janela segura.
 - Respostas, anexos e comandos com barra.
 - Voz: toque no microfone, fale, e a transcrição do próprio gateway coloca as palavras no campo de mensagem para revisar antes de enviar. Precisa de um Hermes Agent com `/api/audio/transcribe` e um provedor de STT configurado no gateway.
+- Ouvir: o alto-falante embaixo de uma resposta lê o texto com a voz do bot (`/api/audio/speak`, o provedor de TTS configurado no gateway). Conversar sem as mãos (o botão de onda) ouve até você fazer uma pausa, envia o que foi dito, lê a resposta e volta a ouvir. Duas vezes sem fala ou o × encerram.
 - Enquanto um turno roda: Ajustar a resposta, Colocar na fila, ou Parar e enviar.
 
 **Enquanto trabalha**
