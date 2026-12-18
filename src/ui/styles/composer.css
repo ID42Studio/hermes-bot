@@ -524,3 +524,48 @@ html.android .composer {
 .composer-actions .voice-start:disabled {
   color: var(--text-faint);
 }
+
+/* Read aloud. Desktop: under Reply in the hover actions. Touch: a small row under the bubble. */
+.assistant-row .msg-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.assistant-wrap.is-speaking .msg-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.msg-actions .speak-btn.speaking,
+.msg-touch-actions .speak-btn.speaking {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.msg-touch-actions {
+  display: none;
+}
+@media (hover: none) {
+  .msg-touch-actions {
+    display: flex;
+    margin-top: 2px;
+  }
+  .msg-touch-actions .speak-btn {
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text-muted);
+  }
+}
+.composer .voice-bar.speaking i {
+  background: var(--accent);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer .voice-bar.speaking i {
+    animation: none;
+  }
+}
