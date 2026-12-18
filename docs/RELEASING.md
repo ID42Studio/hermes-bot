@@ -131,7 +131,7 @@ Every update is signed with a minisign key, and the app refuses a file whose sig
    - `TAURI_SIGNING_PRIVATE_KEY`: the whole content of the private key file. Print it with `cat ~/.tauri/hermes-bot-updater.key` and paste it as one line.
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password from step 1.
 4. On the **Variables** tab, choose **New repository variable**:
-   - `TAURI_UPDATER_PUBKEY`: the content of `~/.tauri/hermes-bot-updater.key.pub` (`cat ~/.tauri/hermes-bot-updater.key.pub`).
+   - `TAURI_UPDATER_PUBKEY`: the content of `~/.tauri/hermes-bot-updater.key.pub`, one line of base64 and nothing else. The file has no final newline, so zsh prints a `%` after `cat`; do not copy it. `cat ~/.tauri/hermes-bot-updater.key.pub; echo` avoids the mark. The release stops if the variable holds anything that is not base64, because the app's updater refuses such a key and could never install an update (v0.16.0 and v0.16.1 shipped with a `%` after the key).
 5. Keep a copy of the private key file and the password in a password manager. Then delete the local key file.
 
 The next tag is then signed. In that run, the release job's "Sign the updater files and write latest.json" step should end with `Wrote release-assets/latest.json for …`, and the release should list `latest.json`. Check what installed apps will read:

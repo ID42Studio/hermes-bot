@@ -887,6 +887,14 @@ export const en = {
   "update.failedTitle": "Could not install version {version}",
   "update.failedBody": "Check your connection and try again.",
   "update.retry": "Try again",
+  "update.failedSignature":
+    "The download did not match its signature, so nothing was installed. Try again later.",
+  "update.failedPermission":
+    "The system did not install the package: the administrator password was refused or its window was closed.",
+  "update.failedUnknown":
+    "Nothing was installed. Try again, or download the installer from the release page.",
+  "update.failedDetails": "Details",
+  "update.downloadManually": "Download installer",
   "update.dismiss": "Hide",
   "update.passwordNote": "Your system asks for the administrator password to install it.",
   "update.busyRestartTitle": "Restart while a bot is working?",

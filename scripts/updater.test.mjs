@@ -83,7 +83,7 @@ describe("updater signing settings", () => {
   it("puts only the public key in the build config", () => {
     const { pub } = makeKey();
     expect(updaterBuildConfig(`${pub}\n`)).toEqual({ plugins: { updater: { pubkey: pub } } });
-    expect(() => updaterBuildConfig("not a key")).toThrow(/not a Tauri updater key/);
+    expect(() => updaterBuildConfig(b64("not a key"))).toThrow(/not a Tauri updater key/);
     expect(() => updaterBuildConfig("")).toThrow(/empty/);
   });
 });
@@ -100,6 +100,17 @@ describe("updater signatures", () => {
     );
     expect(result.trustedComment).toMatch(/version:0\.16\.0$/);
     expect(parsePublicKey(key.pub).key).toHaveLength(32);
+  });
+
+  it("refuses a public key with anything that is not base64, like zsh's trailing %", () => {
+    const key = makeKey();
+    expect(() => parsePublicKey(`${key.pub}%`)).toThrow(/"%" at position .*zsh/);
+    expect(() => updaterBuildConfig(`${key.pub}%`)).toThrow(/not base64/);
+    expect(() => parsePublicKey(`${key.pub.slice(0, 20)} ${key.pub.slice(20)}`)).toThrow(
+      /not base64/,
+    );
+    expect(() => parsePublicKey(key.pub.slice(0, -1))).toThrow(/one base64 block/);
+    expect(updaterBuildConfig(`  ${key.pub}\n`).plugins.updater.pubkey).toBe(key.pub);
   });
 
   it("rejects a changed file, another key, and a changed trusted comment", () => {

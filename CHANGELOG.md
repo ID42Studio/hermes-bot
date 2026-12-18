@@ -4,6 +4,14 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-18
+
+### Fixed
+
+- Automatic updates install again. v0.16.0 and v0.16.1 were built with the updater's public key followed by a `%` (the mark zsh prints after output with no final newline, copied into the `TAURI_UPDATER_PUBKEY` variable). The updater refused that key when it checked the download ("Invalid symbol 37, offset 152"), so Update always ended in "Could not install", on every system, before any password prompt. Those two versions cannot update themselves: install v0.16.2 by hand once, and updates arrive in the app from then on.
+- A release now stops when `TAURI_UPDATER_PUBKEY` holds anything that is not base64, and says where; before, Node's lenient decoder let the `%` through every check. The app also turns its updater off instead of offering updates when its key does not decode.
+- When an update does not install, the card says why (connection, signature, or the administrator password refused or its window closed), shows the updater's own message under Details, and offers Download installer, which opens the release page. Copy details in About adds the install package and the last update error.
+
 ### Added
 
 - Ctrl+N (Cmd+N on macOS) starts a new conversation with the open bot.
@@ -542,7 +550,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.1...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.2...HEAD
+[0.16.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.16.0
 [0.15.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.15.0

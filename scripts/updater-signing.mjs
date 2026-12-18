@@ -53,11 +53,37 @@ function decodeBase64Text(value, what) {
 }
 
 /**
+ * Node's base64 decoder skips characters that are not base64, but the app's
+ * updater refuses the whole key over one of them and then cannot install any
+ * update. v0.16.0 and v0.16.1 shipped a key with a "%" at the end (the mark
+ * zsh prints after output with no final newline), so the check is strict.
+ */
+function checkPublicKeyShape(text) {
+  const odd = text.search(/[^A-Za-z0-9+/=]/);
+  if (odd >= 0) {
+    const char = JSON.stringify(text[odd]);
+    const zsh = text[odd] === "%" && odd === text.length - 1;
+    throw new Error(
+      `TAURI_UPDATER_PUBKEY has ${char} at position ${odd}, which is not base64. ` +
+        (zsh
+          ? "zsh prints % after output that does not end in a newline: paste the key without it."
+          : "Paste only the content of the .key.pub file, as one line."),
+    );
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) {
+    throw new Error(
+      `TAURI_UPDATER_PUBKEY is not one base64 block (${text.length} characters). Paste only the content of the .key.pub file, as one line.`,
+    );
+  }
+}
+
+/**
  * The public key as Tauri prints it: base64 of the minisign `.pub` text.
  * @returns {{ keyId: string, key: Buffer }}
  */
 export function parsePublicKey(value) {
   if (!value || !value.trim()) throw new Error("Public key is empty.");
+  checkPublicKeyShape(value.trim());
   const lines = decodeBase64Text(value, "Public key");
   const raw = Buffer.from(lines[1] ?? "", "base64");
   if (raw.length !== 42 || raw.subarray(0, 2).toString("latin1") !== "Ed") {

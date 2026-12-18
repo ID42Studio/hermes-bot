@@ -892,6 +892,14 @@ export const ptBR = {
   "update.failedTitle": "Não foi possível instalar a versão {version}",
   "update.failedBody": "Verifique a conexão e tente de novo.",
   "update.retry": "Tentar de novo",
+  "update.failedSignature":
+    "O download não confere com a assinatura, então nada foi instalado. Tente mais tarde.",
+  "update.failedPermission":
+    "O sistema não instalou o pacote: a senha de administrador foi recusada ou a janela foi fechada.",
+  "update.failedUnknown":
+    "Nada foi instalado. Tente de novo ou baixe o instalador na página da versão.",
+  "update.failedDetails": "Detalhes",
+  "update.downloadManually": "Baixar instalador",
   "update.dismiss": "Ocultar",
   "update.passwordNote": "O sistema pede a senha de administrador para instalar.",
   "update.busyRestartTitle": "Reiniciar com um bot trabalhando?",

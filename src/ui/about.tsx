@@ -143,6 +143,9 @@ export function AboutSection(props: {
       platform,
       gateway: gatewayStatus,
       locale: props.locale,
+      installPackage:
+        props.updater && props.updater.package !== "other" ? props.updater.package : undefined,
+      updateError: props.updater?.phase.kind === "failed" ? props.updater.phase.detail : undefined,
     });
 
   const links: { label: string; url: string; testId: string }[] = [

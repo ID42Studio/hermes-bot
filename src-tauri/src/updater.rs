@@ -21,10 +21,26 @@ pub fn configured_pubkey(config: &tauri::Config) -> Option<String> {
         .as_str()?
         .trim();
     if key.is_empty() {
-        None
-    } else {
-        Some(key.to_owned())
+        return None;
     }
+    if !is_minisign_public_key(key) {
+        // The plugin would refuse every download with this key ("Invalid
+        // symbol"), so the app would offer updates it can never install.
+        // v0.16.0 and v0.16.1 were built with a "%" after the key.
+        eprintln!("hermes-bot: the updater public key is not valid base64; updates are off");
+        return None;
+    }
+    Some(key.to_owned())
+}
+
+/// Strict base64 of minisign `.pub` text, the form the updater plugin decodes.
+fn is_minisign_public_key(key: &str) -> bool {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(key)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .is_some_and(|text| text.starts_with("untrusted comment:"))
 }
 
 #[tauri::command]
@@ -79,12 +95,25 @@ mod tests {
         assert_eq!(configured_pubkey(&config(plugins)), None);
     }
 
+    /// The real release key's shape: base64 of a minisign `.pub` file.
+    const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhBOEJENkVDQzFDNDZFNUYKUldSZmJzVEI3TmFMaXRBb2RTTVc0bnBLSDZWeU4xRE5NYU5JZGc5eGhyZTJoL1hCLzBkdllpOGoK";
+
     #[test]
     fn a_release_key_turns_the_updater_on() {
-        let plugins = serde_json::json!({ "updater": { "pubkey": "dW50cnVzdGVk" } });
-        assert_eq!(
-            configured_pubkey(&config(plugins)).as_deref(),
-            Some("dW50cnVzdGVk")
-        );
+        let plugins = serde_json::json!({ "updater": { "pubkey": format!(" {KEY}\n") } });
+        assert_eq!(configured_pubkey(&config(plugins)).as_deref(), Some(KEY));
+    }
+
+    #[test]
+    fn a_key_the_plugin_cannot_decode_turns_the_updater_off() {
+        // What v0.16.0 and v0.16.1 shipped: the key with zsh's "%" after it.
+        for bad in [
+            format!("{KEY}%"),
+            "dW50cnVzdGVk".to_owned(),
+            "not a key".to_owned(),
+        ] {
+            let plugins = serde_json::json!({ "updater": { "pubkey": bad } });
+            assert_eq!(configured_pubkey(&config(plugins)), None, "{bad}");
+        }
     }
 }
