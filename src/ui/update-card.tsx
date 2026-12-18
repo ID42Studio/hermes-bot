@@ -1,12 +1,24 @@
 import type { ReactNode } from "react";
 import { releaseNotesUrl } from "../about/info";
 import type { MessageKey } from "../i18n";
-import { installAsksPassword, progressPercent, type UpdatePhase } from "../updater/policy";
+import {
+  installAsksPassword,
+  progressPercent,
+  type UpdateFailure,
+  type UpdatePhase,
+} from "../updater/policy";
 import { ConfirmDialog } from "./dialogs";
 import { openExternal } from "./open-external";
 import type { Updater } from "./useUpdater";
 
 type T = (key: MessageKey) => string;
+
+const FAILURE_TEXT: Record<UpdateFailure, MessageKey> = {
+  network: "update.failedBody",
+  signature: "update.failedSignature",
+  permission: "update.failedPermission",
+  unknown: "update.failedUnknown",
+};
 
 function withVersion(text: string, version: string): string {
   return text.replace("{version}", version);
@@ -90,18 +102,39 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
       </button>
     );
   } else if (phase.kind === "failed" && phase.version) {
-    title = withVersion(t("update.failedTitle"), phase.version);
-    body = <span>{t("update.failedBody")}</span>;
+    const version = phase.version;
+    title = withVersion(t("update.failedTitle"), version);
+    body = (
+      <>
+        <span data-testid="update-failed-reason">{t(FAILURE_TEXT[phase.reason ?? "network"])}</span>
+        {phase.detail ? (
+          <details className="update-card-note" data-testid="update-error-detail">
+            <summary>{t("update.failedDetails")}</summary>
+            <code>{phase.detail}</code>
+          </details>
+        ) : null}
+      </>
+    );
     dismissable = true;
     actions = (
-      <button
-        type="button"
-        className="primary"
-        data-testid="update-retry"
-        onClick={updater.install}
-      >
-        {t("update.retry")}
-      </button>
+      <>
+        <button
+          type="button"
+          className="primary"
+          data-testid="update-retry"
+          onClick={updater.install}
+        >
+          {t("update.retry")}
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          data-testid="update-manual"
+          onClick={() => void openExternal(releaseNotesUrl(version))}
+        >
+          {t("update.downloadManually")}
+        </button>
+      </>
     );
   } else {
     return null;

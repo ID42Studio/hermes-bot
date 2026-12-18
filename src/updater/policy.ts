@@ -22,7 +22,55 @@ export type UpdatePhase =
   | { kind: "downloading"; version: string; received: number; total: number | null }
   /** Installed; the app has to restart to run it. */
   | { kind: "ready"; version: string }
-  | { kind: "failed"; step: "check" | "install"; version: string | null };
+  | {
+      kind: "failed";
+      step: "check" | "install";
+      version: string | null;
+      /** What went wrong, sorted for the person. */
+      reason?: UpdateFailure;
+      /** The updater's own words, for a bug report. */
+      detail?: string;
+    };
+
+/** Why an install did not finish, as far as the updater's message tells. */
+export type UpdateFailure = "network" | "signature" | "permission" | "unknown";
+
+/** The updater's error as text, without anything that looks like a secret. */
+export function errorDetail(error: unknown): string {
+  const text =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : (() => {
+            try {
+              return JSON.stringify(error);
+            } catch {
+              return String(error);
+            }
+          })();
+  return text.trim().slice(0, 500);
+}
+
+/**
+ * Sorts an updater error by what the person can do about it. The texts are
+ * tauri-plugin-updater's own (English) messages and reqwest's.
+ */
+export function classifyFailure(detail: string): UpdateFailure {
+  const text = detail.toLowerCase();
+  if (
+    /authentication failed|cancelled|failed to install|permission denied|not authorized/.test(text)
+  )
+    return "permission";
+  if (/signature|minisign|signed for version|invalid updater binary/.test(text)) return "signature";
+  if (
+    /error sending request|download request failed|connection|connect|dns|timed out|timeout|network|certificate|tls|decoding response body|body/.test(
+      text,
+    )
+  )
+    return "network";
+  return "unknown";
+}
 
 /**
  * How this copy of the app was installed, as Tauri reports it. Each kind is

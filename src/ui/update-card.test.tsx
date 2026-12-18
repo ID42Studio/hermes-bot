@@ -152,7 +152,7 @@ describe("automatic updates", () => {
       version: "0.16.0",
       install: async () => {
         attempts += 1;
-        if (attempts === 1) throw new Error("signature");
+        if (attempts === 1) throw "Authentication failed or was cancelled";
       },
     };
     const { client } = fakeClient({ update });
@@ -160,6 +160,11 @@ describe("automatic updates", () => {
     await advance(FIRST_CHECK_DELAY_MS);
     await click("update-install");
     expect(find("update-card")!.textContent).toContain("Could not install version 0.16.0");
+    expect(find("update-failed-reason")!.textContent).toContain("administrator password");
+    expect(find("update-error-detail")!.textContent).toContain(
+      "Authentication failed or was cancelled",
+    );
+    expect(find("update-manual")).not.toBeNull();
     await click("update-retry");
     expect(attempts).toBe(2);
     expect(find("update-card")!.textContent).toContain("is installed");

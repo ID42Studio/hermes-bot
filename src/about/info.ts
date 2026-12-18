@@ -29,6 +29,10 @@ export interface AboutInfo {
   /** null while loading or when the gateway does not say. */
   gateway: GatewayStatus | null;
   locale: string;
+  /** How this copy was installed ("deb", "nsis"…), when the app knows. */
+  installPackage?: string;
+  /** The updater's last error, word for word. */
+  updateError?: string;
 }
 
 /** Android before Linux: an Android user agent also says Linux. */
@@ -105,5 +109,7 @@ export function aboutReport(info: AboutInfo): string {
     : "unknown";
   lines.push(`Gateway: ${gateway}`);
   lines.push(`Language: ${info.locale}`);
+  if (info.installPackage) lines.push(`Package: ${info.installPackage}`);
+  if (info.updateError) lines.push(`Last update error: ${info.updateError}`);
   return lines.join("\n");
 }

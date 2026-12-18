@@ -8,6 +8,8 @@ import {
 } from "../updater/client";
 import {
   checkDue,
+  classifyFailure,
+  errorDetail,
   FIRST_CHECK_DELAY_MS,
   installClosesApp,
   installPackage,
@@ -118,10 +120,12 @@ export function useUpdater(
           ? { kind: "available", version: update.version }
           : { kind: "current", checkedAt: now },
       );
-    } catch {
+    } catch (error) {
       // Offline or GitHub unreachable. The next scheduled check tries again.
       lastCheck.current = Date.now();
-      setPhase({ kind: "failed", step: "check", version: null });
+      const detail = errorDetail(error);
+      console.warn(`[hermes-bot] update check failed: ${detail}`);
+      setPhase({ kind: "failed", step: "check", version: null, detail });
     } finally {
       busy.current = false;
     }
@@ -149,7 +153,17 @@ export function useUpdater(
         setPhase({ kind: "downloading", version: update.version, received, total }),
       )
       .then(() => setPhase({ kind: "ready", version: update.version }))
-      .catch(() => setPhase({ kind: "failed", step: "install", version: update.version }))
+      .catch((error: unknown) => {
+        const detail = errorDetail(error);
+        console.warn(`[hermes-bot] update install failed: ${detail}`);
+        setPhase({
+          kind: "failed",
+          step: "install",
+          version: update.version,
+          reason: classifyFailure(detail),
+          detail,
+        });
+      })
       .finally(() => {
         busy.current = false;
       });

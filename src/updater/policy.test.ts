@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   CHECK_INTERVAL_MS,
   checkDue,
+  classifyFailure,
+  errorDetail,
   installAsksPassword,
   installClosesApp,
   installPackage,
@@ -76,5 +78,17 @@ describe("update policy", () => {
     expect(installAsksPassword("rpm")).toBe(true);
     expect(installAsksPassword("appimage")).toBe(false);
     expect(installAsksPassword("nsis")).toBe(false);
+  });
+
+  it("sorts updater errors by what the person can do", () => {
+    expect(classifyFailure("Authentication failed or was cancelled")).toBe("permission");
+    expect(classifyFailure("Failed to install package")).toBe("permission");
+    expect(classifyFailure("error sending request for url (https://github.com/x)")).toBe("network");
+    expect(classifyFailure("`Download request failed with status: 404 Not Found`")).toBe("network");
+    expect(classifyFailure("The update was signed for version 1 but ...")).toBe("signature");
+    expect(classifyFailure("resource id 12 is invalid")).toBe("unknown");
+    expect(errorDetail(new Error(" boom "))).toBe("boom");
+    expect(errorDetail("plain")).toBe("plain");
+    expect(errorDetail({ code: 1 })).toBe('{"code":1}');
   });
 });

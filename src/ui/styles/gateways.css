@@ -328,3 +328,13 @@
   height: 6px;
   accent-color: var(--accent);
 }
+.update-card-note summary {
+  cursor: pointer;
+}
+.update-card-note code {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs, 12px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
