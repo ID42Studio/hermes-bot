@@ -147,6 +147,47 @@ describe("updater signatures", () => {
   });
 });
 
+describe("sign-updater-release.sh", () => {
+  // A secret pasted from a Windows editor ends in "\r\n"; the CLI alone fails on it.
+  it("signs with a key and password pasted with a trailing line break", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hermes-sign-"));
+    try {
+      const keyPath = join(dir, "updater.key");
+      const base = { ...process.env, CI: "true" };
+      delete base.TAURI_SIGNING_PRIVATE_KEY;
+      delete base.TAURI_SIGNING_PRIVATE_KEY_PATH;
+      const tauri = join(root, "node_modules/.bin/tauri");
+      execFileSync(tauri, ["signer", "generate", "--ci", "-p", "test", "-w", keyPath], {
+        env: base,
+        stdio: "pipe",
+      });
+      const assets = join(dir, "assets");
+      mkdirSync(assets);
+      writeFileSync(join(assets, "hermes-bot-0.16.0-linux-amd64.deb"), randomBytes(2048));
+      const output = execFileSync(
+        "bash",
+        ["scripts/sign-updater-release.sh", assets, "0.16.0", "v0.16.0"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: {
+            ...base,
+            TAURI_SIGNING_PRIVATE_KEY: `${readFileSync(keyPath, "utf8").trim()}\r\n`,
+            TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "test\r\n",
+            TAURI_UPDATER_PUBKEY: readFileSync(`${keyPath}.pub`, "utf8"),
+            GITHUB_REPOSITORY: "ID42Studio/hermes-bot",
+          },
+        },
+      );
+      expect(output).toMatch(/Verified hermes-bot-0\.16\.0-linux-amd64\.deb/);
+      const manifest = JSON.parse(readFileSync(join(assets, "latest.json"), "utf8"));
+      expect(Object.keys(manifest.platforms)).toEqual(["linux-x86_64-deb"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("latest.json", () => {
   const version = "0.16.0";
   const tag = "v0.16.0";

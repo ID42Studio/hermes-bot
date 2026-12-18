@@ -56,6 +56,15 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 1
 fi
 
+# A secret pasted from a Windows editor or a terminal often ends in "\r\n" or a
+# space. The CLI then fails with "Invalid symbol 61, offset 346". The key is
+# one base64 line, so all whitespace goes; the password loses only a trailing
+# line break.
+TAURI_SIGNING_PRIVATE_KEY="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '[:space:]')"
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD%$'\n'}"
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD%$'\r'}"
+export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+
 # The signature records the version, and the app refuses an update whose
 # latest.json names another one (requireSignedVersion in tauri.conf.json).
 unset TAURI_SIGNING_PRIVATE_KEY_PATH
