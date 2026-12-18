@@ -13,6 +13,7 @@ import type { FrameHandlers, FrameSocket } from "../protocol/socket";
 import { openBrowserSocket } from "../protocol/socket";
 import { apiBase, relayRoute } from "../protocol/relay";
 import { GATEWAY_PROTOCOL } from "../config";
+import { RpcError } from "../protocol/frames";
 
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -131,4 +132,52 @@ export async function disconnectTauri(): Promise<void> {
   if (!isTauri()) return;
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("gateway_disconnect");
+}
+
+/**
+ * One call on another gateway of the signed-in host, on a socket of its own
+ * that closes with the answer. The app's own socket stays on its gateway: a
+ * room on this one can seat a bot of that one without switching. `route` is
+ * the host's id for that gateway; empty is the host's own.
+ */
+export async function sideCall<T = unknown>(
+  route: string,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<T> {
+  if (isTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    try {
+      return await invoke<T>("gateway_side_call", { route, method, params });
+    } catch (error) {
+      throw sideError(error);
+    }
+  }
+  if (!sessionJar || !sessionBase) throw new ProtocolError("unauthorized", "Sign in first.");
+  let socket: FrameSocket;
+  if (route) {
+    const { ticket } = await mintRelayTicket(sessionBase, sessionJar);
+    const url = new URL(gatewayWebSocketUrl(apiBase(sessionBase, route)));
+    url.searchParams.set("relay_ticket", ticket);
+    socket = openBrowserSocket(url.toString(), [GATEWAY_PROTOCOL]);
+  } else {
+    const { ticket } = await mintGatewayTicket(sessionBase, sessionJar);
+    socket = openBrowserSocket(gatewayWebSocketUrl(sessionBase), websocketProtocols(ticket));
+  }
+  const { HermesClient } = await import("../protocol/client");
+  const client = new HermesClient(30000);
+  try {
+    await client.attach(socket);
+    return await client.request<T>(method, params);
+  } finally {
+    client.close();
+  }
+}
+
+/** Rust answers `rpc|<code>|<message>` for a refused call; the page reads it as an RPC error. */
+export function sideError(error: unknown): Error {
+  const text = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  const match = /^rpc\|(-?\d+)\|([\s\S]*)$/.exec(text);
+  if (match) return new RpcError({ code: Number(match[1]), message: match[2] });
+  return error instanceof Error ? error : new Error(text || "The other gateway did not answer");
 }

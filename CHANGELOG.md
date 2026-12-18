@@ -4,6 +4,16 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Room settings › Bots in the room adds and removes bots of a room that already exists (`groups.members.update`), keeping each member's id so its turns in the log still name it.
+- Room settings › Invite a bot from another gateway seats a bot of another gateway on the same Hermes host. That gateway lends it (`groups.peer.invite`) on a short socket of its own, this one binds it (`groups.peer.register`), and the app's own connection stays where it is. When the other gateway cannot lend a bot, the form says which piece is missing.
+- Room settings › Context and lead chooses who answers a message with no @: every bot, a lead who picks, or the gateway's automatic router. Each option shows only when the gateway serves it.
+
+### Fixed
+
+- Saving a room's context sent no `event_id`, which the gateway requires, and the form opened blank, so a save could wipe the purpose and notes already there. It now opens with what the gateway keeps.
+
 ## [0.16.2] - 2026-12-18
 
 ### Fixed

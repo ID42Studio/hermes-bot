@@ -33,6 +33,7 @@
     "allow-gateway-fetch-file",
     "allow-gateway-list-cron",
     "allow-gateway-http",
+    "allow-gateway-side-call",
     "allow-gateway-upload-file",
     "allow-gateway-upload-image",
     "allow-pick-files",

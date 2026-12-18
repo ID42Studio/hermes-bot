@@ -1,16 +1,12 @@
 import { Fragment, useState } from "react";
-import type { RoomSupport } from "../bots/rooms";
+import type { RoomContext, RoomMember, RoomSummary, RoomSupport } from "../bots/rooms";
 import type { MessageKey } from "../i18n";
 import { ChevronLeftIcon } from "./icons";
 import { modalErrorText } from "../bots/edit-dialog";
-import { Modal, ModalHead } from "./modal";
-import {
-  FormError,
-  LockedFields,
-  PendingButton,
-  PendingNote,
-  usePendingAction,
-} from "./pending-action";
+import { FormError, PendingButton, PendingNote, usePendingAction } from "./pending-action";
+import { RoomContextDialog, RoomInviteDialog, RoomMembersDialog } from "./room-members";
+import type { PeerBot } from "./useRoomActions";
+import type { ProfileRow } from "./useChat";
 import type { MenuItem } from "./menu";
 import { ConfirmDialog } from "./dialogs";
 
@@ -22,15 +18,30 @@ export function RoomActions(props: {
   onRename: (name: string) => Promise<void>;
   onDisband: () => Promise<void>;
   onAct: (method: string, params?: Record<string, unknown>) => Promise<string>;
+  /** The open room, as the gateway last listed it. */
+  room: RoomSummary | null;
+  /** This gateway's bots, for adding one to the room. */
+  profiles: ProfileRow[];
+  /** The host's other gateways, for inviting one of their bots. Empty hides the action. */
+  gateways: { id: string; label: string }[];
+  onLoadContext: () => Promise<RoomContext>;
+  onSaveContext: (context: RoomContext) => Promise<void>;
+  onSaveMembers: (members: RoomMember[]) => Promise<void>;
+  onListPeerBots: (route: string) => Promise<PeerBot[]>;
+  onInvite: (bot: {
+    route: string;
+    gateway: string;
+    profile: string;
+    label: string;
+  }) => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
   const [confirmDisband, setConfirmDisband] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
-  const [purpose, setPurpose] = useState("");
-  const [notes, setNotes] = useState("");
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const renameAction = usePendingAction();
-  const contextAction = usePendingAction();
 
   const startRename = () => {
     setName(props.name);
@@ -117,6 +128,20 @@ export function RoomActions(props: {
         onSelect: () => props.onAct("groups.discard"),
       });
     }
+    if (props.support.members && props.room) {
+      items.push({
+        label: props.t("room.membersEdit"),
+        testId: "room-members",
+        onSelect: () => setMembersOpen(true),
+      });
+    }
+    if (props.support.peer && props.room && props.gateways.length > 0) {
+      items.push({
+        label: props.t("room.invite"),
+        testId: "room-invite",
+        onSelect: () => setInviteOpen(true),
+      });
+    }
     if (props.support.context) {
       items.push({
         label: props.t("room.context"),
@@ -173,75 +198,32 @@ export function RoomActions(props: {
         ))}
       </div>
       {contextOpen ? (
-        <Modal
-          label={props.t("room.context")}
-          closeOnBackdrop={false}
-          locked={contextAction.pending}
-          onClose={() => {
-            if (!contextAction.pending) setContextOpen(false);
-          }}
-        >
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (contextAction.pending) return;
-              void contextAction
-                .run(
-                  async () => {
-                    const message = await props.onAct("groups.context", { purpose, notes });
-                    if (message) throw new Error(message);
-                    setContextOpen(false);
-                  },
-                  props.t("error.http"),
-                  { describe: (error, fallback) => modalErrorText(error, props.t) || fallback },
-                )
-                .then((ok) => {
-                  if (ok) contextAction.finish();
-                });
-            }}
-          >
-            <ModalHead
-              title={props.t("room.context")}
-              closeLabel={props.t("nav.close")}
-              closeDisabled={contextAction.pending}
-              onClose={() => {
-                if (!contextAction.pending) setContextOpen(false);
-              }}
-            />
-            <LockedFields locked={contextAction.pending}>
-              <p className="note">{props.t("room.contextNote")}</p>
-              <label>
-                {props.t("room.purpose")}
-                <input value={purpose} onChange={(event) => setPurpose(event.target.value)} />
-              </label>
-              <label>
-                {props.t("room.notes")}
-                <textarea
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  rows={3}
-                />
-              </label>
-            </LockedFields>
-            <FormError text={contextAction.error} />
-            <PendingNote show={contextAction.slow} text={props.t("pending.slowSaveContext")} />
-            <div className="choices">
-              <button
-                className="quiet"
-                type="button"
-                disabled={contextAction.pending}
-                onClick={() => setContextOpen(false)}
-              >
-                {props.t("nav.cancel")}
-              </button>
-              <PendingButton
-                pending={contextAction.pending}
-                label={props.t("room.contextSave")}
-                pendingLabel={props.t("pending.saving")}
-              />
-            </div>
-          </form>
-        </Modal>
+        <RoomContextDialog
+          t={props.t}
+          members={props.room?.members ?? []}
+          onClose={() => setContextOpen(false)}
+          onLoad={props.onLoadContext}
+          onSave={props.onSaveContext}
+        />
+      ) : null}
+      {membersOpen && props.room ? (
+        <RoomMembersDialog
+          t={props.t}
+          room={props.room}
+          profiles={props.profiles}
+          onClose={() => setMembersOpen(false)}
+          onSave={props.onSaveMembers}
+        />
+      ) : null}
+      {inviteOpen && props.room ? (
+        <RoomInviteDialog
+          t={props.t}
+          room={props.room}
+          gateways={props.gateways}
+          onClose={() => setInviteOpen(false)}
+          onListBots={props.onListPeerBots}
+          onInvite={props.onInvite}
+        />
       ) : null}
       {confirmDisband ? (
         <ConfirmDialog
