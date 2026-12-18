@@ -300,8 +300,12 @@
   min-width: 0;
   flex: 1;
 }
-.update-card-text > span {
+.update-card-text > span,
+.update-card-text > .update-card-note {
   color: var(--muted);
+}
+.update-card-note {
+  font-size: var(--fs-sm);
 }
 .update-card-actions {
   display: flex;

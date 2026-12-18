@@ -229,6 +229,8 @@
   font-size: var(--fs-xl);
 }
 .edit-body {
+  /* The tab row below lays out by the panel's width, not the window's. */
+  container-type: inline-size;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -283,6 +285,17 @@
   font-weight: 500;
   flex: 1 1 auto;
   white-space: nowrap;
+}
+/*
+ * Four tabs do not fit in one row of the side panel at the default window
+ * size ("Model and persona" is long, "Ferramentas" too), so a narrow sheet
+ * shows them two by two instead of cutting the last one off.
+ */
+@container (max-width: 420px) {
+  .edit-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .edit-tabs .tab-dirty {
   display: inline-block;

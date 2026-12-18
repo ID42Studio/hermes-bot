@@ -7,14 +7,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type MessageKey } from "../i18n";
 import type { FoundUpdate } from "../updater/client";
 import { FIRST_CHECK_DELAY_MS } from "../updater/policy";
-import { UpdateCard, UpdateStatus } from "./update-card";
+import { UpdateCard, UpdateConfirmDialog, UpdateStatus } from "./update-card";
 import { useUpdater, type Updater, type UpdaterClient } from "./useUpdater";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const t = (key: MessageKey) => translate("en", key);
 
-function fakeClient(options: { enabled?: boolean; update?: FoundUpdate | null; fail?: boolean }) {
+function fakeClient(options: {
+  enabled?: boolean;
+  update?: FoundUpdate | null;
+  fail?: boolean;
+  bundle?: string;
+}) {
   const calls = { find: 0, restart: 0 };
   const client: UpdaterClient = {
     enabled: async () => options.enabled ?? true,
@@ -26,18 +31,21 @@ function fakeClient(options: { enabled?: boolean; update?: FoundUpdate | null; f
     restart: async () => {
       calls.restart += 1;
     },
+    bundle: async () => options.bundle ?? null,
   };
   return { client, calls };
 }
 
 const hook: { current: Updater | null } = { current: null };
+const work = { busy: false };
 function Harness(props: { client: UpdaterClient }) {
-  const updater = useUpdater(props.client);
+  const updater = useUpdater(props.client, { isBusy: () => work.busy });
   hook.current = updater;
   return (
     <>
       <UpdateCard t={t} updater={updater} />
       <UpdateStatus t={t} updater={updater} />
+      <UpdateConfirmDialog t={t} updater={updater} />
     </>
   );
 }
@@ -48,6 +56,7 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  work.busy = false;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -71,7 +80,7 @@ async function advance(ms: number) {
   });
 }
 
-const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 async function click(id: string) {
   await act(async () => {
@@ -163,5 +172,94 @@ describe("automatic updates", () => {
     expect(calls.find).toBe(1);
     expect(find("about-update-status")!.textContent).toBe("You have the latest version");
     expect(hook.current!.showCard).toBe(false);
+  });
+
+  it("asks before Restart now cuts off a bot that is still working", async () => {
+    const update: FoundUpdate = { version: "0.16.1", install: async () => undefined };
+    const { client, calls } = fakeClient({ update });
+    await mount(client);
+    await advance(FIRST_CHECK_DELAY_MS);
+    await click("update-install");
+    work.busy = true;
+
+    await click("update-restart");
+    expect(calls.restart).toBe(0);
+    expect(find("confirm-update")!.textContent).toContain("Restart while a bot is working?");
+    await act(async () => {
+      [...find("confirm-update")!.querySelectorAll("button")]
+        .find((button) => button.textContent === "Not now")!
+        .click();
+    });
+    expect(find("confirm-update")).toBeNull();
+    expect(calls.restart).toBe(0);
+
+    await click("about-update-restart");
+    await act(async () => {
+      (find("confirm-update") as HTMLFormElement).requestSubmit();
+    });
+    expect(calls.restart).toBe(1);
+
+    work.busy = false;
+    await click("update-restart");
+    expect(find("confirm-update")).toBeNull();
+    expect(calls.restart).toBe(2);
+  });
+
+  it("asks before the Windows installer closes the app during a reply", async () => {
+    let installs = 0;
+    const update: FoundUpdate = {
+      version: "0.16.1",
+      install: async () => {
+        installs += 1;
+      },
+    };
+    const { client } = fakeClient({ update, bundle: "nsis" });
+    await mount(client);
+    await advance(FIRST_CHECK_DELAY_MS);
+    work.busy = true;
+    await click("update-install");
+    expect(installs).toBe(0);
+    expect(find("confirm-update")!.textContent).toContain("Update while a bot is working?");
+    await act(async () => {
+      (find("confirm-update") as HTMLFormElement).requestSubmit();
+    });
+    expect(installs).toBe(1);
+    expect(find("confirm-update")).toBeNull();
+  });
+
+  it("downloads at once where the install leaves the app running", async () => {
+    let installs = 0;
+    const update: FoundUpdate = {
+      version: "0.16.1",
+      install: async () => {
+        installs += 1;
+      },
+    };
+    const { client } = fakeClient({ update, bundle: "appimage" });
+    await mount(client);
+    await advance(FIRST_CHECK_DELAY_MS);
+    work.busy = true;
+    await click("update-install");
+    expect(find("confirm-update")).toBeNull();
+    expect(installs).toBe(1);
+  });
+
+  it("says a .deb or .rpm asks for the administrator password", async () => {
+    const update: FoundUpdate = { version: "0.16.1", install: () => new Promise(() => undefined) };
+    for (const bundle of ["deb", "rpm"]) {
+      const { client } = fakeClient({ update, bundle });
+      await mount(client);
+      await advance(FIRST_CHECK_DELAY_MS);
+      expect(find("update-password-note")!.textContent).toBe(
+        "Your system asks for the administrator password to install it.",
+      );
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+    const { client } = fakeClient({ update, bundle: "appimage" });
+    await mount(client);
+    await advance(FIRST_CHECK_DELAY_MS);
+    expect(find("update-card")).not.toBeNull();
+    expect(find("update-password-note")).toBeNull();
   });
 });

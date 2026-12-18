@@ -40,6 +40,7 @@ import { RoomTranscript, Transcript } from "./transcript";
 import { ConfirmDialog, NewBotDialog, NewRoomDialog } from "./dialogs";
 import { Settings } from "./settings";
 import { About } from "./about";
+import { UpdateConfirmDialog } from "./update-card";
 import { useUpdater } from "./useUpdater";
 import { IndicatorGallery } from "./indicator-gallery";
 
@@ -66,7 +67,14 @@ export function App() {
   const [panelTab, setPanelTab] = useState<SideTab>(readSidePanelTab);
   const [settings, setSettings] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const updater = useUpdater();
+  /** A reply, a subagent or a question that closing the app would cut off. */
+  const workInFlight = () =>
+    chat.streaming ||
+    chat.workingBots.length > 0 ||
+    chat.live.work.subagentIds.length > 0 ||
+    chat.live.work.processes > 0 ||
+    chat.prompts.some((prompt) => prompt.status === "open");
+  const updater = useUpdater(undefined, { isBusy: workInFlight });
   /** Bumped to open Edit bot on its Access tab; 0 opens it on Profile. */
   const [accessNonce, setAccessNonce] = useState(0);
   /** A switch that waits for the user to confirm, because a bot is busy. */
@@ -100,11 +108,7 @@ export function App() {
   };
   const askSwitch = (target: { kind: "gateway" | "connection"; id: string }) => {
     chat.setSettingsOpen(false);
-    const busy =
-      chat.streaming ||
-      chat.workingBots.length > 0 ||
-      chat.prompts.some((prompt) => prompt.status === "open");
-    if (busy) setSwitchTarget(target);
+    if (workInFlight()) setSwitchTarget(target);
     else void runSwitch(target);
   };
   const requestSwitch = (id: string) => askSwitch({ kind: "gateway", id });
@@ -728,7 +732,12 @@ export function App() {
                       : !chat.sessionId || chat.status === "connecting"
                   }
                   placeholder={
-                    chat.surface === "room" ? t("room.placeholder") : t("chat.placeholder")
+                    chat.surface === "room"
+                      ? t("room.placeholder")
+                      : t("chat.placeholder").replace(
+                          "{name}",
+                          activeProfile ? labelFor(activeProfile) : "Hermes",
+                        )
                   }
                   quote={quote}
                   onCancelQuote={() => setQuote(null)}
@@ -1089,6 +1098,7 @@ export function App() {
           onClose={() => setAboutOpen(false)}
         />
       ) : null}
+      <UpdateConfirmDialog t={t} updater={updater} />
     </div>
   );
 }
