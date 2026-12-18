@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-18
+
 ### Added
 
 - Automatic updates for the desktop app (Linux, Windows and macOS). The app looks for a new version 20 seconds after it opens and then every six hours. A card in the sidebar offers Update, What's new and Later (hides that version for a day); Update downloads the file, checks its signature, installs it and offers Restart now. About Hermes Bot has an Updates row with Check for updates. AppImage, `.deb`, `.rpm`, the Windows setup `.exe`, `.msi` and the macOS app are each updated from the same kind of package. Android is not covered. Releases made with the updater key also publish a `.sig` for each of those files, the macOS `.app.tar.gz` and `latest.json`. The key and how to set it up are in `docs/RELEASING.md`, "Automatic updates". Apps installed from v0.15.0 or earlier need one manual install of the first release that has this.
@@ -516,7 +518,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.16.0
 [0.15.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.15.0
 [0.14.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.14.0
 [0.13.0]: https://github.com/ID42Studio/hermes-bot/releases/tag/v0.13.0
