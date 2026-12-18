@@ -47,10 +47,19 @@ export function cronWebappUrl(serverUrl: string): string {
  * shape the Agent uses for an agent's Actions.
  */
 export function skillsWebappUrl(serverUrl: string, profile: string): string {
+  return capabilityUrl(serverUrl, profile, "skills");
+}
+
+/** One bot's Actions page in the Hermes Agent app: provider sign-ins and installs. */
+export function actionsWebappUrl(serverUrl: string, profile: string): string {
+  return capabilityUrl(serverUrl, profile, "toolsets");
+}
+
+function capabilityUrl(serverUrl: string, profile: string, tab: string): string {
   const query = new URLSearchParams({
     agentProfile: profile || "default",
     panel: "capabilities",
-    tab: "skills",
+    tab,
   });
   return hash(serverUrl, `/settings?${query.toString()}`);
 }

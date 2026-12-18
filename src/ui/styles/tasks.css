@@ -422,3 +422,73 @@
   display: inline-block;
   margin-top: 6px;
 }
+/* Edit bot > Tools: the providers of one action, under its row. */
+.action-providers {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 10px 12px;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid var(--border);
+  margin-left: 2px;
+}
+.action-provider {
+  display: grid;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.action-provider.is-active {
+  background: var(--bg-2, transparent);
+}
+.action-provider-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.action-provider-pick input[type="radio"] {
+  width: auto;
+  height: auto;
+  margin-top: 3px;
+}
+.action-provider-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.action-provider-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.action-provider-text small {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+.action-provider-keys {
+  display: grid;
+  gap: 6px;
+  padding-left: 24px;
+}
+.action-provider-keys label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+.action-provider-keys code {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.action-provider-keys button,
+.action-providers .note button {
+  width: auto;
+  height: auto;
+  justify-self: start;
+  padding: 4px 8px;
+  font-size: var(--fs-xs);
+}
+.action-providers .note,
+.action-providers .field-error {
+  margin: 0;
+}

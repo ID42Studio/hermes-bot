@@ -1069,6 +1069,25 @@ export const en = {
   "voice.unsupported": "This gateway does not transcribe audio. Update Hermes Agent to use voice.",
   "voice.empty": "Nothing was heard. Try again a little closer to the microphone.",
   "voice.failed": "The recording could not be transcribed.",
+  // Action providers (Edit bot > Tools).
+  "provider.title": "Provider",
+  "provider.open": "Provider",
+  "provider.close": "Close",
+  "provider.inUse": "In use",
+  "provider.ready": "Ready",
+  "provider.needsKeys": "Needs a key",
+  "provider.needsAuth": "Needs sign-in",
+  "provider.needsSetup": "Needs install",
+  "provider.picked": "{name} now runs this action.",
+  "provider.nousSignIn":
+    "Picked, but it runs through the Nous subscription: sign in to Nous in Hermes for it to work.",
+  "provider.typeKey": "Type the key first.",
+  "provider.keysSaved": "Key saved. The bot uses it from its next reply.",
+  "provider.authInAgent": "Signing in happens in Hermes.",
+  "provider.setupInAgent": "This provider has an install step that runs in Hermes.",
+  "provider.openAgent": "Open in Hermes",
+  "provider.none": "This action has no providers to choose from.",
+  "provider.openKeys": "Open Keys",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -20,6 +20,8 @@ import {
 import type { McpApi } from "./mcp-servers";
 import type { KeysApi } from "./keys-section";
 import { listKeys, removeKey, saveKey } from "../keys/keys";
+import type { ActionProvidersApi } from "./action-providers";
+import { loadActionConfig, saveActionKeys, selectActionProvider } from "../bots/toolset-config";
 import { createProfile, listProfiles } from "../bots/create";
 import type { HermesClient } from "../protocol/client";
 import type { ProfileRow } from "./useChat";
@@ -70,6 +72,16 @@ export function useBotSettings(deps: BotSettingsDeps) {
         list: () => listKeys(gatewayBase(), profile),
         save: (key, value) => saveKey(gatewayBase(), profile, key, value),
         remove: (key) => removeKey(gatewayBase(), profile, key),
+      }),
+      [gatewayBase],
+    ),
+    /** One bot's action providers for Edit bot > Tools. */
+    providersApi: useCallback(
+      (profile: string): ActionProvidersApi => ({
+        load: (toolset) => loadActionConfig(gatewayBase(), profile, toolset),
+        select: (toolset, provider) =>
+          selectActionProvider(gatewayBase(), profile, toolset, provider),
+        saveKeys: (toolset, values) => saveActionKeys(gatewayBase(), profile, toolset, values),
       }),
       [gatewayBase],
     ),
