@@ -3,6 +3,7 @@ import type { MessageKey } from "../i18n";
 import { modalErrorText } from "../bots/edit-dialog";
 import {
   groupMemory,
+  memoryEditProblem,
   memoryUnsupported,
   type MemoryApi,
   type MemoryEntry,
@@ -24,8 +25,8 @@ const SECTIONS: { source: MemorySource; title: MessageKey; empty: MessageKey }[]
 /**
  * Memory tab of the conversation panel: what the open bot keeps between
  * conversations, in the two groups Hermes keeps (about the person, and the
- * bot's own notes). Each entry opens to its full text and can be deleted on
- * its own, or everything at once from the foot of the tab.
+ * bot's own notes). Each entry opens to its full text and can be edited or
+ * deleted on its own, or everything deleted at once from the foot of the tab.
  *
  * Hermes reads memory into the prompt when a conversation starts, so a delete
  * takes effect from the next conversation. The intro says so.
@@ -37,6 +38,8 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
   const [full, setFull] = useState<Record<string, string>>({});
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const action = usePendingAction();
 
@@ -63,20 +66,47 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
   const describe = (error: unknown, fallback: string) => {
     const text = error instanceof Error ? error.message : String(error ?? "");
     if (text.includes("stale")) return t("memory.stale");
+    // memory_tool's budget refusal: "Replacement would put memory at N/M chars."
+    if (text.includes("Replacement would put memory")) return t("memory.tooLong");
+    if (text.includes("empty memory")) return t("memory.editEmpty");
     return modalErrorText(error, t) || fallback;
   };
 
-  const run = (work: () => Promise<void>, done: () => void) => {
+  const run = (work: () => Promise<void>, done: () => void, refreshOnFailure = true) => {
     setNotice("");
     void action.run(work, t("error.http"), { describe }).then((ok) => {
       if (ok) {
         action.finish();
         done();
       }
-      // A refused delete still refreshes: a stale entry is gone or moved.
-      void reload();
+      // A refused delete still refreshes: a stale entry is gone or moved. A
+      // refused edit keeps the list and the draft, so the text can be shortened.
+      if (ok || refreshOnFailure) void reload();
     });
   };
+
+  /** Opens the editor on the whole entry, reading it first when the card was cut. */
+  const startEdit = (entry: MemoryEntry) => {
+    setConfirmId(null);
+    setConfirmAll(false);
+    action.setError("");
+    const known = full[entry.id] ?? (entry.truncated ? null : entry.body);
+    if (known !== null) {
+      setDraft(known);
+      setEditId(entry.id);
+      return;
+    }
+    void api.read(entry.id).then(
+      (content) => {
+        setFull((current) => ({ ...current, [entry.id]: content }));
+        setDraft(content);
+        setEditId(entry.id);
+      },
+      (failure: unknown) => action.setError(describe(failure, t("error.http"))),
+    );
+  };
+
+  const problem = editId ? memoryEditProblem(draft) : null;
 
   const showAll = (entry: MemoryEntry) => {
     void api.read(entry.id).then(
@@ -147,9 +177,34 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
                       complete={!entry.truncated || entry.id in full}
                       busy={busy}
                       confirming={confirmId === entry.id}
-                      onToggle={() => setOpenId(openId === entry.id ? null : entry.id)}
+                      onToggle={() => {
+                        if (editId === entry.id) return;
+                        setOpenId(openId === entry.id ? null : entry.id);
+                      }}
+                      editing={editId === entry.id}
+                      draft={draft}
+                      problem={problem}
+                      onDraft={setDraft}
+                      onEdit={() => startEdit(entry)}
+                      onCancelEdit={() => {
+                        setEditId(null);
+                        action.setError("");
+                      }}
+                      onSave={() => {
+                        if (problem) return;
+                        run(
+                          () => api.edit(entry.id, draft),
+                          () => {
+                            setEditId(null);
+                            setOpenId(null);
+                            setNotice(t("memory.saved"));
+                          },
+                          false,
+                        );
+                      }}
                       onShowAll={() => showAll(entry)}
                       onDelete={() => {
+                        setEditId(null);
                         setConfirmAll(false);
                         setConfirmId(entry.id);
                       }}
@@ -177,7 +232,7 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
         </p>
       ) : null}
       <FormError text={action.error} testId="memory-error" />
-      <PendingNote show={action.slow} text={t("memory.slow")} />
+      <PendingNote show={action.slow} text={t(editId ? "memory.slowSave" : "memory.slow")} />
       {load.kind === "ready" && entries.length > 0 ? (
         <div className="memory-foot">
           {confirmAll ? (
@@ -238,6 +293,13 @@ function MemoryRow(props: {
   complete: boolean;
   busy: boolean;
   confirming: boolean;
+  editing: boolean;
+  draft: string;
+  problem: "empty" | "delimiter" | null;
+  onDraft: (text: string) => void;
+  onEdit: () => void;
+  onCancelEdit: () => void;
+  onSave: () => void;
   onToggle: () => void;
   onShowAll: () => void;
   onDelete: () => void;
@@ -261,7 +323,49 @@ function MemoryRow(props: {
         <strong>{entry.title}</strong>
         {!props.open && rest ? <small>{rest}</small> : null}
       </button>
-      {props.open ? (
+      {props.open && props.editing ? (
+        <div className="memory-detail memory-edit">
+          <textarea
+            value={props.draft}
+            rows={Math.min(12, Math.max(4, props.draft.split("\n").length + 1))}
+            data-testid="memory-edit-input"
+            aria-label={t("memory.editLabel")}
+            disabled={props.busy}
+            onChange={(event) => props.onDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                props.onCancelEdit();
+              }
+            }}
+          />
+          {props.problem === "delimiter" ? (
+            <p className="note" role="alert" data-testid="memory-edit-problem">
+              {t("memory.editDelimiter")}
+            </p>
+          ) : null}
+          <span className="memory-actions">
+            <button
+              type="button"
+              className="quiet"
+              disabled={props.busy}
+              onClick={props.onCancelEdit}
+            >
+              {t("nav.cancel")}
+            </button>
+            <PendingButton
+              type="button"
+              className="primary"
+              testId="memory-edit-save"
+              pending={props.busy}
+              disabled={props.problem !== null}
+              label={t("memory.save")}
+              pendingLabel={t("memory.saving")}
+              onClick={props.onSave}
+            />
+          </span>
+        </div>
+      ) : props.open ? (
         <div className="memory-detail">
           {detail ? (
             <p className="memory-body" data-testid="memory-body">
@@ -272,6 +376,17 @@ function MemoryRow(props: {
             {props.complete ? null : (
               <button type="button" className="quiet" onClick={props.onShowAll}>
                 {t("memory.showAll")}
+              </button>
+            )}
+            {props.confirming ? null : (
+              <button
+                type="button"
+                className="quiet"
+                data-testid="memory-edit"
+                disabled={props.busy}
+                onClick={props.onEdit}
+              >
+                {t("memory.edit")}
               </button>
             )}
             {props.confirming ? null : (

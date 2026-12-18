@@ -26,6 +26,13 @@ describe("Memory tab", () => {
       remove: vi.fn(async (id: string) => {
         entries = entries.filter((entry) => entry.id !== id);
       }),
+      edit: vi.fn(async (id: string, content: string) => {
+        entries = entries.map((entry) =>
+          entry.id === id
+            ? { ...entry, body: content, title: content.split("\n")[0] ?? "", truncated: false }
+            : entry,
+        );
+      }),
       reset: vi.fn(async () => {
         entries = [];
       }),
@@ -91,6 +98,67 @@ describe("Memory tab", () => {
     expect(api.remove).toHaveBeenCalledWith("memory:memory:0:a");
     expect(find("memory-notice")!.textContent).toBe(t("memory.deleted"));
     expect(find("memory-section-memory")!.textContent).toContain(t("memory.notesEmpty"));
+  });
+
+  const type = async (id: string, value: string) =>
+    act(async () => {
+      const input = find(id) as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        input,
+        value,
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("edits the whole text of a cut entry and saves it", async () => {
+    const api = makeApi();
+    await render(api);
+    await click(find("memory-entry-memory")!.querySelector("button"));
+    await click(find("memory-edit"));
+    // The card was cut, so the editor opens on the entry read in full.
+    expect(api.read).toHaveBeenCalledWith("memory:memory:0:a");
+    expect((find("memory-edit-input") as HTMLTextAreaElement).value).toBe(
+      "Long note\nThe whole text.",
+    );
+    await type("memory-edit-input", "Long note\nShorter now.");
+    await click(find("memory-edit-save"));
+    expect(api.edit).toHaveBeenCalledWith("memory:memory:0:a", "Long note\nShorter now.");
+    expect(find("memory-edit-input")).toBeNull();
+    expect(find("memory-notice")!.textContent).toBe(t("memory.saved"));
+  });
+
+  it("will not save an empty entry or one that splits in two", async () => {
+    const api = makeApi();
+    await render(api);
+    await click(find("memory-entry-profile")!.querySelector("button"));
+    await click(find("memory-edit"));
+    expect(api.read).not.toHaveBeenCalled();
+    await type("memory-edit-input", "   ");
+    expect((find("memory-edit-save") as HTMLButtonElement).disabled).toBe(true);
+    await type("memory-edit-input", "One\n§\nTwo");
+    expect(find("memory-edit-problem")!.textContent).toBe(t("memory.editDelimiter"));
+    expect((find("memory-edit-save") as HTMLButtonElement).disabled).toBe(true);
+    expect(api.edit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the draft when the memory would be too long", async () => {
+    const api = makeApi({
+      edit: vi.fn(async () => {
+        throw new Error(
+          "http|HTTP 400: Replacement would put memory at 2,400/2,200 chars. Shorten the new content.",
+        );
+      }),
+    });
+    await render(api);
+    await click(find("memory-entry-profile")!.querySelector("button"));
+    await click(find("memory-edit"));
+    await type("memory-edit-input", "Name: Ada\nA much longer note.");
+    await click(find("memory-edit-save"));
+    expect(find("memory-error")!.textContent).toBe(t("memory.tooLong"));
+    expect((find("memory-edit-input") as HTMLTextAreaElement).value).toBe(
+      "Name: Ada\nA much longer note.",
+    );
+    expect(api.load).toHaveBeenCalledTimes(1);
   });
 
   it("clears everything only after a confirm", async () => {

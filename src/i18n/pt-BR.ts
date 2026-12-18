@@ -842,7 +842,7 @@ export const ptBR = {
   // Aba Memória do painel da conversa (src/ui/memory-pane.tsx).
   "memory.tab": "Memória",
   "memory.intro":
-    "O que este bot guardou para lembrar entre conversas. Ele lê isto quando uma conversa começa, então o que você apagar some a partir da próxima.",
+    "O que este bot guardou para lembrar entre conversas. Ele lê isto quando uma conversa começa, então o que você editar ou apagar vale a partir da próxima.",
   "memory.refresh": "Atualizar",
   "memory.loading": "Carregando a memória…",
   "memory.unsupported":
@@ -862,6 +862,17 @@ export const ptBR = {
   "memory.cleared": "Memória apagada. A próxima conversa começa sem ela.",
   "memory.stale": "Esta lembrança mudou desde que a lista abriu. A lista já foi atualizada.",
   "memory.slow": "Ainda apagando. O gateway espera o bot terminar de gravar a memória.",
+  "memory.edit": "Editar",
+  "memory.editLabel": "Texto da lembrança",
+  "memory.save": "Salvar",
+  "memory.saving": "Salvando…",
+  "memory.saved": "Lembrança salva. O bot usa o novo texto a partir da próxima conversa.",
+  "memory.tooLong":
+    "Este texto deixa a memória do bot longa demais. Encurte o texto ou apague outra lembrança antes.",
+  "memory.editEmpty": "Uma lembrança não pode ficar vazia. Para tirá-la, use Apagar.",
+  "memory.editDelimiter":
+    "Uma linha só com § separa lembranças. Tire essa linha para manter tudo numa lembrança só.",
+  "memory.slowSave": "Ainda salvando. O gateway espera o bot terminar de gravar a memória.",
   // Fim do bloco da aba Memória.
   "onboarding.advanced": "Idioma e diagnóstico",
   "bot.shapeNote":
