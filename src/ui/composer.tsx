@@ -24,6 +24,7 @@ import {
   ArrowUpIcon,
   CheckIcon,
   ClipboardIcon,
+  ConversationIcon,
   FileIcon,
   FolderIcon,
   ImageIcon,
@@ -40,6 +41,8 @@ import {
   slashListVisible,
   useOutsideOverlay,
 } from "./popovers";
+import { useSpeech } from "./speech-context";
+import { useVoiceConversation, type ReplyView } from "./useVoiceConversation";
 import { useVoiceInput } from "./useVoiceInput";
 
 interface PickedNative {
@@ -90,6 +93,8 @@ export function Composer(props: {
   onSend: (text: string, drafts: ComposerDraft[], mode?: SendMode) => Promise<boolean>;
   onStop: () => void;
   bindDrop?: (add: (files: File[]) => void) => void;
+  /** The newest assistant message, for reading it aloud in hands-free conversation. */
+  lastReply?: ReplyView | null;
 }) {
   const { t } = props;
   const [text, setText] = useState("");
@@ -125,14 +130,42 @@ export function Composer(props: {
       // On a phone the keyboard would cover the thread; the words are already in the field.
       if (!android) window.setTimeout(() => box.current?.focus(), 0);
     },
-    onProblem: (problem, detail) => {
-      const line = t(VOICE_PROBLEMS[problem]);
-      setHint(problem === "failed" && detail ? `${line} ${detail}` : line);
-    },
+    onProblem: (problem, detail) => showVoiceProblem(problem, detail),
   });
+  const speech = useSpeech();
+  const showVoiceProblem = (problem: VoiceProblem, detail: string, spoken = false) => {
+    const key: MessageKey = !spoken
+      ? VOICE_PROBLEMS[problem]
+      : problem === "unsupported"
+        ? "voice.speakUnsupported"
+        : problem === "denied"
+          ? "voice.speakBlocked"
+          : "voice.speakFailed";
+    const line = t(key);
+    setHint(problem === "failed" && detail ? `${line} ${detail}` : line);
+  };
+  const conversation = useVoiceConversation({
+    voice,
+    speech,
+    streaming: props.streaming,
+    lastReply: props.lastReply ?? null,
+    onSend: (spoken) => props.onSend(spoken, [], "send"),
+    onProblem: (problem, detail) => showVoiceProblem(problem, detail),
+  });
+  const speechProblem = speech.problem;
+  useEffect(() => {
+    if (speechProblem) showVoiceProblem(speechProblem.problem, speechProblem.detail, true);
+    // Only a new failure changes the line.
+  }, [speechProblem]);
+  // A room has several voices answering; hands-free talks to one bot.
+  const conversationOk = voice.supported && !props.room;
+  const endConversation = conversation.end;
+  useEffect(() => {
+    if (props.room || props.disabled) endConversation();
+  }, [props.room, props.disabled, endConversation]);
   const listening = voice.state === "recording";
   const transcribing = voice.state === "transcribing";
-  const voiceBusy = listening || transcribing;
+  const voiceBusy = listening || transcribing || conversation.active;
 
   useEffect(() => {
     const node = folderInput.current;
@@ -227,7 +260,11 @@ export function Composer(props: {
   }, []);
 
   const cancelVoice = useRef(voice.cancel);
-  cancelVoice.current = voice.state === "idle" ? () => {} : voice.cancel;
+  cancelVoice.current = conversation.active
+    ? conversation.end
+    : voice.state === "idle"
+      ? () => {}
+      : voice.cancel;
 
   const submit = useMemo(
     () =>
@@ -724,14 +761,30 @@ export function Composer(props: {
       ) : null}
       {voiceBusy ? (
         <div
-          className={listening ? "voice-bar listening" : "voice-bar"}
+          className={
+            listening && (!conversation.active || voice.heard)
+              ? "voice-bar listening"
+              : conversation.phase === "speaking"
+                ? "voice-bar speaking"
+                : "voice-bar"
+          }
           data-testid="voice-bar"
           role="status"
           aria-live="polite"
         >
           <i aria-hidden="true" />
-          <span>{listening ? t("voice.listening") : t("voice.transcribing")}</span>
-          {listening ? <time>{formatElapsed(voice.elapsed)}</time> : null}
+          <span>
+            {listening
+              ? t(conversation.active && !voice.heard ? "voice.yourTurn" : "voice.listening")
+              : transcribing
+                ? t("voice.transcribing")
+                : conversation.phase === "speaking"
+                  ? t("voice.speaking")
+                  : t("voice.waiting")}
+          </span>
+          {listening && (!conversation.active || voice.heard) ? (
+            <time>{formatElapsed(voice.elapsed)}</time>
+          ) : null}
         </div>
       ) : null}
       <div className="composer-actions">
@@ -740,9 +793,9 @@ export function Composer(props: {
             type="button"
             className="ghost"
             data-testid="voice-cancel"
-            aria-label={t("voice.cancel")}
-            title={t("voice.cancel")}
-            onClick={voice.cancel}
+            aria-label={t(conversation.active ? "voice.endConversation" : "voice.cancel")}
+            title={t(conversation.active ? "voice.endConversation" : "voice.cancel")}
+            onClick={conversation.active ? conversation.end : voice.cancel}
           >
             ×
           </button>
@@ -759,7 +812,35 @@ export function Composer(props: {
             <CheckIcon />
           </button>
         ) : null}
-        {voice.supported && voice.state === "idle" ? (
+        {conversation.phase === "speaking" ? (
+          <button
+            type="button"
+            className="send voice-done"
+            data-testid="voice-interrupt"
+            aria-label={t("voice.interrupt")}
+            title={t("voice.interrupt")}
+            onClick={conversation.interrupt}
+          >
+            <MicIcon />
+          </button>
+        ) : null}
+        {conversationOk && !voiceBusy && voice.state === "idle" ? (
+          <button
+            type="button"
+            className="ghost voice-start"
+            data-testid="voice-conversation"
+            aria-label={t("voice.conversation")}
+            title={t("voice.conversation")}
+            disabled={props.disabled || props.streaming}
+            onClick={() => {
+              setHint("");
+              conversation.start();
+            }}
+          >
+            <ConversationIcon />
+          </button>
+        ) : null}
+        {voice.supported && !conversation.active && voice.state === "idle" ? (
           <button
             type="button"
             className="ghost voice-start"

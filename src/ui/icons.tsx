@@ -268,3 +268,27 @@ export function CheckIcon() {
     </Glyph>
   );
 }
+
+/** Hands-free conversation: a voice wave. */
+export function ConversationIcon() {
+  return (
+    <Glyph>
+      <path d="M2 10v3" />
+      <path d="M6 6v11" />
+      <path d="M10 3v18" />
+      <path d="M14 8v7" />
+      <path d="M18 5v13" />
+      <path d="M22 10v3" />
+    </Glyph>
+  );
+}
+
+export function SpeakerIcon() {
+  return (
+    <Glyph>
+      <path d="M11 5 6 9H2v6h4l5 4V5z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M19 5a10 10 0 0 1 0 14" />
+    </Glyph>
+  );
+}
