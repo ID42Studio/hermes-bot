@@ -307,6 +307,33 @@ function readRaw(req) {
   });
 }
 
+/** 0.8 s of quiet 16-bit mono WAV: two soft notes, so the preview has something to play. */
+function mockChime() {
+  const rate = 16000;
+  const samples = Math.floor(rate * 0.8);
+  const data = Buffer.alloc(samples * 2);
+  for (let index = 0; index < samples; index += 1) {
+    const time = index / rate;
+    const note = time < 0.4 ? 523.25 : 659.25;
+    const fade = Math.min(1, (0.4 - (time % 0.4)) * 20, (time % 0.4) * 40);
+    data.writeInt16LE(Math.round(Math.sin(2 * Math.PI * note * time) * 6000 * fade), index * 2);
+  }
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -2267,6 +2294,24 @@ async function route(req, res, state) {
       live_execution: job.live_execution ?? null,
     }));
     sendJson(res, 200, { jobs });
+    return;
+  }
+
+  // Read aloud. The demo has no TTS provider, so any text becomes a short two-note chime (WAV).
+  if (req.method === "POST" && path === "/api/audio/speak") {
+    if (!requireSession(req, res, state)) return;
+    const body = await readBody(req);
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text) {
+      sendJson(res, 400, { detail: "Text is required" });
+      return;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      data_url: `data:audio/wav;base64,${mockChime().toString("base64")}`,
+      mime_type: "audio/wav",
+      provider: "mock",
+    });
     return;
   }
 

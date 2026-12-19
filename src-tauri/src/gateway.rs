@@ -879,8 +879,9 @@ fn allowed_api_path(method: &str, path: &str) -> Result<(reqwest::Method, String
         ["memory", "reset"] => is(&[Method::POST]),
         ["learning", "graph"] => is(&[Method::GET]),
         ["learning", "node"] => is(&[Method::GET, Method::PUT, Method::DELETE]),
-        // Voice input: one recorded clip in, its transcript out. Nothing else under /api/audio.
-        ["audio", "transcribe"] => is(&[Method::POST]),
+        // Voice: one recorded clip in, its transcript out; one reply in, its audio out.
+        // Nothing else under /api/audio (no provider keys, no live sessions).
+        ["audio", "transcribe" | "speak"] => is(&[Method::POST]),
         _ => false,
     };
     if !allowed {
@@ -1480,11 +1481,14 @@ mod tests {
     }
 
     #[test]
-    fn voice_transcription_is_the_only_audio_route() {
+    fn voice_uses_only_transcribe_and_speak() {
         assert!(allowed_api_path("POST", "/api/audio/transcribe?profile=default").is_ok());
+        assert!(allowed_api_path("POST", "/api/audio/speak?profile=default").is_ok());
         assert!(allowed_api_path("GET", "/api/audio/transcribe").is_err());
+        assert!(allowed_api_path("GET", "/api/audio/speak").is_err());
         assert!(allowed_api_path("GET", "/api/audio/voice-config").is_err());
-        assert!(allowed_api_path("POST", "/api/audio/speak").is_err());
+        assert!(allowed_api_path("POST", "/api/audio/tts-lease").is_err());
+        assert!(allowed_api_path("POST", "/api/audio/voice-live/session").is_err());
         assert!(allowed_api_path("POST", "/api/audio/transcribe/extra").is_err());
     }
 
