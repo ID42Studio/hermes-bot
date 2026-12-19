@@ -8,7 +8,8 @@ import { filesInMessage, mergeFiles, stripFileMentions } from "../files/refs";
 import { replayRoom } from "../chat/status";
 import type { MessageKey } from "../i18n";
 import { coarsePointer } from "./pointer";
-import { ArrowDownIcon, ReplyIcon } from "./icons";
+import { ArrowDownIcon, ReplyIcon, SpeakerIcon } from "./icons";
+import { useSpeech } from "./speech-context";
 import { FileCards } from "./files-view";
 import { AssistantContent } from "./directives-view";
 import { PromptCard } from "./prompt-card";
@@ -214,6 +215,37 @@ function MessageBubble(props: {
     streaming: props.item.streaming,
   });
   const gesture = useRef<{ x: number; y: number; at: number } | null>(null);
+  const speech = useSpeech();
+  const speaking = speech.speakingId === props.item.id;
+  const speakOk = speech.available && replyOk && props.item.role === "assistant";
+  const speakButton = speakOk ? (
+    <button
+      type="button"
+      data-testid="speak"
+      className={speaking ? "speak-btn speaking" : "speak-btn"}
+      aria-pressed={speaking}
+      aria-label={props.t(
+        !speaking
+          ? "voice.speak"
+          : speech.phase === "loading"
+            ? "voice.speakLoading"
+            : "voice.speakStop",
+      )}
+      title={props.t(
+        !speaking
+          ? "voice.speak"
+          : speech.phase === "loading"
+            ? "voice.speakLoading"
+            : "voice.speakStop",
+      )}
+      onClick={() => {
+        if (speaking) speech.stop();
+        else void speech.speak(props.item.id, body, props.item.handle || undefined);
+      }}
+    >
+      <SpeakerIcon />
+    </button>
+  ) : null;
   const quoteBlock = quoted ? (
     <button type="button" className="quote-chip" onClick={() => props.onReveal(quoted.excerpt)}>
       <strong>{quoted.author}</strong>
@@ -239,7 +271,10 @@ function MessageBubble(props: {
   }
   const who = props.item.actor;
   return (
-    <div className={`assistant-wrap${tight}`} data-message-id={props.item.id}>
+    <div
+      className={`assistant-wrap${tight}${speaking ? " is-speaking" : ""}`}
+      data-message-id={props.item.id}
+    >
       {who && !props.tight ? (
         <div className="bubble-who">
           {props.face ? (
@@ -302,9 +337,11 @@ function MessageBubble(props: {
             >
               <ReplyIcon />
             </button>
+            {speakButton}
           </span>
         ) : null}
       </div>
+      {speakButton ? <div className="msg-touch-actions">{speakButton}</div> : null}
       <FileCards
         t={props.t}
         files={files}
