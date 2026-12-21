@@ -873,6 +873,10 @@ async function shotKeys(cdp, sessionId) {
   await waitFor(cdp, sessionId, `!${has("toolset-needs-key-web")}`);
   await delay(300);
   await shot(cdp, sessionId, file("03-desktop-chave-salva"));
+  await click("provider-replace-BRAVE_API_KEY");
+  await waitFor(cdp, sessionId, has("provider-key-BRAVE_API_KEY"));
+  await delay(200);
+  await shot(cdp, sessionId, file("03b-desktop-trocar-chave"));
   await click("provider-pick-web-Nous Subscription");
   await waitFor(cdp, sessionId, has("provider-agent-web-Nous Subscription"));
   await delay(300);
@@ -883,6 +887,21 @@ async function shotKeys(cdp, sessionId) {
   await waitFor(cdp, sessionId, has("provider-key-BROWSERBASE_API_KEY"));
   await delay(300);
   await shot(cdp, sessionId, file("05-desktop-provedores-navegador"));
+  // A typed key that was not saved stops the panel from closing until you choose.
+  await type("provider-key-BROWSERBASE_API_KEY", "bb_live_example");
+  await click("panel-close");
+  await waitFor(cdp, sessionId, has("confirm-discard"));
+  await delay(200);
+  await shot(cdp, sessionId, file("05b-desktop-descartar-chave"));
+  await click("keep-editing");
+  await waitFor(
+    cdp,
+    sessionId,
+    `document.querySelector('[data-testid="provider-key-BROWSERBASE_API_KEY"]')?.value === "bb_live_example"`,
+  );
+  await click("toolset-providers-browser");
+  await click("toolset-providers-browser");
+  await waitFor(cdp, sessionId, has("provider-key-BROWSERBASE_API_KEY"));
   await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
   await delay(400);
   await shot(cdp, sessionId, file("06-desktop-escuro-provedores"));
@@ -897,6 +916,29 @@ async function shotKeys(cdp, sessionId) {
   );
   await delay(300);
   await shot(cdp, sessionId, file("07-desktop-chaves"));
+  await click("keys-set-TAVILY_API_KEY");
+  await waitFor(cdp, sessionId, has("keys-form"));
+  await type("keys-value", "tvly_live_example");
+  await delay(200);
+  await shot(cdp, sessionId, file("07b-desktop-definir-chave"));
+  await click("keys-save");
+  await waitFor(cdp, sessionId, has("keys-saved-TAVILY_API_KEY"));
+  await click("keys-add");
+  await waitFor(cdp, sessionId, has("keys-name"));
+  await type("keys-name", "openai_api_key");
+  await type("keys-value", "x");
+  await click("keys-save");
+  await delay(200);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=keys-form]').scrollIntoView({ block: 'center' })",
+  );
+  await delay(200);
+  await shot(cdp, sessionId, file("07c-desktop-chave-personalizada"));
+  await type("keys-name", "MY_SCRIPT_TOKEN");
+  await click("keys-save");
+  await waitFor(cdp, sessionId, has("keys-row-MY_SCRIPT_TOKEN"));
   await click("panel-close");
   await size(390, 844, true);
   await delay(400);

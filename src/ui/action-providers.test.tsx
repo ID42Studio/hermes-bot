@@ -62,7 +62,11 @@ describe("Action providers", () => {
     } satisfies ActionProvidersApi;
   }
 
-  async function render(api: ActionProvidersApi, onChanged = vi.fn()) {
+  async function render(
+    api: ActionProvidersApi,
+    onChanged = vi.fn(),
+    draft?: { values?: Record<string, string>; onDraft?: (values: Record<string, string>) => void },
+  ) {
     await act(async () =>
       root.render(
         <ActionProviders
@@ -71,6 +75,8 @@ describe("Action providers", () => {
           toolset="web"
           agentUrl="https://hermes.example/#/settings"
           onChanged={onChanged}
+          draft={draft?.values}
+          onDraft={draft?.onDraft}
         />,
       ),
     );
@@ -102,7 +108,9 @@ describe("Action providers", () => {
     await click("provider-save-web-Brave");
     expect(api.saveKeys).toHaveBeenCalledWith("web", { BRAVE_API_KEY: "bk-1" });
     expect(find("provider-status-web-Brave")!.textContent).toBe("Ready");
-    expect(find("provider-keys-web-Brave")).toBeNull();
+    expect(find("provider-key-BRAVE_API_KEY")).toBeNull();
+    expect(find("provider-key-set-BRAVE_API_KEY")).not.toBeNull();
+    expect(find("provider-save-web-Brave")).toBeNull();
     expect(onChanged).toHaveBeenCalled();
     expect(host.textContent).not.toContain("bk-1");
   });
@@ -121,5 +129,40 @@ describe("Action providers", () => {
     api.load.mockResolvedValueOnce(parseActionConfig({ has_category: false, providers: [] }));
     await render(api);
     expect(find("providers-none-web")).not.toBeNull();
+  });
+
+  it("replaces a key that is already set", async () => {
+    set = ["BRAVE_API_KEY"];
+    const api = makeApi();
+    await render(api);
+    expect(find("provider-key-BRAVE_API_KEY")).toBeNull();
+    await click("provider-replace-BRAVE_API_KEY");
+    await type("provider-key-BRAVE_API_KEY", "bk-2");
+    await click("provider-save-web-Brave");
+    expect(api.saveKeys).toHaveBeenCalledWith("web", { BRAVE_API_KEY: "bk-2" });
+    expect(find("provider-key-BRAVE_API_KEY")).toBeNull();
+    expect(host.textContent).not.toContain("bk-2");
+  });
+
+  it("reports a typed key and brings it back when shown again", async () => {
+    const onDraft = vi.fn();
+    const api = makeApi();
+    await render(api, vi.fn(), { onDraft });
+    await type("provider-key-BRAVE_API_KEY", "bk-3");
+    expect(onDraft).toHaveBeenLastCalledWith({ BRAVE_API_KEY: "bk-3" });
+    act(() => root.unmount());
+    root = createRoot(host);
+    set = ["BRAVE_API_KEY"];
+    await render(api, vi.fn(), { values: { BRAVE_API_KEY: "bk-3" }, onDraft });
+    expect((find("provider-key-BRAVE_API_KEY") as HTMLInputElement).value).toBe("bk-3");
+  });
+
+  it("shows a refusal the gateway sends in a success response", async () => {
+    const api = makeApi();
+    api.saveKeys.mockRejectedValueOnce(new Error("Key rejected"));
+    await render(api);
+    await type("provider-key-BRAVE_API_KEY", "bk-4");
+    await click("provider-save-web-Brave");
+    expect(find("providers-note-web")!.textContent).toContain("Key rejected");
   });
 });

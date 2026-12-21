@@ -46,12 +46,19 @@ export function ActionProviders(props: {
   onChanged: () => void;
   /** Opens Access > Keys, for an action whose keys are not tied to a provider. */
   onOpenKeys?: () => void;
+  /** Keys typed but not saved, kept by the parent so a "keep editing" brings them back. */
+  draft?: Record<string, string>;
+  /** Told each time the typed keys change, so closing can warn before losing them. */
+  onDraft?: (values: Record<string, string>) => void;
 }) {
   const { t, api, toolset } = props;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [picking, setPicking] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() => props.draft ?? {});
+  const [replacing, setReplacing] = useState<Set<string>>(
+    () => new Set(Object.keys(props.draft ?? {})),
+  );
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const alive = useRef(true);
@@ -62,6 +69,11 @@ export function ActionProviders(props: {
       alive.current = false;
     };
   }, []);
+
+  const onDraft = props.onDraft;
+  useEffect(() => {
+    onDraft?.(values);
+  }, [values, onDraft]);
 
   const refresh = async () => {
     const config = await api.load(toolset);
@@ -86,6 +98,7 @@ export function ActionProviders(props: {
     setPicking(provider.name);
     setNote(null);
     setValues({});
+    setReplacing(new Set());
     try {
       const result = await api.select(toolset, provider.name);
       if (!alive.current) return;
@@ -117,6 +130,7 @@ export function ActionProviders(props: {
       await api.saveKeys(toolset, typed);
       if (!alive.current) return;
       setValues({});
+      setReplacing(new Set());
       setNote({ ok: true, text: t("provider.keysSaved") });
       await refresh().catch(() => undefined);
       props.onChanged();
@@ -183,7 +197,7 @@ export function ActionProviders(props: {
     >
       {config.providers.map((provider) => {
         const status = STATUS[provider.status];
-        const missing = provider.keys.filter((key) => !key.set);
+        const editing = provider.keys.filter((key) => !key.set || replacing.has(key.key));
         const id = `${toolset}-${provider.name}`;
         return (
           <div
@@ -219,7 +233,7 @@ export function ActionProviders(props: {
                 ) : null}
               </span>
             </label>
-            {provider.active && missing.length > 0 ? (
+            {provider.active && provider.keys.length > 0 ? (
               <div
                 className="action-provider-keys"
                 data-testid={`provider-keys-${id}`}
@@ -229,7 +243,29 @@ export function ActionProviders(props: {
                   void saveKeys(provider);
                 }}
               >
-                {missing.map((key) => (
+                {provider.keys
+                  .filter((key) => key.set && !replacing.has(key.key))
+                  .map((key) => (
+                    <div
+                      key={key.key}
+                      className="action-provider-key-set"
+                      data-testid={`provider-key-set-${key.key}`}
+                    >
+                      <span>
+                        {key.prompt} <code>{key.key}</code>
+                      </span>
+                      <StatusChip tone="ok" label={t("provider.keySet")} />
+                      <button
+                        type="button"
+                        className="quiet small"
+                        data-testid={`provider-replace-${key.key}`}
+                        onClick={() => setReplacing((current) => new Set(current).add(key.key))}
+                      >
+                        {t("provider.replaceKey")}
+                      </button>
+                    </div>
+                  ))}
+                {editing.map((key) => (
                   <label key={key.key}>
                     <span>
                       {key.prompt} <code>{key.key}</code>
@@ -256,15 +292,19 @@ export function ActionProviders(props: {
                     ) : null}
                   </label>
                 ))}
-                <p className="note">{t("keys.valueHint")}</p>
-                <PendingButton
-                  type="button"
-                  testId={`provider-save-${id}`}
-                  pending={saving}
-                  label={t("keys.save")}
-                  pendingLabel={t("pending.saving")}
-                  onClick={() => void saveKeys(provider)}
-                />
+                {editing.length > 0 ? (
+                  <>
+                    <p className="note">{t("keys.valueHint")}</p>
+                    <PendingButton
+                      type="button"
+                      testId={`provider-save-${id}`}
+                      pending={saving}
+                      label={t("keys.save")}
+                      pendingLabel={t("pending.saving")}
+                      onClick={() => void saveKeys(provider)}
+                    />
+                  </>
+                ) : null}
               </div>
             ) : null}
             {provider.active &&

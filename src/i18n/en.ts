@@ -1104,6 +1104,10 @@ export const en = {
   "provider.openAgent": "Open in Hermes",
   "provider.none": "This action has no providers to choose from.",
   "provider.openKeys": "Open Keys",
+  "provider.keySet": "Set",
+  "provider.replaceKey": "Replace",
+  "provider.discardKey":
+    "A key typed under an action's provider has not been saved. Discarding drops it; the gateway keeps its current key.",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -114,6 +114,13 @@ export function activeProvider(config: ActionConfig): ActionProvider | null {
   return config.providers.find((row) => row.active) ?? null;
 }
 
+/** A gateway can refuse inside a 200 (`{ ok: false, detail }`): that is a failure too. */
+export function refusedInBody(body: unknown): Error | null {
+  if (!isRecord(body) || body.ok !== false) return null;
+  const why = text(body.detail) || text(body.error) || text(body.message);
+  return new Error(why || "The gateway refused the change.");
+}
+
 function toolsetPath(name: string, part: string, profile: string): string {
   const query = profile.trim() ? `?${new URLSearchParams({ profile: profile.trim() })}` : "";
   return `/api/tools/toolsets/${encodeURIComponent(name)}/${part}${query}`;
@@ -141,6 +148,8 @@ export async function selectActionProvider(
   const body = await gatewayRest(base, "PUT", toolsetPath(toolset, "provider", profile), {
     provider,
   });
+  const refused = refusedInBody(body);
+  if (refused) throw refused;
   return { needsNousSignIn: isRecord(body) && body.needs_nous_auth === true };
 }
 
@@ -155,5 +164,8 @@ export async function saveActionKeys(
     Object.entries(values).filter(([key, value]) => /^[A-Za-z_]\w*$/.test(key) && value.trim()),
   );
   if (Object.keys(env).length === 0) return;
-  await gatewayRest(base, "PUT", toolsetPath(toolset, "env", profile), { env });
+  const refused = refusedInBody(
+    await gatewayRest(base, "PUT", toolsetPath(toolset, "env", profile), { env }),
+  );
+  if (refused) throw refused;
 }

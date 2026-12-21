@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeProvider, parseActionConfig } from "./toolset-config";
+import { activeProvider, parseActionConfig, refusedInBody } from "./toolset-config";
 
 describe("action providers", () => {
   it("reads the provider matrix without any key value", () => {
@@ -47,5 +47,15 @@ describe("action providers", () => {
     expect(old.providers[0]!.status).toBe("needs_keys");
     expect(parseActionConfig({ has_category: false, providers: [] }).hasProviders).toBe(false);
     expect(parseActionConfig(null)).toEqual({ hasProviders: false, providers: [] });
+  });
+
+  it("turns an ok: false body into an error and lets anything else through", () => {
+    expect(refusedInBody({ ok: false, detail: "Unknown provider" })?.message).toBe(
+      "Unknown provider",
+    );
+    expect(refusedInBody({ ok: false })?.message).toBe("The gateway refused the change.");
+    expect(refusedInBody({ ok: true })).toBeNull();
+    expect(refusedInBody(null)).toBeNull();
+    expect(refusedInBody("done")).toBeNull();
   });
 });

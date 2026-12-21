@@ -234,7 +234,11 @@ export function EditBotDialog(props: {
 
   const mode = saveMode(tab, { profile: profileChanged, soul: personaChanged });
   const profileReady = profileChanged && !nameError;
+  // A key typed under an action's provider but not saved yet also counts.
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const keyDraft = Object.values(keyDrafts).some((value) => value.trim() !== "");
   const dirty = profileChanged || personaChanged;
+  const unsaved = dirty || keyDraft;
   const canSave =
     phase !== "saving" && (profileReady || personaChanged) && !(profileChanged && nameError);
 
@@ -288,7 +292,7 @@ export function EditBotDialog(props: {
 
   const requestClose = () => {
     if (phase === "saving") return;
-    if (dirty) {
+    if (unsaved) {
       setConfirmDiscard(true);
       return;
     }
@@ -311,7 +315,7 @@ export function EditBotDialog(props: {
       props.onReveal?.();
       return false;
     }
-    if (dirty) {
+    if (unsaved) {
       setConfirmDiscard(true);
       props.onReveal?.();
       return false;
@@ -388,7 +392,8 @@ export function EditBotDialog(props: {
       {confirmDiscard ? (
         <div className="edit-body" data-testid="confirm-discard">
           <h3>{t("bot.discardTitle")}</h3>
-          <p className="note">{t("bot.discardBody")}</p>
+          {dirty ? <p className="note">{t("bot.discardBody")}</p> : null}
+          {keyDraft ? <p className="note">{t("provider.discardKey")}</p> : null}
         </div>
       ) : confirmDelete ? (
         <div className="edit-body" data-testid="confirm-delete-bot">
@@ -674,11 +679,12 @@ export function EditBotDialog(props: {
                                       className="quiet small tool-row-key"
                                       aria-expanded={openAction === toolset.name}
                                       data-testid={`toolset-providers-${toolset.name}`}
-                                      onClick={() =>
+                                      onClick={() => {
+                                        setKeyDrafts({});
                                         setOpenAction((current) =>
                                           current === toolset.name ? "" : toolset.name,
-                                        )
-                                      }
+                                        );
+                                      }}
                                     >
                                       {t(
                                         openAction === toolset.name
@@ -740,6 +746,8 @@ export function EditBotDialog(props: {
                                   agentUrl={props.actionsUrl ?? ""}
                                   onChanged={reloadToolsets}
                                   onOpenKeys={openKeys}
+                                  draft={keyDrafts}
+                                  onDraft={setKeyDrafts}
                                 />
                               ) : null}
                             </Fragment>
@@ -890,7 +898,12 @@ export function EditBotDialog(props: {
       <footer className="choices edit-footer" hidden={childScreen}>
         {confirmDiscard ? (
           <>
-            <button type="button" className="quiet" onClick={() => setConfirmDiscard(false)}>
+            <button
+              type="button"
+              className="quiet"
+              data-testid="keep-editing"
+              onClick={() => setConfirmDiscard(false)}
+            >
               {t("bot.keepEditing")}
             </button>
             <button

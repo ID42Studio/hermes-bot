@@ -1113,4 +1113,8 @@ export const ptBR = {
   "provider.openAgent": "Abrir no Hermes",
   "provider.none": "Esta ação não tem provedores para escolher.",
   "provider.openKeys": "Abrir Chaves",
+  "provider.keySet": "Definida",
+  "provider.replaceKey": "Trocar",
+  "provider.discardKey":
+    "Uma chave digitada no provedor de uma ação ainda não foi salva. Descartar apaga o que foi digitado, e o gateway mantém a chave atual.",
 } as const satisfies Record<MessageKey, string>;
