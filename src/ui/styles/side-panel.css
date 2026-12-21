@@ -498,7 +498,7 @@
   justify-content: flex-end;
   gap: 6px;
 }
-.memory-actions button.quiet {
+.memory-actions button {
   width: auto;
   min-height: 28px;
   padding: 4px 10px;
@@ -517,4 +517,20 @@
 .memory-foot .inline-confirm {
   flex: 1;
   margin-top: 0;
+}
+.memory-edit {
+  display: grid;
+  gap: 8px;
+}
+.memory-edit textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.memory-edit .note {
+  color: var(--danger);
+  font-size: var(--fs-xs);
 }

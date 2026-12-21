@@ -12,7 +12,8 @@ import { gatewayRest } from "../protocol/rest";
  * `§`-separated entry) and deletes one with `DELETE /api/learning/node`. The
  * id names the entry by a digest of its text, so a list that shifted since it
  * was drawn still deletes the entry the user picked, or refuses as stale.
- * `POST /api/memory/reset` removes one or both files.
+ * `PUT /api/learning/node` rewrites one entry under the same lock, within the
+ * file's size budget. `POST /api/memory/reset` removes one or both files.
  */
 export type MemorySource = "memory" | "profile";
 
@@ -97,6 +98,16 @@ export function groupMemory(entries: MemoryEntry[]): Record<MemorySource, Memory
   };
 }
 
+/** Hermes separates entries with a line holding only `§`; one inside an edit would split it in two. */
+const DELIMITER_LINE = /^\s*§\s*$/m;
+
+/** Why an edited entry cannot be saved as typed, or null when it can. */
+export function memoryEditProblem(text: string): "empty" | "delimiter" | null {
+  if (!text.trim()) return "empty";
+  if (DELIMITER_LINE.test(text)) return "delimiter";
+  return null;
+}
+
 /** True when the gateway is older than the memory routes. */
 export function memoryUnsupported(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -111,6 +122,7 @@ export interface MemoryApi {
   load(): Promise<MemoryOverview>;
   read(id: string): Promise<string>;
   remove(id: string): Promise<void>;
+  edit(id: string, content: string): Promise<void>;
   reset(target: MemoryResetTarget): Promise<void>;
 }
 
@@ -142,6 +154,16 @@ export function memoryApi(base: string, profile: string): MemoryApi {
     async remove(id) {
       const body = await gatewayRest(base, "DELETE", `/api/learning/node?${query}`, {
         id,
+        profile,
+      });
+      if (isRecord(body) && body.ok === false) {
+        throw new Error(`http|${typeof body.message === "string" ? body.message : "HTTP 400"}`);
+      }
+    },
+    async edit(id, content) {
+      const body = await gatewayRest(base, "PUT", `/api/learning/node?${query}`, {
+        id,
+        content: content.trim(),
         profile,
       });
       if (isRecord(body) && body.ok === false) {
