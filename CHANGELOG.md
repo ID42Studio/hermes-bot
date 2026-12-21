@@ -4,10 +4,18 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-21
+
 ### Added
 
+- Read a reply aloud. A speaker under each assistant reply reads it with the bot's own voice: `POST /api/audio/speak` uses the text-to-speech provider set on that bot. The app leaves out previews, file paths and code blocks, and caps one read at 4,000 characters, cut at a sentence end. Tapping the speaker again stops it. In a room each reply is read with the voice of the bot that wrote it. Needs a Hermes Agent with `/api/audio/speak` and a TTS provider set on the gateway.
+- Talk hands-free, from the wave button next to the mic (a bot, not a room). It listens until you pause, sends what you said, reads the reply aloud, and listens again. Two quiet turns, × or Escape end it. While a reply is being read, the mic button cuts it short and listens. If the gateway has no text-to-speech set, the reply stays on screen and the loop keeps listening.
 - Memory › Edit rewrites one memory in place, starting from its whole text. Save refuses an empty memory or a line with only `§` (which would split it in two), and when the bot's memory would grow past its limit, the draft stays so it can be shortened. Opening another memory keeps the edit open, Escape cancels only the edit, and if the memory changed on the gateway meanwhile the list reloads. The new text counts from the next conversation.
 - Edit bot > Tools: each action that is on opens its providers under its row (Brave, Tavily, DuckDuckGo or Nous for web search, Browserbase or a local browser for automation, and so on), each with its readiness. Picking one goes to the gateway at once (`PUT /api/tools/toolsets/{name}/provider`), and the provider in use asks for its missing keys right there (`PUT /api/tools/toolsets/{name}/env`); a key already set can be replaced, and closing with a typed key that was not saved asks first. A Nous sign-in or an install step points to the action's page in Hermes.
+
+### Fixed
+
+- The sign-in page scrolls on a short window, so Sign in stays reachable when the card is taller than the screen, and its fields stay inside the card. A long note, such as the diagnostics log path, no longer widens the form past the card's edge.
 
 ## [0.17.0] - 2026-12-18
 
@@ -577,7 +585,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.0...v0.16.1
