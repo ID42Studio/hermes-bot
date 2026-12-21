@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Modal } from "./modal";
 import { PendingButton, PendingNote, useSlowFlag } from "./pending-action";
 import { ColorSwatches } from "./swatches";
@@ -10,6 +10,7 @@ import type { KeysApi } from "./keys-section";
 import { BotAccess, type AccessApi } from "./bot-access";
 import { StatusChip } from "./integration-row";
 import { openExternal } from "./open-external";
+import { ActionProviders, type ActionProvidersApi } from "./action-providers";
 import { labelFor } from "./app-shared";
 import { profileNameField } from "../bots/edit";
 import {
@@ -68,6 +69,10 @@ export function EditBotDialog(props: {
   keys: KeysApi;
   /** The web app's Skills page, where skills are installed and archived. Empty hides the link. */
   skillsUrl?: string;
+  /** One action's providers and their keys. */
+  providers?: ActionProvidersApi;
+  /** The Hermes Agent's Actions page for this bot, for sign-ins and installs. */
+  actionsUrl?: string;
   /** The gateway calls behind the Access tab. */
   access: AccessApi;
   /** A new value opens the Access tab; 0 leaves the dialog on Profile. */
@@ -101,6 +106,8 @@ export function EditBotDialog(props: {
   );
   /** Set by an action's "Add the key": Access shows only Keys until its Back. */
   const [keysOnly, setKeysOnly] = useState(false);
+  /** The action whose providers are open under its row. */
+  const [openAction, setOpenAction] = useState("");
   useEffect(() => {
     if (tab !== "access") setKeysOnly(false);
   }, [tab]);
@@ -227,7 +234,11 @@ export function EditBotDialog(props: {
 
   const mode = saveMode(tab, { profile: profileChanged, soul: personaChanged });
   const profileReady = profileChanged && !nameError;
+  // A key typed under an action's provider but not saved yet also counts.
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const keyDraft = Object.values(keyDrafts).some((value) => value.trim() !== "");
   const dirty = profileChanged || personaChanged;
+  const unsaved = dirty || keyDraft;
   const canSave =
     phase !== "saving" && (profileReady || personaChanged) && !(profileChanged && nameError);
 
@@ -281,7 +292,7 @@ export function EditBotDialog(props: {
 
   const requestClose = () => {
     if (phase === "saving") return;
-    if (dirty) {
+    if (unsaved) {
       setConfirmDiscard(true);
       return;
     }
@@ -304,7 +315,7 @@ export function EditBotDialog(props: {
       props.onReveal?.();
       return false;
     }
-    if (dirty) {
+    if (unsaved) {
       setConfirmDiscard(true);
       props.onReveal?.();
       return false;
@@ -331,6 +342,19 @@ export function EditBotDialog(props: {
     : [];
   const currentModel = catalog.find((item) => item.id === model);
   const renaming = !isDefault && name.trim() !== props.profile.name;
+
+  const reloadToolsets = () => {
+    void props
+      .onLoadSettings()
+      .then((next) =>
+        setSettings((current) => (current ? { ...current, toolsets: next.toolsets } : current)),
+      )
+      .catch(() => undefined);
+  };
+  const openKeys = () => {
+    setKeysOnly(true);
+    setTab("access");
+  };
 
   const form = (
     <div className="edit-sheet">
@@ -368,7 +392,8 @@ export function EditBotDialog(props: {
       {confirmDiscard ? (
         <div className="edit-body" data-testid="confirm-discard">
           <h3>{t("bot.discardTitle")}</h3>
-          <p className="note">{t("bot.discardBody")}</p>
+          {dirty ? <p className="note">{t("bot.discardBody")}</p> : null}
+          {keyDraft ? <p className="note">{t("provider.discardKey")}</p> : null}
         </div>
       ) : confirmDelete ? (
         <div className="edit-body" data-testid="confirm-delete-bot">
@@ -451,14 +476,7 @@ export function EditBotDialog(props: {
                 onKeysBack={() => {
                   setTab("tools");
                   // A key saved meanwhile can make an action ready.
-                  void props
-                    .onLoadSettings()
-                    .then((next) =>
-                      setSettings((current) =>
-                        current ? { ...current, toolsets: next.toolsets } : current,
-                      ),
-                    )
-                    .catch(() => undefined);
+                  reloadToolsets();
                 }}
                 servers={settings ? settings.servers : null}
                 onServers={(next) =>
@@ -628,79 +646,111 @@ export function EditBotDialog(props: {
                           const missing = needsKey(toolset);
                           const detail = toolset.description || toolset.tools.join(", ");
                           return (
-                            <div
-                              className={missing ? "tool-row needs-key" : "tool-row"}
-                              key={toolset.name}
-                              data-testid={`toolset-row-${toolset.name}`}
-                            >
-                              <span>
-                                <strong>
-                                  {toolset.label || toolset.name}
-                                  {missing ? (
-                                    <StatusChip
-                                      tone="warn"
-                                      label={t("bot.toolsetNeedsKey")}
-                                      testId={`toolset-needs-key-${toolset.name}`}
-                                    />
+                            <Fragment key={toolset.name}>
+                              <div
+                                className={missing ? "tool-row needs-key" : "tool-row"}
+                                data-testid={`toolset-row-${toolset.name}`}
+                              >
+                                <span>
+                                  <strong>
+                                    {toolset.label || toolset.name}
+                                    {missing ? (
+                                      <StatusChip
+                                        tone="warn"
+                                        label={t("bot.toolsetNeedsKey")}
+                                        testId={`toolset-needs-key-${toolset.name}`}
+                                      />
+                                    ) : null}
+                                  </strong>
+                                  {detail ? <small>{detail}</small> : null}
+                                  {missing && !props.providers ? (
+                                    <button
+                                      type="button"
+                                      className="quiet small tool-row-key"
+                                      data-testid={`toolset-add-key-${toolset.name}`}
+                                      onClick={openKeys}
+                                    >
+                                      {t("bot.toolsetAddKey")}
+                                    </button>
                                   ) : null}
-                                </strong>
-                                {detail ? <small>{detail}</small> : null}
-                                {missing ? (
-                                  <button
-                                    type="button"
-                                    className="quiet small tool-row-key"
-                                    data-testid={`toolset-add-key-${toolset.name}`}
-                                    onClick={() => {
-                                      setKeysOnly(true);
-                                      setTab("access");
-                                    }}
-                                  >
-                                    {t("bot.toolsetAddKey")}
-                                  </button>
-                                ) : null}
-                              </span>
-                              <button
-                                type="button"
-                                className={toolset.enabled ? "switch on" : "switch"}
-                                role="switch"
-                                aria-checked={toolset.enabled}
-                                aria-label={toolset.label || toolset.name}
-                                data-testid={`toolset-${toolset.name}`}
-                                onClick={() => {
-                                  const enabled = !toolset.enabled;
-                                  void props
-                                    .onToggleToolset(toolset.name, enabled)
-                                    .then(() => {
-                                      setSettings((current) =>
-                                        current
-                                          ? {
-                                              ...current,
-                                              toolsets: current.toolsets.map((row) =>
-                                                row.name === toolset.name
-                                                  ? { ...row, enabled }
-                                                  : row,
+                                  {props.providers && toolset.enabled ? (
+                                    <button
+                                      type="button"
+                                      className="quiet small tool-row-key"
+                                      aria-expanded={openAction === toolset.name}
+                                      data-testid={`toolset-providers-${toolset.name}`}
+                                      onClick={() => {
+                                        setKeyDrafts({});
+                                        setOpenAction((current) =>
+                                          current === toolset.name ? "" : toolset.name,
+                                        );
+                                      }}
+                                    >
+                                      {t(
+                                        openAction === toolset.name
+                                          ? "provider.close"
+                                          : missing
+                                            ? "bot.toolsetAddKey"
+                                            : "provider.open",
+                                      )}
+                                    </button>
+                                  ) : null}
+                                </span>
+                                <button
+                                  type="button"
+                                  className={toolset.enabled ? "switch on" : "switch"}
+                                  role="switch"
+                                  aria-checked={toolset.enabled}
+                                  aria-label={toolset.label || toolset.name}
+                                  data-testid={`toolset-${toolset.name}`}
+                                  onClick={() => {
+                                    const enabled = !toolset.enabled;
+                                    void props
+                                      .onToggleToolset(toolset.name, enabled)
+                                      .then(() => {
+                                        setSettings((current) =>
+                                          current
+                                            ? {
+                                                ...current,
+                                                toolsets: current.toolsets.map((row) =>
+                                                  row.name === toolset.name
+                                                    ? { ...row, enabled }
+                                                    : row,
+                                                ),
+                                              }
+                                            : current,
+                                        );
+                                        if (enabled) {
+                                          // The gateway works out again whether the action has its keys.
+                                          void props
+                                            .onLoadSettings()
+                                            .then((next) =>
+                                              setSettings((current) =>
+                                                current
+                                                  ? { ...current, toolsets: next.toolsets }
+                                                  : current,
                                               ),
-                                            }
-                                          : current,
-                                      );
-                                      if (enabled) {
-                                        // The gateway works out again whether the action has its keys.
-                                        void props
-                                          .onLoadSettings()
-                                          .then((next) =>
-                                            setSettings((current) =>
-                                              current
-                                                ? { ...current, toolsets: next.toolsets }
-                                                : current,
-                                            ),
-                                          )
-                                          .catch(() => undefined);
-                                      }
-                                    })
-                                    .catch(fail);
-                                }}
-                              />
-                            </div>
+                                            )
+                                            .catch(() => undefined);
+                                        }
+                                      })
+                                      .catch(fail);
+                                  }}
+                                />
+                              </div>
+                              {props.providers && toolset.enabled && openAction === toolset.name ? (
+                                <ActionProviders
+                                  t={t}
+                                  api={props.providers}
+                                  toolset={toolset.name}
+                                  agentUrl={props.actionsUrl ?? ""}
+                                  onChanged={reloadToolsets}
+                                  onOpenKeys={openKeys}
+                                  draft={keyDrafts}
+                                  onDraft={setKeyDrafts}
+                                />
+                              ) : null}
+                            </Fragment>
                           );
                         })}
                         <h3>{t("bot.skills")}</h3>
@@ -848,7 +898,12 @@ export function EditBotDialog(props: {
       <footer className="choices edit-footer" hidden={childScreen}>
         {confirmDiscard ? (
           <>
-            <button type="button" className="quiet" onClick={() => setConfirmDiscard(false)}>
+            <button
+              type="button"
+              className="quiet"
+              data-testid="keep-editing"
+              onClick={() => setConfirmDiscard(false)}
+            >
               {t("bot.keepEditing")}
             </button>
             <button

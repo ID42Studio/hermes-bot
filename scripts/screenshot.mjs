@@ -815,7 +815,7 @@ async function shotReadmeAccess(cdp, sessionId) {
   );
 }
 
-/** Edit bot: Actions with a missing key, then Access > Keys and its forms. */
+/** Edit bot: Actions with a missing key, their providers and keys, then Access > Keys. */
 async function shotKeys(cdp, sessionId) {
   const dir =
     process.env.HERMES_SHOT_DIR ?? new URL("../docs/screenshots/keys/", import.meta.url).pathname;
@@ -864,17 +864,65 @@ async function shotKeys(cdp, sessionId) {
   await size(1280, 860, false);
   await openTools();
   await shot(cdp, sessionId, file("01-desktop-acoes"));
-  await click("toolset-add-key-browser");
-  await waitFor(cdp, sessionId, has("keys-row-BROWSERBASE_API_KEY"));
-  await delay(700);
-  await shot(cdp, sessionId, file("02-desktop-chaves"));
-  await click("keys-set-BROWSERBASE_API_KEY");
-  await waitFor(cdp, sessionId, has("keys-form"));
-  await type("keys-value", "bb_live_example");
+  await click("toolset-providers-web");
+  await waitFor(cdp, sessionId, has("provider-key-BRAVE_API_KEY"));
+  await delay(300);
+  await shot(cdp, sessionId, file("02-desktop-provedores-busca"));
+  await type("provider-key-BRAVE_API_KEY", "bk_live_example");
+  await click("provider-save-web-Brave Search");
+  await waitFor(cdp, sessionId, `!${has("toolset-needs-key-web")}`);
+  await delay(300);
+  await shot(cdp, sessionId, file("03-desktop-chave-salva"));
+  await click("provider-replace-BRAVE_API_KEY");
+  await waitFor(cdp, sessionId, has("provider-key-BRAVE_API_KEY"));
   await delay(200);
-  await shot(cdp, sessionId, file("03-desktop-definir-chave"));
+  await shot(cdp, sessionId, file("03b-desktop-trocar-chave"));
+  await click("provider-pick-web-Nous Subscription");
+  await waitFor(cdp, sessionId, has("provider-agent-web-Nous Subscription"));
+  await delay(300);
+  await shot(cdp, sessionId, file("04-desktop-nous"));
+  await click("provider-pick-web-Brave Search");
+  await waitFor(cdp, sessionId, `!${has("provider-agent-web-Nous Subscription")}`);
+  await click("toolset-providers-browser");
+  await waitFor(cdp, sessionId, has("provider-key-BROWSERBASE_API_KEY"));
+  await delay(300);
+  await shot(cdp, sessionId, file("05-desktop-provedores-navegador"));
+  // A typed key that was not saved stops the panel from closing until you choose.
+  await type("provider-key-BROWSERBASE_API_KEY", "bb_live_example");
+  await click("panel-close");
+  await waitFor(cdp, sessionId, has("confirm-discard"));
+  await delay(200);
+  await shot(cdp, sessionId, file("05b-desktop-descartar-chave"));
+  await click("keep-editing");
+  await waitFor(
+    cdp,
+    sessionId,
+    `document.querySelector('[data-testid="provider-key-BROWSERBASE_API_KEY"]')?.value === "bb_live_example"`,
+  );
+  await click("toolset-providers-browser");
+  await click("toolset-providers-browser");
+  await waitFor(cdp, sessionId, has("provider-key-BROWSERBASE_API_KEY"));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
+  await delay(400);
+  await shot(cdp, sessionId, file("06-desktop-escuro-provedores"));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'light'");
+  await click("settings-access");
+  await waitFor(cdp, sessionId, has("keys-tools"));
+  await delay(800);
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=keys-section]').scrollIntoView({ block: 'start' })",
+  );
+  await delay(300);
+  await shot(cdp, sessionId, file("07-desktop-chaves"));
+  await click("keys-set-TAVILY_API_KEY");
+  await waitFor(cdp, sessionId, has("keys-form"));
+  await type("keys-value", "tvly_live_example");
+  await delay(200);
+  await shot(cdp, sessionId, file("07b-desktop-definir-chave"));
   await click("keys-save");
-  await waitFor(cdp, sessionId, has("keys-saved-BROWSERBASE_API_KEY"));
+  await waitFor(cdp, sessionId, has("keys-saved-TAVILY_API_KEY"));
   await click("keys-add");
   await waitFor(cdp, sessionId, has("keys-name"));
   await type("keys-name", "openai_api_key");
@@ -887,39 +935,24 @@ async function shotKeys(cdp, sessionId) {
     "document.querySelector('[data-testid=keys-form]').scrollIntoView({ block: 'center' })",
   );
   await delay(200);
-  await shot(cdp, sessionId, file("04-desktop-chave-personalizada"));
+  await shot(cdp, sessionId, file("07c-desktop-chave-personalizada"));
   await type("keys-name", "MY_SCRIPT_TOKEN");
   await click("keys-save");
   await waitFor(cdp, sessionId, has("keys-row-MY_SCRIPT_TOKEN"));
-  await click("keys-back");
-  await waitFor(
-    cdp,
-    sessionId,
-    `${has("toolset-browser")} && !${has("toolset-needs-key-browser")}`,
-  );
-  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
-  await delay(400);
-  await shot(cdp, sessionId, file("05-desktop-escuro-acoes"));
-  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'light'");
   await click("panel-close");
   await size(390, 844, true);
   await delay(400);
-  await waitFor(cdp, sessionId, has("account-menu"));
-  await click("account-menu");
-  await waitFor(cdp, sessionId, has("account-settings"));
-  await click("account-settings");
-  await waitFor(cdp, sessionId, has("settings-access"));
-  await click("settings-access");
-  await waitFor(cdp, sessionId, has("access-jump-keys"));
-  await waitFor(cdp, sessionId, has("keys-tools"));
-  await delay(800);
+  await openTools();
+  await click("toolset-providers-browser");
+  await waitFor(cdp, sessionId, has("provider-key-BROWSERBASE_API_KEY"));
+  await delay(300);
   await evaluate(
     cdp,
     sessionId,
-    "document.querySelector('[data-testid=keys-section]').scrollIntoView({ block: 'start' })",
+    "document.querySelector('[data-testid=providers-browser]').scrollIntoView({ block: 'center' })",
   );
   await delay(300);
-  await shot(cdp, sessionId, file("06-celular-chaves"));
+  await shot(cdp, sessionId, file("08-celular-provedores"));
 }
 
 let failed = false;

@@ -1106,4 +1106,28 @@ export const ptBR = {
   "voice.waiting": "Esperando a resposta…",
   "voice.speaking": "Lendo a resposta…",
   "voice.interrupt": "Parar a leitura e falar",
+
+  // Provedores das ações (Editar bot > Ferramentas).
+  "provider.title": "Provedor",
+  "provider.open": "Provedor",
+  "provider.close": "Fechar",
+  "provider.inUse": "Em uso",
+  "provider.ready": "Pronto",
+  "provider.needsKeys": "Falta chave",
+  "provider.needsAuth": "Precisa entrar",
+  "provider.needsSetup": "Precisa instalar",
+  "provider.picked": "{name} agora roda esta ação.",
+  "provider.nousSignIn":
+    "Escolhido, mas ele roda pela assinatura Nous: entre na conta Nous no Hermes para funcionar.",
+  "provider.typeKey": "Digite a chave antes.",
+  "provider.keysSaved": "Chave salva. O bot passa a usar na próxima resposta.",
+  "provider.authInAgent": "A entrada na conta é feita no Hermes.",
+  "provider.setupInAgent": "Este provedor tem uma instalação que roda no Hermes.",
+  "provider.openAgent": "Abrir no Hermes",
+  "provider.none": "Esta ação não tem provedores para escolher.",
+  "provider.openKeys": "Abrir Chaves",
+  "provider.keySet": "Definida",
+  "provider.replaceKey": "Trocar",
+  "provider.discardKey":
+    "Uma chave digitada no provedor de uma ação ainda não foi salva. Descartar apaga o que foi digitado, e o gateway mantém a chave atual.",
 } as const satisfies Record<MessageKey, string>;

@@ -7,6 +7,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 ### Added
 
 - Memory › Edit rewrites one memory in place, starting from its whole text. Save refuses an empty memory or a line with only `§` (which would split it in two), and when the bot's memory would grow past its limit, the draft stays so it can be shortened. Opening another memory keeps the edit open, Escape cancels only the edit, and if the memory changed on the gateway meanwhile the list reloads. The new text counts from the next conversation.
+- Edit bot > Tools: each action that is on opens its providers under its row (Brave, Tavily, DuckDuckGo or Nous for web search, Browserbase or a local browser for automation, and so on), each with its readiness. Picking one goes to the gateway at once (`PUT /api/tools/toolsets/{name}/provider`), and the provider in use asks for its missing keys right there (`PUT /api/tools/toolsets/{name}/env`); a key already set can be replaced, and closing with a typed key that was not saved asks first. A Nous sign-in or an install step points to the action's page in Hermes.
 
 ## [0.17.0] - 2026-12-18
 

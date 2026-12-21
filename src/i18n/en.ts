@@ -1097,6 +1097,30 @@ export const en = {
   "voice.waiting": "Waiting for the reply…",
   "voice.speaking": "Reading the reply…",
   "voice.interrupt": "Stop reading and speak",
+
+  // Action providers (Edit bot > Tools).
+  "provider.title": "Provider",
+  "provider.open": "Provider",
+  "provider.close": "Close",
+  "provider.inUse": "In use",
+  "provider.ready": "Ready",
+  "provider.needsKeys": "Needs a key",
+  "provider.needsAuth": "Needs sign-in",
+  "provider.needsSetup": "Needs install",
+  "provider.picked": "{name} now runs this action.",
+  "provider.nousSignIn":
+    "Picked, but it runs through the Nous subscription: sign in to Nous in Hermes for it to work.",
+  "provider.typeKey": "Type the key first.",
+  "provider.keysSaved": "Key saved. The bot uses it from its next reply.",
+  "provider.authInAgent": "Signing in happens in Hermes.",
+  "provider.setupInAgent": "This provider has an install step that runs in Hermes.",
+  "provider.openAgent": "Open in Hermes",
+  "provider.none": "This action has no providers to choose from.",
+  "provider.openKeys": "Open Keys",
+  "provider.keySet": "Set",
+  "provider.replaceKey": "Replace",
+  "provider.discardKey":
+    "A key typed under an action's provider has not been saved. Discarding drops it; the gateway keeps its current key.",
 } as const;
 
 export type MessageKey = keyof typeof en;

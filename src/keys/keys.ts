@@ -12,6 +12,7 @@
  * `/api/env/reveal` route is not used.
  */
 
+import { refusedInBody } from "../bots/toolset-config";
 import { gatewayRest } from "../protocol/rest";
 
 export type KeyGroup = "tool" | "custom";
@@ -138,10 +139,12 @@ export async function listKeys(base: string, profile: string): Promise<KeysListi
 export async function saveKey(base: string, profile: string, key: string, value: string) {
   if (!KEY_NAME.test(key)) throw new Error("Invalid key name");
   if (!value.trim()) throw new Error("Empty value");
-  await gatewayRest(base, "PUT", envPath(profile), { key, value });
+  const refused = refusedInBody(await gatewayRest(base, "PUT", envPath(profile), { key, value }));
+  if (refused) throw refused;
 }
 
 export async function removeKey(base: string, profile: string, key: string) {
   if (!KEY_NAME.test(key)) throw new Error("Invalid key name");
-  await gatewayRest(base, "DELETE", envPath(profile), { key });
+  const refused = refusedInBody(await gatewayRest(base, "DELETE", envPath(profile), { key }));
+  if (refused) throw refused;
 }
