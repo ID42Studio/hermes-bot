@@ -7,6 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "../i18n";
 import type { MemoryApi, MemoryEntry } from "../bots/memory";
 import { MemoryPane } from "./memory-pane";
+import { installOverlayEscape, resetOverlayState, useOverlay } from "./overlays";
+
+/** The side panel around the tab: Escape closes it unless something above it takes the key. */
+function Panel(props: { api: MemoryApi; onClose: () => void }) {
+  useOverlay("tasks", true, props.onClose);
+  return <MemoryPane t={t} api={props.api} />;
+}
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -45,6 +52,8 @@ describe("Memory tab", () => {
   }
 
   beforeEach(() => {
+    resetOverlayState();
+    installOverlayEscape();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -125,6 +134,70 @@ describe("Memory tab", () => {
     expect(api.edit).toHaveBeenCalledWith("memory:memory:0:a", "Long note\nShorter now.");
     expect(find("memory-edit-input")).toBeNull();
     expect(find("memory-notice")!.textContent).toBe(t("memory.saved"));
+  });
+
+  it("keeps the editor and the draft when another memory opens", async () => {
+    const api = makeApi();
+    await render(api);
+    await click(find("memory-entry-profile")!.querySelector("button"));
+    await click(find("memory-edit"));
+    await type("memory-edit-input", "Name: Ada\nDraft in progress.");
+    // Open another memory, then go back to the one being edited.
+    await click(find("memory-entry-memory")!.querySelector("button"));
+    expect((find("memory-edit-input") as HTMLTextAreaElement).value).toBe(
+      "Name: Ada\nDraft in progress.",
+    );
+    expect(
+      find("memory-entry-profile")!.querySelector("[data-testid=memory-edit-input]"),
+    ).not.toBeNull();
+    await click(find("memory-entry-profile")!.querySelector("button"));
+    expect((find("memory-edit-input") as HTMLTextAreaElement).value).toBe(
+      "Name: Ada\nDraft in progress.",
+    );
+    await click(find("memory-edit-save"));
+    expect(api.edit).toHaveBeenCalledWith("memory:profile:1:b", "Name: Ada\nDraft in progress.");
+  });
+
+  it("reloads the list and closes the editor when the memory changed on the gateway", async () => {
+    const api = makeApi({
+      edit: vi.fn(async () => {
+        throw new Error("http|HTTP 400: memory node id is stale — refresh the graph");
+      }),
+    });
+    await render(api);
+    expect(api.load).toHaveBeenCalledTimes(1);
+    await click(find("memory-entry-profile")!.querySelector("button"));
+    await click(find("memory-edit"));
+    await type("memory-edit-input", "Name: Ada\nNew text.");
+    await click(find("memory-edit-save"));
+    expect(find("memory-error")!.textContent).toBe(t("memory.staleEdit"));
+    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(find("memory-edit-input")).toBeNull();
+  });
+
+  it("cancels only the edit on Escape and keeps the panel open", async () => {
+    const api = makeApi();
+    const onClose = vi.fn();
+    await act(async () => root.render(<Panel api={api} onClose={onClose} />));
+    await click(find("memory-entry-profile")!.querySelector("button"));
+    await click(find("memory-edit"));
+    await type("memory-edit-input", "Name: Ada\nNot saved.");
+    const escape = () =>
+      act(async () => {
+        find("memory-edit-input")!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+    await escape();
+    expect(find("memory-edit-input")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(api.edit).not.toHaveBeenCalled();
+    // With no edit open, Escape closes the panel as before.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("will not save an empty entry or one that splits in two", async () => {

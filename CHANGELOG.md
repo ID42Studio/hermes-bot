@@ -6,7 +6,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Added
 
-- Memory › Edit rewrites one memory in place, starting from its whole text. Save refuses an empty memory or a line with only `§` (which would split it in two), and when the bot's memory would grow past its limit, the draft stays so it can be shortened. The new text counts from the next conversation.
+- Memory › Edit rewrites one memory in place, starting from its whole text. Save refuses an empty memory or a line with only `§` (which would split it in two), and when the bot's memory would grow past its limit, the draft stays so it can be shortened. Opening another memory keeps the edit open, Escape cancels only the edit, and if the memory changed on the gateway meanwhile the list reloads. The new text counts from the next conversation.
 
 ## [0.17.0] - 2026-12-18
 

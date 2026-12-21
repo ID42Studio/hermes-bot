@@ -10,6 +10,7 @@ import {
   type MemorySource,
 } from "../bots/memory";
 import { FormError, PendingButton, PendingNote, usePendingAction } from "./pending-action";
+import { useOverlay } from "./overlays";
 
 type Load =
   | { kind: "loading" }
@@ -65,25 +66,52 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
 
   const describe = (error: unknown, fallback: string) => {
     const text = error instanceof Error ? error.message : String(error ?? "");
-    if (text.includes("stale")) return t("memory.stale");
+    if (isStale(error)) return t(editId ? "memory.staleEdit" : "memory.stale");
     // memory_tool's budget refusal: "Replacement would put memory at N/M chars."
     if (text.includes("Replacement would put memory")) return t("memory.tooLong");
     if (text.includes("empty memory")) return t("memory.editEmpty");
     return modalErrorText(error, t) || fallback;
   };
 
-  const run = (work: () => Promise<void>, done: () => void, refreshOnFailure = true) => {
+  /**
+   * Runs one change. A refused delete still refreshes: a stale entry is gone or
+   * moved. A refused edit keeps the list and the draft so the text can be
+   * shortened, unless the entry changed on the gateway: then the draft names an
+   * entry that no longer exists, so the editor closes and the list reloads.
+   */
+  const run = (
+    work: () => Promise<void>,
+    done: () => void,
+    refreshOnFailure = true,
+    onStale?: () => void,
+  ) => {
     setNotice("");
-    void action.run(work, t("error.http"), { describe }).then((ok) => {
+    let stale = false;
+    const tracked = async () => {
+      try {
+        await work();
+      } catch (error) {
+        stale = isStale(error);
+        throw error;
+      }
+    };
+    void action.run(tracked, t("error.http"), { describe }).then((ok) => {
       if (ok) {
         action.finish();
         done();
+      } else if (stale) {
+        onStale?.();
       }
-      // A refused delete still refreshes: a stale entry is gone or moved. A
-      // refused edit keeps the list and the draft, so the text can be shortened.
-      if (ok || refreshOnFailure) void reload();
+      if (ok || refreshOnFailure || stale) void reload();
     });
   };
+
+  const cancelEdit = () => {
+    setEditId(null);
+    action.setError("");
+  };
+  // Escape (and Android back) cancels an open edit before it closes the panel.
+  useOverlay("inline", editId !== null, cancelEdit);
 
   /** Opens the editor on the whole entry, reading it first when the card was cut. */
   const startEdit = (entry: MemoryEntry) => {
@@ -186,10 +214,7 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
                       problem={problem}
                       onDraft={setDraft}
                       onEdit={() => startEdit(entry)}
-                      onCancelEdit={() => {
-                        setEditId(null);
-                        action.setError("");
-                      }}
+                      onCancelEdit={cancelEdit}
                       onSave={() => {
                         if (problem) return;
                         run(
@@ -200,6 +225,7 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
                             setNotice(t("memory.saved"));
                           },
                           false,
+                          () => setEditId(null),
                         );
                       }}
                       onShowAll={() => showAll(entry)}
@@ -285,6 +311,12 @@ export function MemoryPane(props: { t: (key: MessageKey) => string; api: MemoryA
   );
 }
 
+/** The gateway's refusal when an entry changed since the list was drawn. */
+function isStale(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  return text.includes("stale");
+}
+
 function MemoryRow(props: {
   t: (key: MessageKey) => string;
   entry: MemoryEntry;
@@ -323,7 +355,7 @@ function MemoryRow(props: {
         <strong>{entry.title}</strong>
         {!props.open && rest ? <small>{rest}</small> : null}
       </button>
-      {props.open && props.editing ? (
+      {props.editing ? (
         <div className="memory-detail memory-edit">
           <textarea
             value={props.draft}
@@ -332,12 +364,6 @@ function MemoryRow(props: {
             aria-label={t("memory.editLabel")}
             disabled={props.busy}
             onChange={(event) => props.onDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                props.onCancelEdit();
-              }
-            }}
           />
           {props.problem === "delimiter" ? (
             <p className="note" role="alert" data-testid="memory-edit-problem">

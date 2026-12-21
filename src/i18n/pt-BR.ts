@@ -873,6 +873,8 @@ export const ptBR = {
   "memory.editDelimiter":
     "Uma linha só com § separa lembranças. Tire essa linha para manter tudo numa lembrança só.",
   "memory.slowSave": "Ainda salvando. O gateway espera o bot terminar de gravar a memória.",
+  "memory.staleEdit":
+    "Esta lembrança mudou no gateway enquanto você editava. A lista já foi atualizada; abra a lembrança de novo para editar.",
   // Fim do bloco da aba Memória.
   "onboarding.advanced": "Idioma e diagnóstico",
   "bot.shapeNote":

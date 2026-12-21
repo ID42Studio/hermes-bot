@@ -866,6 +866,8 @@ export const en = {
   "memory.editDelimiter":
     "A line with only § separates memories. Remove it to keep this as one memory.",
   "memory.slowSave": "Still saving. The gateway waits for the bot to finish writing its memory.",
+  "memory.staleEdit":
+    "This memory changed on the gateway while you were editing. The list is up to date now; open the memory again to edit it.",
   // End of the Memory tab block.
   "onboarding.advanced": "Language and diagnostics",
   "bot.shapeNote":
