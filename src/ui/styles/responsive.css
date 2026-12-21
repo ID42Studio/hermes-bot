@@ -397,7 +397,9 @@ html.phone-app .sidebar .bots > li > button strong {
 @media (max-width: 800px) {
   .onboarding {
     padding: 12px;
-    place-items: start center;
+  }
+  .onboarding > form {
+    margin: 0 auto auto;
   }
   .onboarding form {
     --modal-pad: 20px;

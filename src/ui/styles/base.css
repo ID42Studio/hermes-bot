@@ -28,12 +28,25 @@ button {
   cursor: pointer;
 }
 
-.boot,
-.onboarding {
+.boot {
   min-height: 100%;
   display: grid;
   place-items: center;
   padding: 24px;
+}
+/* The sign-in page scrolls on its own: the rounded window frame clips the
+   page, so a card taller than the window would hide its buttons. Auto margins
+   centre the card while it fits and let it start at the top once it does not. */
+.onboarding {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 48px 24px 24px;
+}
+.onboarding > form {
+  margin: auto;
+  flex: none;
 }
 
 .onboarding form,
@@ -50,6 +63,22 @@ button {
 }
 
 .onboarding .segmented.sign-in-mode {
+  margin: 0;
+}
+/* One column no wider than the card: a long note (the log path) wraps instead
+   of stretching the fields past the card's edge. */
+.onboarding form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.onboarding form > *,
+.onboarding fieldset.plain > * {
+  min-width: 0;
+}
+.onboarding .note,
+.onboarding .lead {
+  overflow-wrap: anywhere;
+}
+.onboarding .banner {
   margin: 0;
 }
 
