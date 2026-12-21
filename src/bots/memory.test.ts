@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   groupMemory,
   memoryApi,
+  memoryEditProblem,
   memoryUnsupported,
   parseMemoryGraph,
   parseMemoryProvider,
@@ -94,6 +95,7 @@ describe("bot memory", () => {
     expect(overview.entries).toHaveLength(2);
     expect(await api.read("memory:memory:0:aaa")).toBe("full text");
     await api.remove("memory:memory:0:aaa");
+    await api.edit("memory:memory:0:aaa", "  New text\n");
     await api.reset("all");
     expect(rest.mock.calls.map((call) => [call[1], call[2], call[3]])).toEqual([
       ["GET", "/api/learning/graph?profile=ada%20lovelace", undefined],
@@ -103,6 +105,11 @@ describe("bot memory", () => {
         "DELETE",
         "/api/learning/node?profile=ada%20lovelace",
         { id: "memory:memory:0:aaa", profile: "ada lovelace" },
+      ],
+      [
+        "PUT",
+        "/api/learning/node?profile=ada%20lovelace",
+        { id: "memory:memory:0:aaa", content: "New text", profile: "ada lovelace" },
       ],
       ["POST", "/api/memory/reset?profile=ada%20lovelace", { target: "all" }],
     ]);
@@ -116,6 +123,13 @@ describe("bot memory", () => {
     const overview = await memoryApi("https://gw", "ada").load();
     expect(overview).toMatchObject({ provider: "" });
     expect(overview.entries).toHaveLength(2);
+  });
+
+  it("spots an edit that cannot be saved as typed", () => {
+    expect(memoryEditProblem("  \n ")).toBe("empty");
+    expect(memoryEditProblem("One\n§\nTwo")).toBe("delimiter");
+    expect(memoryEditProblem("One\n  § \nTwo")).toBe("delimiter");
+    expect(memoryEditProblem("Costs § 12 per month")).toBeNull();
   });
 
   it("turns a refused delete into an error", async () => {
