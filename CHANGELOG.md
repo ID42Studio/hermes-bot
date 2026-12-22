@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Conversas card keeps each chat in place when you open it. The list follows pinned chats first, then the activity order from Hermes Agent, so a conversation moves up after it receives a new message.
+
 ## [0.18.1] - 2026-12-21
 
 ### Fixed

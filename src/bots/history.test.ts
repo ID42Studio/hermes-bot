@@ -19,19 +19,19 @@ import { gatewayRest } from "../protocol/rest";
 const rest = vi.mocked(gatewayRest);
 
 const rows: StoredSession[] = [
-  { id: "bot", title: "Bot Chat", preview: "oi", pinned: false, archived: false, botChat: true },
+  { id: "bot", title: "Bot Chat", preview: "hello", pinned: false, archived: false, botChat: true },
   {
     id: "a",
-    title: "Orçamento antigo",
-    preview: "valor",
+    title: "Old quote",
+    preview: "amount",
     pinned: true,
     archived: false,
     botChat: false,
   },
   {
     id: "b",
-    title: "Notas arquivadas",
-    preview: "semana",
+    title: "Archived notes",
+    preview: "week",
     pinned: false,
     archived: true,
     botChat: false,
@@ -42,17 +42,122 @@ describe("session history", () => {
   it("parses pinned and archived rows and keeps the Bot Chat first", () => {
     const parsed = parseSessions({
       sessions: [
-        { session_id: "a", title: "Orçamento antigo", preview: "valor", pinned: true },
-        { id: "b", title: "Notas arquivadas", archived: true },
+        { session_id: "a", title: "Old quote", preview: "amount", pinned: true },
+        { id: "b", title: "Archived notes", archived: true },
         { session_id: "bot", title: "Bot Chat", hidden: true },
       ],
     });
     expect(parsed.map((row) => row.id)).toEqual(["a", "b", "bot"]);
     expect(parsed[2]?.botChat).toBe(true);
-    const ordered = orderSessions(rows, "orça");
+    const ordered = orderSessions(rows, "quote");
     expect(ordered.active.map((row) => row.id)).toEqual(["a"]);
     expect(ordered.archived).toEqual([]);
     expect(orderSessions(rows, "").active.map((row) => row.id)).toEqual(["bot", "a"]);
+  });
+
+  it("reads recency timestamps from session list rows", () => {
+    const parsed = parseSessions({
+      sessions: [
+        {
+          session_id: "s1",
+          title: "Field notes",
+          last_active_at: 1_700_000_100,
+          started_at: 1_700_000_000,
+        },
+        { id: "s2", title: "Route plan", updated_at: "2026-12-02T00:00:00Z" },
+        { id: "s3", title: "Harbor log", last_message_at: 1_700_000_200_000 },
+      ],
+    });
+    expect(parsed.map((row) => row.updatedAt)).toEqual([
+      1_700_000_100_000,
+      Date.parse("2026-12-02T00:00:00Z"),
+      1_700_000_200_000,
+    ]);
+  });
+
+  it("orders pinned chats first, then by recency, and keeps server order without timestamps", () => {
+    const alpha: StoredSession = {
+      id: "alpha",
+      title: "Alpha notes",
+      preview: "",
+      pinned: false,
+      archived: false,
+      botChat: false,
+      updatedAt: 100,
+    };
+    const zeta: StoredSession = {
+      id: "zeta",
+      title: "Zeta notes",
+      preview: "",
+      pinned: false,
+      archived: false,
+      botChat: false,
+      updatedAt: 300,
+    };
+    const pinned: StoredSession = {
+      id: "pin",
+      title: "Pinned plan",
+      preview: "",
+      pinned: true,
+      archived: false,
+      botChat: false,
+      updatedAt: 50,
+    };
+    const archivedOld: StoredSession = {
+      id: "old",
+      title: "Zulu archive",
+      preview: "",
+      pinned: false,
+      archived: true,
+      botChat: false,
+      updatedAt: 10,
+    };
+    const archivedNew: StoredSession = {
+      id: "new",
+      title: "Alpha archive",
+      preview: "",
+      pinned: false,
+      archived: true,
+      botChat: false,
+      updatedAt: 20,
+    };
+    const ordered = orderSessions([alpha, zeta, pinned, archivedOld, archivedNew], "");
+    expect(ordered.active.map((row) => row.id)).toEqual(["pin", "zeta", "alpha"]);
+    expect(ordered.archived.map((row) => row.id)).toEqual(["new", "old"]);
+
+    const untitled: StoredSession[] = [
+      { id: "c", title: "Charlie", preview: "", pinned: false, archived: false, botChat: false },
+      { id: "a", title: "Alpha", preview: "", pinned: false, archived: false, botChat: false },
+      { id: "b", title: "Bravo", preview: "", pinned: true, archived: false, botChat: false },
+    ];
+    expect(orderSessions(untitled, "").active.map((row) => row.id)).toEqual(["b", "c", "a"]);
+  });
+
+  it("moves a conversation up after its recency timestamp is updated", () => {
+    const older: StoredSession = {
+      id: "older",
+      title: "Older chat",
+      preview: "",
+      pinned: false,
+      archived: false,
+      botChat: false,
+      updatedAt: 100,
+    };
+    const newer: StoredSession = {
+      id: "newer",
+      title: "Newer chat",
+      preview: "",
+      pinned: false,
+      archived: false,
+      botChat: false,
+      updatedAt: 200,
+    };
+    expect(orderSessions([older, newer], "").active.map((row) => row.id)).toEqual([
+      "newer",
+      "older",
+    ]);
+    const refreshed = orderSessions([{ ...older, updatedAt: 300 }, newer], "");
+    expect(refreshed.active.map((row) => row.id)).toEqual(["older", "newer"]);
   });
 
   it("omits expected_generation on rename and falls back to session.mutate", async () => {
@@ -142,6 +247,13 @@ describe("loadProfileSessions", () => {
     expect(mergeSessions([[row("a", "Field notes")], [row("a", "Field notes", "newer")]])).toEqual([
       row("a", "Field notes", "newer"),
     ]);
+    expect(
+      mergeSessions([
+        [{ ...row("a", "Field notes"), updatedAt: 100 }],
+        [{ ...row("a", "Field notes", "newer"), updatedAt: 250 }],
+        [{ ...row("a", "Field notes"), updatedAt: 180 }],
+      ]),
+    ).toEqual([{ ...row("a", "Field notes", "newer"), updatedAt: 250 }]);
   });
 
   it("keeps the stored page when live is refused, matching Hermes v0.23.6", async () => {

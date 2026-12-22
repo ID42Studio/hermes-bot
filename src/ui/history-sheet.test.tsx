@@ -41,6 +41,7 @@ describe("conversation card", () => {
     listEpoch?: number;
     activeId?: string | null;
     onLoad: (query: string) => Promise<StoredSession[]>;
+    onOpen?: (row: StoredSession) => void;
   }) {
     return act(async () => {
       root.render(
@@ -53,7 +54,7 @@ describe("conversation card", () => {
           activeId={props.activeId}
           onClose={() => undefined}
           onLoad={props.onLoad}
-          onOpen={() => undefined}
+          onOpen={props.onOpen ?? (() => undefined)}
           onPin={async () => undefined}
           onArchive={async () => undefined}
           onRename={async () => undefined}
@@ -141,5 +142,52 @@ describe("conversation card", () => {
     expect(find("history-load-error")).toBeNull();
     expect(find("session-n1")).not.toBeNull();
     expect(onLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it("selects a conversation without moving it to the top of the card", async () => {
+    const chats = [
+      row("n1", "Field notes"),
+      row("n2", "Route plan"),
+      row("n3", "Harbor log"),
+      row("n4", "Packing list"),
+      row("n5", "Tide chart"),
+    ];
+    const onLoad = vi.fn(async () => chats);
+    let activeId = "n1";
+    const onOpen = (session: StoredSession) => {
+      activeId = session.id;
+    };
+    const ids = () =>
+      [
+        ...host.querySelectorAll<HTMLElement>(
+          "[data-testid='history-list'] [data-testid^='session-']",
+        ),
+      ].map((node) => node.dataset.testid);
+
+    await render({ profile: "north", activeId, onLoad, onOpen });
+    expect(ids()).toEqual(["session-n1", "session-n2", "session-n3", "session-n4"]);
+    expect(find("session-n5")).toBeNull();
+
+    await act(async () => {
+      find("session-n3")!.querySelector("button")!.click();
+    });
+    await render({ profile: "north", activeId, onLoad, onOpen });
+    expect(ids()).toEqual(["session-n1", "session-n2", "session-n3", "session-n4"]);
+    expect(find("session-n3")?.querySelector("button")?.className).toContain("selected");
+    expect(find("session-n1")?.querySelector("button")?.className).not.toContain("selected");
+
+    await act(async () => {
+      [...host.querySelectorAll("button")]
+        .find((button) => button.textContent === "Show more")!
+        .click();
+    });
+    expect(ids()).toEqual(["session-n1", "session-n2", "session-n3", "session-n4", "session-n5"]);
+
+    await act(async () => {
+      find("session-n5")!.querySelector("button")!.click();
+    });
+    await render({ profile: "north", activeId, onLoad, onOpen });
+    expect(ids()).toEqual(["session-n1", "session-n2", "session-n3", "session-n4", "session-n5"]);
+    expect(find("session-n5")?.querySelector("button")?.className).toContain("selected");
   });
 });
