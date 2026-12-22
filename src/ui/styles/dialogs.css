@@ -581,10 +581,16 @@ button.quiet.danger-text {
   height: 16px;
   color: var(--text-faint);
 }
+/* One column no wider than the sheet: a long note (the log path) wraps instead
+   of stretching the section past the edge. */
 .settings-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
+}
+.settings-page .note {
+  overflow-wrap: anywhere;
 }
 /* Settings > General > Keyboard shortcuts: groups of "what · keys" rows. */
 .shortcut-sheet section {
