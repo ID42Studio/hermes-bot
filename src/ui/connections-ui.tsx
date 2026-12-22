@@ -3,6 +3,7 @@ import type { SavedConnection } from "../connections";
 import type { MessageKey } from "../i18n";
 import { hostOf } from "./app-shared";
 import { ConnectionMark, named } from "./gateways-ui";
+import { PlusIcon } from "./icons";
 import { StatusChip } from "./integration-row";
 import { Menu } from "./menu";
 
@@ -212,7 +213,19 @@ export function ConnectionsSection(props: {
   const inFile = props.connections.some((item) => item.in_file && !item.signed_out);
   return (
     <section className="gateways-section connections-section" data-testid="connections-section">
-      <h3 className="form-section">{t("connections.title")}</h3>
+      <div className="connections-head">
+        <h3>{t("connections.title")}</h3>
+        <button
+          type="button"
+          className="quiet small"
+          data-testid="connections-new"
+          disabled={props.disabled}
+          onClick={props.onNew}
+        >
+          <PlusIcon />
+          {t("connections.add")}
+        </button>
+      </div>
       {inFile ? (
         <p className="notice" role="status" data-testid="connections-in-file">
           {t("connections.inFileNote")}
@@ -235,15 +248,6 @@ export function ConnectionsSection(props: {
           />
         ))}
       </ul>
-      <button
-        type="button"
-        className="quiet small"
-        data-testid="connections-new"
-        disabled={props.disabled}
-        onClick={props.onNew}
-      >
-        {t("connections.new")}
-      </button>
       <p className="note">{t("connections.note")}</p>
     </section>
   );

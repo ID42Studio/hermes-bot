@@ -338,3 +338,45 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Settings > Account and connections: two sections, Account and Connections,
+   each a heading (with its add button), the card or list, then the note. */
+.connections-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.connections-section + .connections-section {
+  margin-top: 6px;
+}
+.connections-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.connections-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.connections-head button.small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  flex: none;
+}
+.connections-head button.small svg {
+  width: 14px;
+  height: 14px;
+}
+.connections-section > .note {
+  margin: 0;
+}

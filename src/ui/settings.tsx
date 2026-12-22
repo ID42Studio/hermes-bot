@@ -306,38 +306,43 @@ export function Settings(props: {
       <div className="settings-page" data-testid="settings-account">
         {book && props.connections ? (
           <>
-            <div className="settings-signed-in" data-testid="settings-signed-in">
-              <span>
-                <strong>{cloud ? t("onboarding.modeCloud") : props.username}</strong>
-                <small>{host}</small>
-              </span>
-              {cloud ? (
+            <section className="connections-section">
+              <div className="connections-head">
+                <h3>{t("settings.account")}</h3>
+              </div>
+              <div className="settings-signed-in" data-testid="settings-signed-in">
+                <span>
+                  <strong>{cloud ? t("onboarding.modeCloud") : props.username}</strong>
+                  <small>{host}</small>
+                </span>
+                {cloud ? (
+                  <button
+                    type="button"
+                    className="quiet small"
+                    data-testid="settings-cloud-again"
+                    disabled={busy}
+                    onClick={() =>
+                      void action.run(async () => {
+                        const result = await props.onCloudSignIn(props.serverUrl);
+                        if (result === "cancelled") action.finish();
+                      }, t("error.http"))
+                    }
+                  >
+                    {t("settings.cloudAgain")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="quiet small"
-                  data-testid="settings-cloud-again"
+                  data-testid="settings-sign-out"
                   disabled={busy}
-                  onClick={() =>
-                    void action.run(async () => {
-                      const result = await props.onCloudSignIn(props.serverUrl);
-                      if (result === "cancelled") action.finish();
-                    }, t("error.http"))
-                  }
+                  onClick={props.connections.onSignOut}
                 >
-                  {t("settings.cloudAgain")}
+                  {t("nav.logout")}
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className="quiet small"
-                data-testid="settings-sign-out"
-                disabled={busy}
-                onClick={props.connections.onSignOut}
-              >
-                {t("nav.logout")}
-              </button>
-            </div>
-            <p className="note">{t("settings.accountChange")}</p>
+              </div>
+              <p className="note">{t("settings.accountChange")}</p>
+            </section>
             <ConnectionsSection
               t={t}
               connections={props.connections.book.connections}
