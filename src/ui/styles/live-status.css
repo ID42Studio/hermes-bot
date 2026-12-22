@@ -24,8 +24,8 @@
 .transcript,
 .live-status {
   /* Chat status mark. The stage is filled, and the path paints 24/32 of it
-     (~36px), matching Grok Bot's avatar above the composer. */
-  --chat-avatar: 48px;
+     (~27px), about 75% of the sidebar mark. */
+  --chat-avatar: 36px;
   --chat-avatar-gap: 8px;
 }
 .live-status {
@@ -250,11 +250,12 @@
     color: var(--text-muted);
   }
 }
-/* Phone uses the same 48px stage as desktop. The inline size is 48px, and
-   this rule still wins over it. A narrow desktop window keeps 48px too. */
+/* Phone status mark. A 42px stage paints about 32px, about 75% of the 42px
+   phone sidebar mark. Desktop, including a narrow window, keeps 36px. The
+   inline size is 36px, so the phone rule has to win over it. */
 html.phone-app .transcript,
 html.phone-app .live-status {
-  --chat-avatar: 48px;
+  --chat-avatar: 42px;
 }
 html.phone-app .live-status .avatar-stage,
 html.phone-app .live-status .bot-avatar {

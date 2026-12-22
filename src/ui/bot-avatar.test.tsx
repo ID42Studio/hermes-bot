@@ -126,8 +126,8 @@ describe("chat avatar motion", () => {
     expect(pose).not.toMatch(/position:\s*(relative|absolute)/);
   });
 
-  it("draws the chat status avatar at 48px with an 8px gap", () => {
-    expect(CHAT_AVATAR_PX).toBe(48);
+  it("draws the chat status avatar at 36px with an 8px gap", () => {
+    expect(CHAT_AVATAR_PX).toBe(36);
     expect(CHAT_AVATAR_GAP_PX).toBe(8);
     const face = { profile: { name: "porto" }, color: "#4842b7", label: "Porto" };
     const renderStatus = (unified: boolean) => {
@@ -149,24 +149,24 @@ describe("chat avatar motion", () => {
     renderStatus(true);
     const unified = host.querySelector(".live-status .bot-avatar");
     expect(unified).toBeInstanceOf(HTMLElement);
-    expect((unified as HTMLElement).style.width).toBe("48px");
-    expect((unified as HTMLElement).style.height).toBe("48px");
-    expect((unified as HTMLElement).style.getPropertyValue("--size")).toBe("48px");
+    expect((unified as HTMLElement).style.width).toBe("36px");
+    expect((unified as HTMLElement).style.height).toBe("36px");
+    expect((unified as HTMLElement).style.getPropertyValue("--size")).toBe("36px");
 
     renderStatus(false);
     const room = host.querySelector(".live-status .bot-avatar");
     expect(room).toBeInstanceOf(HTMLElement);
-    expect((room as HTMLElement).style.width).toBe("48px");
-    expect((room as HTMLElement).style.height).toBe("48px");
+    expect((room as HTMLElement).style.width).toBe("36px");
+    expect((room as HTMLElement).style.height).toBe("36px");
 
     const css = readStyles();
-    expect(css).toContain("--chat-avatar: 48px");
+    expect(css).toContain("--chat-avatar: 36px");
     expect(css).toContain("--chat-avatar-gap: 8px");
     expect(css).toContain(
-      "html.phone-app .transcript,\nhtml.phone-app .live-status {\n  --chat-avatar: 48px;\n}",
+      "html.phone-app .transcript,\nhtml.phone-app .live-status {\n  --chat-avatar: 42px;\n}",
     );
     expect(css).toContain("width: var(--chat-avatar) !important;");
-    expect(css).not.toMatch(/@media \(max-width: 800px\) \{[^}]*--chat-avatar: 48px/);
+    expect(css).not.toMatch(/@media \(max-width: 800px\) \{[^}]*--chat-avatar: 42px/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
     const row = css.match(/\.live-status p \{[^}]+\}/)?.[0] ?? "";
     expect(row).toContain("height: var(--chat-avatar)");

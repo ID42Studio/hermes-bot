@@ -25,9 +25,9 @@ import type { MessageKey } from "../i18n";
 import { BotAvatar } from "./bot-avatar";
 
 /** Drawn chat avatar beside a status line, in CSS pixels. The row matches it.
- *  The shape path fills 24/32 of the view, so a 48px stage paints about 36px.
- *  Desktop and the phone app share this size. */
-export const CHAT_AVATAR_PX = 48;
+ *  The shape path fills 24/32 of the view, so a 36px stage paints about 27px,
+ *  about 75% of the 36px sidebar mark. The phone app overrides this to 42px. */
+export const CHAT_AVATAR_PX = 36;
 
 /** Space between that avatar and the status text. */
 export const CHAT_AVATAR_GAP_PX = 8;
