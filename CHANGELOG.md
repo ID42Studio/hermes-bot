@@ -4,9 +4,15 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-22
+
+### Changed
+
+- Sidebar bot avatars are larger: a 48px stage on desktop and 56px on the phone. The chat status avatar above the composer is about 75% of that mark, 36px on desktop and 42px on the phone.
+
 ### Fixed
 
-- The Conversas card keeps each chat in place when you open it. The list follows pinned chats first, then the activity order from Hermes Agent, so a conversation moves up after it receives a new message.
+- The Conversas card keeps each chat in place when you open it. The list follows pinned chats first, then recency from Hermes Agent, and keeps the gateway order when timestamps are absent. A conversation moves up after it receives a new message.
 
 ## [0.18.1] - 2026-12-21
 
@@ -597,7 +603,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.2...HEAD
+[0.18.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.2...v0.17.0
