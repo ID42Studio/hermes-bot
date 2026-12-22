@@ -4,10 +4,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-21
+
 ### Fixed
 
 - Settings › General stays inside its window with diagnostics on. The log path wraps instead of pushing the language and theme pickers, the switches and the shortcuts row past the right edge.
 - The Conversas card in a bot's side panel loads that bot's chats again when you switch bots, when the connection comes back, and when a chat is created or changed on the gateway. A failed load says what went wrong and offers Try again, instead of claiming the bot has no chats. Chats that are open on the gateway are listed with the stored history.
+- Settings › Account and connections: the "+ New connection" button now sits beside the Connections heading with a plus icon and no ellipsis, and Account and Connections are spaced as two matching sections.
 
 ## [0.18.0] - 2026-12-21
 
@@ -590,7 +593,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.16.1...v0.16.2
