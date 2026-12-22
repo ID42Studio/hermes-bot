@@ -8,6 +8,8 @@ export interface StoredSession {
   pinned: boolean;
   archived: boolean;
   botChat: boolean;
+  /** Recency in milliseconds, when the gateway sent a timestamp. */
+  updatedAt?: number;
 }
 
 export interface SessionRpc {
@@ -27,8 +29,50 @@ export interface MutateFences {
 
 const BOT_CHAT = "Bot Chat";
 
+/** Activity fields first, then creation stamps used as a fallback. */
+const RECENCY_KEYS = [
+  "last_active_at",
+  "last_active",
+  "last_message_at",
+  "updated_at",
+  "timestamp",
+  "started_at",
+  "created_at",
+] as const;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Unix seconds stay below 1e12; values at or above that are already milliseconds. */
+function timestampMs(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value < 1e12 ? Math.round(value * 1000) : Math.round(value);
+  }
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (!text) return undefined;
+  const numeric = Number(text);
+  if (Number.isFinite(numeric) && numeric > 0) {
+    return numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
+  }
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function sessionRecency(row: Record<string, unknown>): number | undefined {
+  let latest: number | undefined;
+  for (const key of RECENCY_KEYS) {
+    const ms = timestampMs(row[key]);
+    if (ms != null && (latest == null || ms > latest)) latest = ms;
+  }
+  return latest;
+}
+
+function laterStamp(left?: number, right?: number): number | undefined {
+  if (left == null) return right;
+  if (right == null) return left;
+  return Math.max(left, right);
 }
 
 export function parseSessions(payload: unknown): StoredSession[] {
@@ -42,6 +86,7 @@ export function parseSessions(payload: unknown): StoredSession[] {
     const id = String(row.session_id ?? row.id ?? "").trim();
     if (!id) return [];
     const title = String(row.title ?? "").trim() || "Conversa";
+    const updatedAt = sessionRecency(row);
     return [
       {
         id,
@@ -50,6 +95,7 @@ export function parseSessions(payload: unknown): StoredSession[] {
         pinned: row.pinned === true,
         archived: row.archived === true,
         botChat: title === BOT_CHAT,
+        ...(updatedAt != null ? { updatedAt } : {}),
       },
     ];
   });
@@ -67,11 +113,12 @@ export function orderSessions(
       )
     : rows;
   const rank = (row: StoredSession) => (row.botChat ? 0 : row.pinned ? 1 : 2);
+  const byRecency = (a: StoredSession, b: StoredSession) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
   return {
     active: matched
       .filter((row) => !row.archived)
-      .sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)),
-    archived: matched.filter((row) => row.archived).sort((a, b) => a.title.localeCompare(b.title)),
+      .sort((a, b) => rank(a) - rank(b) || byRecency(a, b)),
+    archived: matched.filter((row) => row.archived).sort(byRecency),
   };
 }
 
@@ -193,6 +240,7 @@ export function mergeSessions(pages: StoredSession[][]): StoredSession[] {
         continue;
       }
       const title = blankTitle(row.title) ? prev.title : row.title;
+      const updatedAt = laterStamp(prev.updatedAt, row.updatedAt);
       byId.set(row.id, {
         id: row.id,
         title,
@@ -200,6 +248,7 @@ export function mergeSessions(pages: StoredSession[][]): StoredSession[] {
         pinned: prev.pinned || row.pinned,
         archived: prev.archived || row.archived,
         botChat: prev.botChat || row.botChat,
+        ...(updatedAt != null ? { updatedAt } : {}),
       });
     }
   }

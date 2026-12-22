@@ -47,6 +47,7 @@ const PROFILES = [
 ];
 
 function session(id, title, rows, extra = {}) {
+  const startedAt = typeof extra.started_at === "number" ? extra.started_at : Date.now() / 1000;
   return {
     id,
     title,
@@ -61,8 +62,9 @@ function session(id, title, rows, extra = {}) {
     submissions: new Map(),
     openRequest: null,
     cancel: null,
-    started_at: Date.now() / 1000,
     ...extra,
+    started_at: startedAt,
+    last_active_at: typeof extra.last_active_at === "number" ? extra.last_active_at : startedAt,
   };
 }
 
@@ -448,7 +450,7 @@ function listRow(row, withReply) {
     title: row.title,
     source: "gui",
     started_at: row.started_at,
-    last_active_at: row.started_at,
+    last_active_at: row.last_active_at ?? row.started_at,
     message_count: row.messages.length,
     running: row.running,
     preview: row.preview,
@@ -1726,12 +1728,12 @@ async function handleAdmin(req, res, state, url, path) {
           .toLowerCase()
           .includes(q),
     );
-    sendJson(res, 200, { sessions: rows.map((row) => listRow(row, false)) });
+    sendJson(res, 200, { sessions: byActivity(rows).map((row) => listRow(row, false)) });
     return true;
   }
   if (method === "GET" && path === "/api/sessions") {
     const rows = state.sessions[profile] ?? [];
-    sendJson(res, 200, { sessions: rows.map((row) => listRow(row, false)) });
+    sendJson(res, 200, { sessions: byActivity(rows).map((row) => listRow(row, false)) });
     return true;
   }
   const exportMatch = path.match(/^\/api\/sessions\/([^/]+)\/export$/);
@@ -2659,6 +2661,18 @@ function broadcast(state, event) {
   for (const socket of state.sockets) {
     if (socket.readyState === 1) socket.send(frame);
   }
+}
+
+function byActivity(rows) {
+  return [...rows].sort(
+    (left, right) =>
+      (right.last_active_at ?? right.started_at ?? 0) -
+      (left.last_active_at ?? left.started_at ?? 0),
+  );
+}
+
+function noteSessionsChanged(state, profile) {
+  broadcast(state, { type: "sessions.changed", payload: { profiles: [profile] } });
 }
 
 function emit(state, row, type, payload) {
@@ -3630,7 +3644,7 @@ async function handleRpc(ws, frame, state, answers) {
     return;
   }
   if (method === "session.most_recent") {
-    const rows = [...(state.sessions[profile] ?? [])].sort((a, b) => b.started_at - a.started_at);
+    const rows = byActivity(state.sessions[profile] ?? []);
     const newest = rows[0];
     ok(ws, id, newest ? { session_id: newest.id, title: newest.title } : { session_id: null });
     return;
@@ -3659,7 +3673,7 @@ async function handleRpc(ws, frame, state, answers) {
     }
     const withReply = params.picker === true && !title;
     ok(ws, id, {
-      sessions: rows.map((row) => listRow(row, withReply)),
+      sessions: byActivity(rows).map((row) => listRow(row, withReply)),
       scope: title ? "stored" : scope,
       next_cursor: null,
     });
@@ -3831,6 +3845,7 @@ async function handleRpc(ws, frame, state, answers) {
       hidden: params.hidden === true,
     });
     (state.sessions[profile] ??= []).unshift(row);
+    noteSessionsChanged(state, profile);
     ok(ws, id, snapshot(row, state.todos[row.id]));
     return;
   }
@@ -4056,6 +4071,8 @@ async function runTurn(ws, state, answers, row, text) {
   row.generation = (row.generation || 0) + 1;
   row.messages.push({ role: "user", text, row_id: row.messages.length + 1 });
   row.preview = text;
+  row.last_active_at = Date.now() / 1000;
+  noteSessionsChanged(state, profileOf(state, row));
   emit(state, row, "message.start", {});
   if (cancel.cancelled) return finishInterrupted(state, row);
 

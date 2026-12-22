@@ -19,7 +19,7 @@ export function HistorySheet(props: {
   onCreate?: (title: string) => Promise<void>;
   /** Render inside the side panel instead of a modal. */
   embedded?: boolean;
-  /** Compact card: a few conversations, the open one first. */
+  /** Compact card: a few conversations in list order. */
   card?: boolean;
   activeId?: string | null;
   /** Profile whose chats this sheet is showing. A change reloads the list. */
@@ -291,9 +291,7 @@ export function HistorySheet(props: {
   if (props.card) {
     const preview = 4;
     const active = ordered.active;
-    const current = active.find((row) => row.id === props.activeId);
-    const ranked = current ? [current, ...active.filter((row) => row.id !== current.id)] : active;
-    const shown = moreChats ? ranked : ranked.slice(0, preview);
+    const shown = moreChats ? active : active.slice(0, preview);
     return (
       <section className="info-card" data-testid="history-sheet">
         <header className="info-card-head">
@@ -347,7 +345,7 @@ export function HistorySheet(props: {
             </li>
           ))}
         </ul>
-        {ranked.length > preview ? (
+        {active.length > preview ? (
           <button
             type="button"
             className="text-more"
