@@ -912,6 +912,7 @@ export const ptBR = {
   "account.whereConnection": "Conexão “{name}”",
   "account.whereGateway": "Gateway “{name}”",
   "connections.new": "Nova conexão…",
+  "connections.add": "Nova conexão",
   "connections.title": "Conexões",
   "connections.note":
     "Cada conexão é um host Hermes com login próprio. Os gateways de um host ficam em Ajustes › Gateway.",
