@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RpcError } from "../protocol/frames";
 import {
   fencesFromResume,
+  loadProfileSessions,
+  mergeSessions,
   mutateParams,
   orderSessions,
   parseSessions,
@@ -10,6 +12,11 @@ import {
   type SessionRpc,
   type StoredSession,
 } from "./history";
+
+vi.mock("../protocol/rest", () => ({ gatewayRest: vi.fn() }));
+import { gatewayRest } from "../protocol/rest";
+
+const rest = vi.mocked(gatewayRest);
 
 const rows: StoredSession[] = [
   { id: "bot", title: "Bot Chat", preview: "oi", pinned: false, archived: false, botChat: true },
@@ -95,5 +102,90 @@ describe("session history", () => {
     expect(sessionMethodRefused(new RpcError({ code: 4001, message: "invalid_params" }))).toBe(
       true,
     );
+  });
+});
+
+const base = "http://127.0.0.1:8642";
+
+function row(id: string, title: string, preview = ""): StoredSession {
+  return { id, title, preview, pinned: false, archived: false, botChat: title === "Bot Chat" };
+}
+
+function rpc(handler: (method: string, params: Record<string, unknown>) => unknown): SessionRpc {
+  return {
+    async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+      const result = handler(method, params);
+      if (result instanceof Error) throw result;
+      return result as T;
+    },
+  };
+}
+
+describe("loadProfileSessions", () => {
+  afterEach(() => rest.mockReset());
+
+  it("merges open chats into a stored page and does not call REST", async () => {
+    const calls: string[] = [];
+    const client = rpc((_method, params) => {
+      calls.push(String(params.scope));
+      if (params.scope === "live") {
+        return { sessions: [{ session_id: "live-1", title: "Field notes", preview: "open" }] };
+      }
+      return {
+        sessions: [{ session_id: "stored-1", title: "Route plan", preview: "saved", pinned: true }],
+      };
+    });
+    const listed = await loadProfileSessions(client, base, "north", "");
+    expect(calls).toEqual(["stored", "live"]);
+    expect(listed.map((item) => item.id)).toEqual(["stored-1", "live-1"]);
+    expect(rest).not.toHaveBeenCalled();
+    expect(mergeSessions([[row("a", "Field notes")], [row("a", "Field notes", "newer")]])).toEqual([
+      row("a", "Field notes", "newer"),
+    ]);
+  });
+
+  it("keeps the stored page when live is refused, matching Hermes v0.23.6", async () => {
+    const client = rpc((_method, params) => {
+      if (params.scope === "live") {
+        throw new RpcError({ code: -32602, message: 'session.list requires scope "stored"' });
+      }
+      return { sessions: [{ session_id: "stored-1", title: "Route plan" }] };
+    });
+    const listed = await loadProfileSessions(client, base, "north", "");
+    expect(listed.map((item) => item.title)).toEqual(["Route plan"]);
+    expect(rest).not.toHaveBeenCalled();
+  });
+
+  it("reads REST history when the stored page is empty and keeps live rows if REST fails", async () => {
+    const client = rpc((_method, params) => {
+      if (params.scope === "live") {
+        return { sessions: [{ session_id: "live-1", title: "Field notes" }] };
+      }
+      return { sessions: [] };
+    });
+    rest.mockResolvedValueOnce({
+      sessions: [
+        { id: "rest-1", title: "Route plan", preview: "from rest" },
+        { id: "live-1", title: "Field notes", preview: "from rest" },
+      ],
+    });
+    const listed = await loadProfileSessions(client, base, "north", "");
+    expect(rest).toHaveBeenCalledWith(base, "GET", "/api/sessions?profile=north&limit=100");
+    expect(listed.map((item) => [item.id, item.preview])).toEqual([
+      ["live-1", "from rest"],
+      ["rest-1", "from rest"],
+    ]);
+
+    rest.mockRejectedValueOnce(new Error("http|HTTP 503: busy"));
+    const liveOnly = await loadProfileSessions(client, base, "north", "");
+    expect(liveOnly.map((item) => item.id)).toEqual(["live-1"]);
+  });
+
+  it("surfaces a failed load when every page is empty or refused", async () => {
+    const client = rpc(() => {
+      throw new RpcError({ code: -32601, message: "unknown_method" });
+    });
+    rest.mockRejectedValueOnce(new Error("http|HTTP 503: busy"));
+    await expect(loadProfileSessions(client, base, "north", "")).rejects.toThrow(/503/);
   });
 });

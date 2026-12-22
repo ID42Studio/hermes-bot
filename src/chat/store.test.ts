@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { GatewayEvent } from "../protocol/frames";
-import { isTaskEvent, openEventStore, routeEvent, turnReply, type StorePorts } from "./store";
+import {
+  isTaskEvent,
+  openEventStore,
+  routeEvent,
+  sessionListAffects,
+  turnReply,
+  type StorePorts,
+} from "./store";
 
 const OPEN_SESSION = "s-open";
 
@@ -18,6 +25,7 @@ function recorder(context: Context = { surface: "bot", sessionId: OPEN_SESSION, 
     notePolicy: (event) => seen.push(`policy:${event.session_id}`),
     noteWork: (event) => seen.push(`work:${event.session_id}`),
     cronChanged: () => seen.push("cron"),
+    sessionsChanged: (event) => seen.push(`sessions:${event.payload?.profiles ?? "all"}`),
     task: (event) => seen.push(`task:${event.type}`),
     roomsChanged: (ids, relevant) => seen.push(`rooms:${ids?.join(",") ?? "all"}:${relevant}`),
     turnComplete: (id, text) => seen.push(`complete:${id}:${text}`),
@@ -36,6 +44,22 @@ describe("routing a gateway frame", () => {
     const { ports, seen } = recorder();
     routeEvent(frame({ type: "cron.changed" }), ports);
     expect(seen).toEqual(["cron"]);
+  });
+
+  it("refreshes the conversation list for the named profile and ignores the others", () => {
+    const { ports, seen } = recorder();
+    const event = frame({
+      type: "sessions.changed",
+      payload: { profiles: ["north"], changes: [{ profile: "north", session_ids: ["s-1"] }] },
+    });
+    routeEvent(event, ports);
+    expect(seen).toEqual(["sessions:north"]);
+    expect(sessionListAffects(event, "north")).toBe(true);
+    expect(sessionListAffects(event, "south")).toBe(false);
+    expect(sessionListAffects(frame({ type: "sessions.changed" }), "north")).toBe(true);
+    expect(sessionListAffects(frame({ type: "sessions.changed", payload: {} }), "north")).toBe(
+      true,
+    );
   });
 
   it("notes the policy fence on any frame that carries a session, then routes on", () => {

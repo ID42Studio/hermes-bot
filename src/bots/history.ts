@@ -178,6 +178,65 @@ export async function runSessionChange(
   }
 }
 
+function blankTitle(title: string): boolean {
+  return !title.trim() || title === "Conversa";
+}
+
+/** Keep one row per id. A later page fills a blank title or preview and never clears a flag. */
+export function mergeSessions(pages: StoredSession[][]): StoredSession[] {
+  const byId = new Map<string, StoredSession>();
+  for (const page of pages) {
+    for (const row of page) {
+      const prev = byId.get(row.id);
+      if (!prev) {
+        byId.set(row.id, row);
+        continue;
+      }
+      const title = blankTitle(row.title) ? prev.title : row.title;
+      byId.set(row.id, {
+        id: row.id,
+        title,
+        preview: row.preview || prev.preview,
+        pinned: prev.pinned || row.pinned,
+        archived: prev.archived || row.archived,
+        botChat: prev.botChat || row.botChat,
+      });
+    }
+  }
+  return [...byId.values()];
+}
+
+function matching(rows: StoredSession[], query: string): StoredSession[] {
+  const needle = query.trim();
+  if (!needle) return rows;
+  const ordered = orderSessions(rows, needle);
+  return ordered.active.concat(ordered.archived);
+}
+
+async function listByScope(
+  client: SessionRpc,
+  profile: string,
+  scope: "stored" | "live",
+): Promise<StoredSession[]> {
+  const listed = await client.request("session.list", {
+    profile,
+    scope,
+    include_hidden: true,
+    limit: 100,
+  });
+  return parseSessions(listed);
+}
+
+/**
+ * Chats for one profile.
+ *
+ * `scope: "stored"` is the history page on Hermes v0.23.6. A dashboard socket is
+ * not the native reader, so that page is empty even when the profile has history,
+ * and open chats live on `scope: "live"`. When the stored page is missing or empty,
+ * REST `/api/sessions` is the same history the desktop sidebar reads. A gateway
+ * that only serves `stored` (the v0.23.6 mock) refuses `live`; that refusal keeps
+ * the stored rows.
+ */
 export async function loadProfileSessions(
   client: SessionRpc | null,
   base: string,
@@ -197,28 +256,33 @@ export async function loadProfileSessions(
       // Search can fall back to the stored page filtered on the client.
     }
   }
+  let stored: StoredSession[] | null = null;
+  let live: StoredSession[] | null = null;
   if (client) {
     try {
-      const listed = await client.request("session.list", {
-        profile,
-        scope: "stored",
-        include_hidden: true,
-        limit: 100,
-      });
-      const rows = parseSessions(listed);
-      return needle
-        ? orderSessions(rows, needle).active.concat(orderSessions(rows, needle).archived)
-        : rows;
+      stored = await listByScope(client, profile, "stored");
     } catch (error) {
       if (!sessionMethodRefused(error)) throw error;
     }
+    try {
+      live = await listByScope(client, profile, "live");
+    } catch (error) {
+      if (stored === null && !sessionMethodRefused(error)) throw error;
+    }
   }
-  const listed = await gatewayRest(
-    base,
-    "GET",
-    `/api/sessions?profile=${encodeURIComponent(profile)}&limit=100`,
-  );
-  return parseSessions(listed);
+  const rpc = mergeSessions([stored ?? [], live ?? []]);
+  if (stored && stored.length > 0) return matching(rpc, needle);
+  try {
+    const listed = await gatewayRest(
+      base,
+      "GET",
+      `/api/sessions?profile=${encodeURIComponent(profile)}&limit=100`,
+    );
+    return matching(mergeSessions([rpc, parseSessions(listed)]), needle);
+  } catch (error) {
+    if (rpc.length > 0) return matching(rpc, needle);
+    throw error;
+  }
 }
 
 export async function exportSessionText(

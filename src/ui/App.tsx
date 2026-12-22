@@ -986,9 +986,12 @@ export function App() {
                             <HistorySheet
                               card
                               t={t}
+                              profile={chat.profile}
+                              connected={chat.status === "open"}
+                              listEpoch={chat.sessionListEpoch}
                               onClose={closePanel}
                               activeId={chat.sessionId}
-                              onLoad={(query) => chat.loadHistory(query)}
+                              onLoad={(query) => chat.loadHistory(query, chat.profile)}
                               onOpen={(row) => {
                                 void chat.openStoredSession(row);
                               }}

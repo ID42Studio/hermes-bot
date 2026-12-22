@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Conversas card in a bot's side panel loads that bot's chats again when you switch bots, when the connection comes back, and when a chat is created or changed on the gateway. A failed load says what went wrong and offers Try again, instead of claiming the bot has no chats. Chats that are open on the gateway are listed with the stored history.
+
 ## [0.18.0] - 2026-12-21
 
 ### Added

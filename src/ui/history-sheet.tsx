@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { modalErrorText } from "../bots/edit-dialog";
 import { Modal, ModalHead } from "./modal";
 import { PlusIcon } from "./icons";
@@ -22,33 +22,96 @@ export function HistorySheet(props: {
   /** Compact card: a few conversations, the open one first. */
   card?: boolean;
   activeId?: string | null;
+  /** Profile whose chats this sheet is showing. A change reloads the list. */
+  profile?: string;
+  /** False while the gateway socket is down. The list loads once it is open. */
+  connected?: boolean;
+  /** Increments when the gateway reports `sessions.changed` for this profile. */
+  listEpoch?: number;
 }) {
   const { t } = props;
+  const profile = props.profile ?? "";
+  const connected = props.connected !== false;
+  const listEpoch = props.listEpoch ?? 0;
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<StoredSession[]>([]);
   const [notice, setNotice] = useState("");
   const [renameId, setRenameId] = useState<string | null>(null);
   const [rename, setRename] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
+  const [loading, setLoading] = useState(connected);
   const action = usePendingAction();
+  const setLoadError = action.setError;
   const createAction = usePendingAction();
   const busy = action.pending || createAction.pending;
   const ordered = orderSessions(rows, "");
+  const showEmpty =
+    !loading && !action.error && ordered.active.length === 0 && ordered.archived.length === 0;
   const [moreChats, setMoreChats] = useState(false);
+  const generation = useRef(0);
+  const shownProfile = useRef(profile);
+  const queryRef = useRef(query);
+  const rowsRef = useRef(rows);
+  const seenProfile = useRef<string | null>(null);
+  const loadedProfile = useRef<string | null>(null);
+  /** One follow-up load per profile and active id, so a missing id cannot loop. */
+  const followedActive = useRef<string | null>(null);
+  queryRef.current = query;
+  rowsRef.current = rows;
 
-  const reload = (next = query) => {
+  const reload = (next = queryRef.current) => {
+    const id = ++generation.current;
+    const asked = shownProfile.current;
+    setLoading(true);
     void props
       .onLoad(next)
-      .then(setRows)
+      .then((loaded) => {
+        if (id !== generation.current || asked !== shownProfile.current) return;
+        loadedProfile.current = asked;
+        setRows(loaded);
+        setLoadError("");
+        setLoading(false);
+        setLoadTick((tick) => tick + 1);
+      })
       .catch((failure: unknown) => {
-        action.setError(modalErrorText(failure, t));
+        if (id !== generation.current || asked !== shownProfile.current) return;
+        setLoadError(modalErrorText(failure, t));
+        setLoading(false);
       });
   };
 
   useEffect(() => {
+    shownProfile.current = profile;
+    if (!connected) {
+      setLoading(false);
+      return () => {
+        generation.current += 1;
+      };
+    }
+    if (seenProfile.current !== null && seenProfile.current !== profile) {
+      setRows([]);
+      setLoadError("");
+      loadedProfile.current = null;
+      followedActive.current = null;
+    }
+    seenProfile.current = profile;
     reload("");
-    // The sheet loads the profile's sessions once, then again when the search changes.
-  }, []);
+    return () => {
+      generation.current += 1;
+    };
+  }, [profile, connected, listEpoch]);
+
+  useEffect(() => {
+    if (!connected) return;
+    const active = props.activeId;
+    if (!active || loadedProfile.current !== profile) return;
+    if (rowsRef.current.some((row) => row.id === active)) return;
+    const mark = `${profile}:${active}`;
+    if (followedActive.current === mark) return;
+    followedActive.current = mark;
+    reload();
+  }, [props.activeId, connected, profile, loadTick]);
 
   const act = (work: Promise<void>, done?: () => void) => {
     if (busy) return;
@@ -142,9 +205,7 @@ export function HistorySheet(props: {
           }}
         />
       </label>
-      {ordered.active.length === 0 && ordered.archived.length === 0 ? (
-        <p className="note">{t("history.empty")}</p>
-      ) : null}
+      {showEmpty ? <p className="note">{t("history.empty")}</p> : null}
       <ul className="history-list" data-testid="history-list">
         {ordered.active.map((row) => (
           <SessionRow
@@ -257,8 +318,17 @@ export function HistorySheet(props: {
           testId="history-new-status"
         />
         <FormError text={createAction.error} testId="history-new-error" />
-        {ranked.length === 0 && ordered.archived.length === 0 ? (
-          <p className="note">{t("history.empty")}</p>
+        {action.error ? (
+          <p className="banner" role="alert" data-testid="history-load-error">
+            {action.error}{" "}
+            <button type="button" data-testid="history-load-retry" onClick={() => reload()}>
+              {t("history.retry")}
+            </button>
+          </p>
+        ) : showEmpty ? (
+          <p className="note" data-testid="history-empty">
+            {t("history.empty")}
+          </p>
         ) : null}
         <ul className="history-list" data-testid="history-list">
           {shown.map((row) => (

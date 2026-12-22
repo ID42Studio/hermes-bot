@@ -164,6 +164,20 @@
 .library-pane .note {
   margin: 0;
 }
+.info-card .banner {
+  margin: 0 0 8px;
+}
+.info-card .banner button {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .text-more {
   width: 100%;
   margin-top: 8px;
