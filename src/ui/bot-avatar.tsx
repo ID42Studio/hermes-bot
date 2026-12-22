@@ -9,6 +9,10 @@ import {
 import type { AvatarVisual } from "../bots/avatar-state";
 import { avatarClock, paintAvatarClock } from "./avatar-motion";
 
+/** Sidebar stage. The shape path fills 24/32 of the view, so a 48px stage
+ * paints about 36px — the height of the name plus the preview line. */
+export const SIDEBAR_AVATAR_PX = 48;
+
 interface AvatarProps {
   profile: ProfileAppearance;
   color: string;

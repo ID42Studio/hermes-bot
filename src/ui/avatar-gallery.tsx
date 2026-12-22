@@ -7,7 +7,7 @@ import {
   type AvatarVisual,
 } from "../bots/avatar-state";
 import { translate, type MessageKey } from "../i18n";
-import { BotAvatar } from "./bot-avatar";
+import { BotAvatar, SIDEBAR_AVATAR_PX } from "./bot-avatar";
 import { LiveStatus } from "./live-status";
 
 /** Fictional roster used only by the dev gallery and the state screenshots. */
@@ -90,6 +90,7 @@ function DemoRows(props: { t: (key: MessageKey) => string; connected: boolean })
                 color={demo.color}
                 label={demo.id}
                 visual={demo.visual}
+                size={SIDEBAR_AVATAR_PX}
                 interactive={props.connected}
               />
               <span>

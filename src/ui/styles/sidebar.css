@@ -40,10 +40,10 @@
 }
 .bots button > span.avatar-stage {
   flex: none;
-  width: var(--size, 36px);
-  height: var(--size, 36px);
-  min-width: var(--size, 36px);
-  max-width: var(--size, 36px);
+  width: var(--size, 48px);
+  height: var(--size, 48px);
+  min-width: var(--size, 48px);
+  max-width: var(--size, 48px);
 }
 .bots small {
   display: block;
@@ -111,6 +111,13 @@
   padding: 10px 12px;
   min-height: 56px;
   overflow: visible;
+}
+/* The 48px stage needs a little more row than the old 36px mark. */
+.bots .bot-main,
+.bots > li > button {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  min-height: 64px;
 }
 /* The shape has no tile, so center it on the name and the preview line. */
 .bots .bot-main {
@@ -465,6 +472,7 @@
 .sidebar .ghost:active {
   background: var(--border-strong);
 }
+/* Room marks match the painted bot shape (24/32 of the 48px stage). */
 .bots i,
 .room-mark {
   width: 36px;

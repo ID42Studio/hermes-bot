@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "../i18n";
 import { avatarClock } from "./avatar-motion";
-import { BotAvatar } from "./bot-avatar";
+import { BotAvatar, SIDEBAR_AVATAR_PX } from "./bot-avatar";
 import { CHAT_AVATAR_GAP_PX, CHAT_AVATAR_PX, LiveStatus } from "./live-status";
 
 /** styles.css with its @import lines replaced by the files they name, in order. */
@@ -36,7 +36,7 @@ function Harness(props: { tick: number; extra?: boolean }) {
         color="#4842b7"
         label="Porto"
         visual="working"
-        size={36}
+        size={SIDEBAR_AVATAR_PX}
         testId="side-avatar"
       />
       {props.extra ? (
@@ -184,5 +184,45 @@ describe("chat avatar motion", () => {
     expect(mark).not.toContain("0.84");
     expect(css).toContain("min-height: var(--chat-avatar)");
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+  });
+
+  it("draws the sidebar avatar at 48px so the painted mark fills the two-line row", () => {
+    expect(SIDEBAR_AVATAR_PX).toBe(48);
+    act(() => {
+      root.render(
+        <BotAvatar
+          profile={{ name: "porto" }}
+          color="#4842b7"
+          label="Porto"
+          visual="idle"
+          size={SIDEBAR_AVATAR_PX}
+          testId="sidebar-avatar"
+        />,
+      );
+    });
+    const mark = host.querySelector('[data-testid="sidebar-avatar"]');
+    expect(mark).toBeInstanceOf(HTMLElement);
+    expect((mark as HTMLElement).style.width).toBe("48px");
+    expect((mark as HTMLElement).style.height).toBe("48px");
+    expect((mark as HTMLElement).style.getPropertyValue("--size")).toBe("48px");
+
+    const css = readStyles();
+    const fill =
+      css.match(
+        /\.bots \.avatar-flat,\n\.bots \.avatar-breathing,\n\.bots \.avatar-hover \{[^}]+\}/,
+      )?.[0] ?? "";
+    expect(fill).toContain("width: var(--size, 48px)");
+    expect(fill).toContain("height: var(--size, 48px)");
+    expect(fill).not.toContain("0.84");
+    const halo = css.match(/\.bots \.avatar-halo \{[^}]+\}/)?.[0] ?? "";
+    expect(halo).toContain("inset: 0");
+    expect(halo).toContain("width: 100%");
+    expect(css).toContain(
+      ".sidebar .bots button > span.avatar-stage {\n    --size: 56px !important;",
+    );
+    expect(css).toContain(
+      "html.phone-app .sidebar .bots button > span.avatar-stage {\n  --size: 56px !important;",
+    );
+    expect(css).toMatch(/\.bots \.avatar-flat[\s\S]*overflow: visible/);
   });
 });
