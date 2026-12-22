@@ -139,7 +139,7 @@ import {
   type ShownPrompt,
 } from "../chat/clarify";
 import { botMark, changedSince, roomMark } from "../gateway-news";
-import { openEventStore } from "../chat/store";
+import { openEventStore, sessionListAffects } from "../chat/store";
 import { useConnection } from "./useConnection";
 
 export interface ProfileRow {
@@ -210,8 +210,7 @@ export function useChat() {
     document.documentElement.lang = locale;
   }, [locale]);
   const [actionError, setActionError] = useState("");
-  // The callbacks below are declared further down; the link calls them only
-  // after this render, once they exist.
+  // The callbacks below are declared further down; the link calls them after this render.
   const link = useConnection({
     createClient: () => createClient(),
     afterAttach: (client) => afterAttach(client),
@@ -278,6 +277,7 @@ export function useChat() {
   const lastPromptRef = useRef("");
   const [tasksOpen, setTasksOpenState] = useState(readSidePanelOpen);
   const tasksOpenRef = useRef(tasksOpen);
+  const [sessionListEpoch, setSessionListEpoch] = useState(0);
   const [ownedSessions, setOwnedSessions] = useState<string[]>([]);
   const [taskProfile, setTaskProfileState] = useState<string | null>(null);
   const taskProfileRef = useRef<string | null>(null);
@@ -962,6 +962,9 @@ export function useChat() {
         const owner = taskProfileRef.current || profileRef.current;
         if (active && tasksOpenRef.current) void loadPanel(active, owner, sessionForProfile(owner));
       },
+      sessionsChanged: (event) => {
+        if (sessionListAffects(event, profileRef.current)) setSessionListEpoch((n) => n + 1);
+      },
       task: (event) => {
         busyRef.current = true;
         setBoard((current) =>
@@ -1096,10 +1099,6 @@ export function useChat() {
   }, []);
 
   const lastProfileSyncRef = useRef(0);
-  /**
-   * Read the bot list again, quietly. A bot made elsewhere, or one whose create
-   * reply was lost, shows up without restarting the app.
-   */
   const syncProfileList = useCallback(
     async (client: HermesClient) => {
       const now = Date.now();
@@ -1799,6 +1798,7 @@ export function useChat() {
     avatarColors,
     profile,
     sessionId,
+    sessionListEpoch,
     surface,
     roomsEnabled: roomsEnabledFlag,
     roomsSupport,

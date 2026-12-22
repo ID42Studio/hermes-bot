@@ -37,6 +37,8 @@ export interface StorePorts {
    */
   noteWork(event: GatewayEvent): void;
   cronChanged(): void;
+  /** `sessions.changed`: a profile's stored chats were written. */
+  sessionsChanged(event: GatewayEvent): void;
   task(event: GatewayEvent): void;
   /** `relevant` is true when the room on screen is one of the changed rooms. */
   roomsChanged(ids: string[] | null, relevant: boolean): void;
@@ -88,6 +90,11 @@ export function routeEvent(event: GatewayEvent, ports: StorePorts): void {
     return;
   }
 
+  if (event.type === "sessions.changed") {
+    ports.sessionsChanged(event);
+    return;
+  }
+
   if (isTaskEvent(event)) ports.task(event);
 
   if (event.type === "groups.changed") {
@@ -129,6 +136,29 @@ export function routeEvent(event: GatewayEvent, ports: StorePorts): void {
  * Subscribe `ports` to a client. Returns the unsubscribe, so the caller can
  * drop the fan-out without tearing down the socket.
  */
+function profileNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((name): name is string => typeof name === "string" && name.length > 0);
+}
+
+/**
+ * Whether `sessions.changed` is about this profile.
+ * A notice with no profile list is the legacy full refresh and applies to every profile.
+ */
+export function sessionListAffects(event: GatewayEvent, profile: string): boolean {
+  if (event.type !== "sessions.changed" || !profile) return false;
+  const payload = event.payload;
+  const names = new Set(profileNames(payload?.profiles));
+  if (Array.isArray(payload?.changes)) {
+    for (const change of payload.changes) {
+      if (!change || typeof change !== "object" || Array.isArray(change)) continue;
+      const name = (change as { profile?: unknown }).profile;
+      if (typeof name === "string" && name) names.add(name);
+    }
+  }
+  return names.size === 0 || names.has(profile);
+}
+
 export function openEventStore(client: StoreClient, ports: StorePorts): () => void {
   return client.onEvent((event) => routeEvent(event, ports));
 }

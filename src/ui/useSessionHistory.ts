@@ -65,8 +65,13 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
   }, [noteAction, openProfileChat]);
 
   const loadHistory = useCallback(
-    async (query: string) => {
-      return loadProfileSessions(clientRef.current, gatewayBase(), profileRef.current, query);
+    async (query: string, profile?: string) => {
+      return loadProfileSessions(
+        clientRef.current,
+        gatewayBase(),
+        profile ?? profileRef.current,
+        query,
+      );
     },
     [gatewayBase],
   );
