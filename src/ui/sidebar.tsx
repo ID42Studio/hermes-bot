@@ -9,7 +9,7 @@ import type { ColorBook } from "../bots/colors";
 import { gatewayColor, type HostGateways } from "../gateways";
 import { allGateways, ConnectionMark, GatewayDot, named } from "./gateways-ui";
 import { switchTargets, type SavedConnection } from "../connections";
-import { BotAvatar } from "./bot-avatar";
+import { BotAvatar, SIDEBAR_AVATAR_PX } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
 import { GROUP_MAX_LENGTH, botGroup, groupRoster } from "../bots/groups";
 import type { MessageKey } from "../i18n";
@@ -255,6 +255,7 @@ export function Sidebar(props: {
                     color={colorFor(profile, props.serverUrl, props.avatarColors)}
                     label={labelFor(profile)}
                     visual={props.visuals[profile.name] ?? "idle"}
+                    size={SIDEBAR_AVATAR_PX}
                     interactive={
                       props.connected && canFollowPointer(props.visuals[profile.name] ?? "idle")
                     }

@@ -254,11 +254,11 @@
     min-width: 56px !important;
     max-width: 56px !important;
   }
-  /* Same drawn size as a bot shape, which fills 84% of its 56px stage. */
+  /* Same painted size as a bot shape: the path fills 24/32 of the 56px stage. */
   .sidebar .room-mark {
-    width: 48px;
-    height: 48px;
-    margin: 0 4px;
+    width: 42px;
+    height: 42px;
+    margin: 0 7px;
     font-size: var(--fs-phone-mark);
   }
   .sidebar .bots .bot-main,
@@ -375,9 +375,9 @@ html.phone-app .sidebar .bots button > span.avatar-stage {
   max-width: 56px !important;
 }
 html.phone-app .sidebar .room-mark {
-  width: 48px;
-  height: 48px;
-  margin: 0 4px;
+  width: 42px;
+  height: 42px;
+  margin: 0 7px;
   font-size: var(--fs-phone-mark);
 }
 html.phone-app .sidebar .bots .bot-main,

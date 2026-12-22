@@ -23,9 +23,9 @@
 }
 .transcript,
 .live-status {
-  /* Visible chat mark. The shared shape is otherwise 84% of --size (~17px in a
-     20px stage). Here the stage and the drawn mark are both this size. */
-  --chat-avatar: 24px;
+  /* Chat status mark. The stage is filled, and the path paints 24/32 of it
+     (~27px), about 75% of the sidebar mark. */
+  --chat-avatar: 36px;
   --chat-avatar-gap: 8px;
 }
 .live-status {
@@ -61,7 +61,7 @@
 }
 .transcript > .transcript-tail[data-mode="answer"],
 .transcript > .transcript-tail[data-mode="both"] {
-  min-height: 34px;
+  min-height: var(--chat-avatar);
 }
 .transcript > .transcript-tail:has(.table-scroll),
 .transcript > .transcript-tail:has(.inline-preview),
@@ -122,12 +122,17 @@
   max-width: var(--chat-avatar);
   flex: none;
 }
-/* Fill the 24px stage. The global 84% inset would shrink the mark back to ~20px. */
+/* Fill the stage. The global 84% inset would shrink the painted mark. */
 .live-status .avatar-flat,
 .live-status .avatar-breathing,
 .live-status .avatar-hover {
   width: var(--chat-avatar);
   height: var(--chat-avatar);
+}
+.live-status .avatar-halo {
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .live-phrase {
   display: grid;
@@ -245,13 +250,12 @@
     color: var(--text-muted);
   }
 }
-/* Phone status mark. The shape path fills 24/32 of the stage, so a 24px stage
-   draws about 18px. A 32px stage draws about 24px, the size of the reference
-   phone status avatar. Desktop, including a narrow window, keeps 24px. The
-   inline size is 24px, so the phone rule has to win over it. */
+/* Phone status mark. A 42px stage paints about 32px, about 75% of the 42px
+   phone sidebar mark. Desktop, including a narrow window, keeps 36px. The
+   inline size is 36px, so the phone rule has to win over it. */
 html.phone-app .transcript,
 html.phone-app .live-status {
-  --chat-avatar: 32px;
+  --chat-avatar: 42px;
 }
 html.phone-app .live-status .avatar-stage,
 html.phone-app .live-status .bot-avatar {
