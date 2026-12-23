@@ -35,6 +35,11 @@
   gap: 6px;
   margin: 10px 0 4px;
   max-width: min(100%, 680px);
+  animation: live-status-in 220ms ease;
+}
+.live-status[data-leave="true"] {
+  animation: live-status-out 220ms ease forwards;
+  pointer-events: none;
 }
 /* One reserved row. The reply and the status share it, so neither one mounts above the other. */
 .transcript > .transcript-tail {
@@ -72,6 +77,11 @@
 }
 .transcript > .transcript-tail[data-mode="idle"] {
   display: none;
+}
+.transcript > .transcript-tail[data-mode="status"]:not(:has(.live-status)) {
+  display: none;
+  min-height: 0;
+  margin: 0;
 }
 .transcript-tail .live-status {
   flex: none;
@@ -125,7 +135,8 @@
 /* Fill the stage. The global 84% inset would shrink the painted mark. */
 .live-status .avatar-flat,
 .live-status .avatar-breathing,
-.live-status .avatar-hover {
+.live-status .avatar-hover,
+.live-status .avatar-alive {
   width: var(--chat-avatar);
   height: var(--chat-avatar);
 }
@@ -196,6 +207,26 @@
     background-position: -150% 0;
   }
 }
+@keyframes live-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes live-status-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
 .live-status .elapsed {
   color: var(--text-faint);
   font-size: var(--fs-sm);
@@ -238,6 +269,8 @@
   color: var(--danger);
 }
 @media (prefers-reduced-motion: reduce) {
+  .live-status,
+  .live-status[data-leave="true"],
   .live-status .bot-avatar,
   .live-phrase > span {
     animation: none;

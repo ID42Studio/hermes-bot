@@ -13,7 +13,7 @@
   height: auto;
   border: 1px solid var(--border);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
 }
 .avatar-shot[data-shot="offline"] {
   width: 282px;
@@ -63,7 +63,7 @@
   color: var(--text-2);
   font-weight: 650;
 }
-/* One frame of the look-around, held so a screenshot can show the tilt has no tile. */
+/* One frame of the elastic stretch, held so a screenshot can show the blob has no tile. */
 .avatar-shot[data-shot="chat-tilt"] .avatar-breathe,
 .avatar-shot[data-shot="chat-tilt"] .avatar-gaze {
   animation: none !important;
@@ -71,7 +71,7 @@
 }
 .avatar-shot[data-shot="chat-tilt"] .avatar-pose {
   animation: none !important;
-  transform: rotateX(9deg) rotateY(24deg) rotateZ(6deg) !important;
+  transform: translateX(2.5px) scaleX(1.12) scaleY(0.92) skewX(-4.2deg) !important;
 }
 .indicator-gallery {
   min-height: 100%;

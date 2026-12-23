@@ -133,21 +133,19 @@ export function RoomTranscript(props: {
             }}
           />
         ))}
-        {slots.length > 0 || replayed.work.subagentIds.length > 0 || replayed.work.processes > 0 ? (
-          <div className="transcript-tail" data-mode="status" data-testid="transcript-tail">
-            <LiveStatus
-              t={props.t}
-              slots={slots}
-              work={replayed.work}
-              meters={replayed.meters}
-              faces={props.faces}
-              face={props.face}
-              visuals={props.visuals}
-              connected={props.connected}
-              locale={props.locale}
-            />
-          </div>
-        ) : null}
+        <div className="transcript-tail" data-mode="status" data-testid="transcript-tail">
+          <LiveStatus
+            t={props.t}
+            slots={slots}
+            work={replayed.work}
+            meters={replayed.meters}
+            faces={props.faces}
+            face={props.face}
+            visuals={props.visuals}
+            connected={props.connected}
+            locale={props.locale}
+          />
+        </div>
         {props.prompts.map((prompt) => (
           <PromptCard
             key={String(prompt.request.id)}
@@ -467,7 +465,7 @@ export function Transcript(props: {
                     }}
                   />
                 ) : null}
-                {mode === "status" || mode === "both" ? statusNode : null}
+                {statusNode}
               </div>
             );
           }
@@ -496,7 +494,7 @@ export function Transcript(props: {
             </p>
           );
         })}
-        {statusOn && !draftHoldsRow ? (
+        {!draftHoldsRow ? (
           <div className="transcript-tail" data-mode="status" data-testid="transcript-tail">
             {statusNode}
           </div>

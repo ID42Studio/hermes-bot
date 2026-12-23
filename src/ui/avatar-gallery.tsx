@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { AVATAR_SHAPES, type ProfileAppearance } from "../bots/avatar";
 import { AVATAR_GROUPS, AVATAR_GROUP_KEY } from "../bots/avatar-shapes";
 import {
@@ -105,6 +106,36 @@ function DemoRows(props: { t: (key: MessageKey) => string; connected: boolean })
   );
 }
 
+/** Cycles the chat status so enter and exit transitions can be reviewed. */
+function StatusCycle(props: { t: (key: MessageKey) => string; working: (typeof DEMOS)[number] }) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const timer = window.setInterval(() => setOn((value) => !value), 2400);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <section className="avatar-shot avatar-chat-shot" data-shot="chat-cycle">
+      <div className="bubble user">Organize as notas da semana.</div>
+      {on ? null : <div className="bubble assistant">Separei as notas em três grupos.</div>}
+      <LiveStatus
+        t={props.t}
+        slots={on ? [{ actor: "", phase: "working", at: 0 }] : []}
+        face={{
+          profile: appearance(props.working),
+          color: props.working.color,
+          label: props.working.id,
+        }}
+        unified={{
+          visual: on ? "working" : "idle",
+          connected: true,
+          description: props.working.description,
+          locale: "pt-BR",
+        }}
+      />
+    </section>
+  );
+}
+
 /** Dev-only board for the five states, the offline treatment, and all 32 shapes. */
 export function AvatarGallery() {
   const t = (key: MessageKey) => translate("pt-BR", key);
@@ -176,6 +207,42 @@ export function AvatarGallery() {
           />
           <span>{t("avatar.row.working")}</span>
         </div>
+      </section>
+      <section className="avatar-shot avatar-chat-shot" data-shot="chat-waiting">
+        <div className="bubble user">Posso enviar o resumo?</div>
+        <LiveStatus
+          t={t}
+          slots={[{ actor: "", phase: "waiting", at: 0 }]}
+          face={{
+            profile: appearance(DEMOS[2]),
+            color: DEMOS[2].color,
+            label: DEMOS[2].id,
+          }}
+          unified={{
+            visual: "waiting",
+            connected: true,
+            description: DEMOS[2].description,
+            locale: "pt-BR",
+          }}
+        />
+      </section>
+      <StatusCycle t={t} working={working} />
+      <section className="avatar-shot avatar-chat-shot" data-shot="chat-background">
+        <LiveStatus
+          t={t}
+          slots={[{ actor: "", phase: "working", at: 0 }]}
+          face={{
+            profile: appearance(DEMOS[3]),
+            color: DEMOS[3].color,
+            label: DEMOS[3].id,
+          }}
+          unified={{
+            visual: "background",
+            connected: true,
+            description: DEMOS[3].description,
+            locale: "pt-BR",
+          }}
+        />
       </section>
     </main>
   );

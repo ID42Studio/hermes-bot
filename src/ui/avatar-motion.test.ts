@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   BREATHE_MS,
   DELEGATION_BRANCHES,
+  BACKGROUND_LOOK_MS,
+  BLINK_MS,
   LOOK_MS,
   PULSE_MS,
   avatarClock,
+  blinkPhaseMs,
   canFollowPointer,
+  lookPeriodMs,
   paintAvatarClock,
   pointerFollow,
   sharedStartTime,
@@ -31,6 +35,33 @@ describe("shared avatar motion", () => {
     expect(clock.pulse).toBe(`${-(1000 % PULSE_MS)}ms`);
     expect(clock).not.toHaveProperty("beat");
     expect(clock).not.toHaveProperty("trail");
+    expect(clock.idle).toBe(`${-(1000 % 4200)}ms`);
+    expect(BLINK_MS).toBe(19500);
+    expect(clock.blink).toBe(`${-(1000 % BLINK_MS)}ms`);
+    expect(clock.glance).toBe(`${-(1000 % 9000)}ms`);
+    expect(clock.hop).toBe(`${-(1000 % 2800)}ms`);
+    expect(lookPeriodMs("working")).toBe(LOOK_MS);
+    expect(lookPeriodMs("background")).toBe(BACKGROUND_LOOK_MS);
+    const background = avatarClock(1000, "background");
+    expect(background.look).toBe(`${-(1000 % BACKGROUND_LOOK_MS)}ms`);
+    expect(background.gaze).toBe(`${-(1000 % BACKGROUND_LOOK_MS) - 80}ms`);
+  });
+
+  it("offsets blink phase by bot identity and keeps one bot in sync", () => {
+    const names = ["norte", "porto", "vale", "lume", "cerro"];
+    const phases = names.map((name) => blinkPhaseMs(name));
+    expect(new Set(phases).size).toBe(names.length);
+    expect(blinkPhaseMs("")).toBe(0);
+    expect(blinkPhaseMs("porto")).toBe(blinkPhaseMs("porto"));
+    expect(blinkPhaseMs("porto")).toBeGreaterThanOrEqual(0);
+    expect(blinkPhaseMs("porto")).toBeLessThan(BLINK_MS);
+    const porto = avatarClock(1000, "idle", "porto");
+    const portoAgain = avatarClock(1000, "working", "porto");
+    const lume = avatarClock(1000, "idle", "lume");
+    expect(porto.blink).toBe(portoAgain.blink);
+    expect(porto.blink).toBe(`${syncedDelay(1000 + blinkPhaseMs("porto"), BLINK_MS)}ms`);
+    expect(porto.blink).not.toBe(lume.blink);
+    expect(porto.look).toBe(lume.look);
   });
 
   it("follows the pointer on idle, waiting, and error, and always draws two branches", () => {
@@ -77,6 +108,12 @@ describe("shared avatar motion", () => {
       `--look-delay:${clock.look}`,
       `--gaze-delay:${clock.gaze}`,
       `--pulse-delay:${clock.pulse}`,
+      `--idle-delay:${clock.idle}`,
+      `--blink-delay:${clock.blink}`,
+      `--glance-delay:${clock.glance}`,
+      `--hop-delay:${clock.hop}`,
+      `--glow-delay:${clock.glow}`,
+      `--error-delay:${clock.error}`,
     ]);
     expect(store.get("--look-delay")).toBe("-1000ms");
   });

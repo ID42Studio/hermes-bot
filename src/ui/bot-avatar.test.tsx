@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "../i18n";
 import { avatarClock } from "./avatar-motion";
-import { BotAvatar, SIDEBAR_AVATAR_PX } from "./bot-avatar";
+import { BotAvatar, IDLE_SIGNAL_R, SIDEBAR_AVATAR_PX } from "./bot-avatar";
 import { CHAT_AVATAR_GAP_PX, CHAT_AVATAR_PX, LiveStatus } from "./live-status";
 
 /** styles.css with its @import lines replaced by the files they name, in order. */
@@ -53,10 +53,10 @@ function Harness(props: { tick: number; extra?: boolean }) {
   );
 }
 
-function clockDelay(root: ParentNode, testId: string): string {
+function clockDelay(root: ParentNode, testId: string, name = "--look-delay"): string {
   const node = root.querySelector(`[data-testid="${testId}"] .avatar-clock`);
   if (!(node instanceof HTMLElement)) throw new Error(`missing clock for ${testId}`);
-  return node.style.getPropertyValue("--look-delay");
+  return node.style.getPropertyValue(name);
 }
 
 describe("chat avatar motion", () => {
@@ -85,10 +85,17 @@ describe("chat avatar motion", () => {
     const pose = chat?.querySelector(".avatar-pose");
     expect(chat).toBeInstanceOf(HTMLElement);
     expect(pose?.tagName.toLowerCase()).toBe("g");
-    expect(chat?.querySelector(".avatar-depth-back")?.tagName.toLowerCase()).toBe("g");
+    expect(chat?.querySelector(".avatar-front")?.tagName.toLowerCase()).toBe("g");
+    expect(chat?.querySelector(".avatar-gaze")).toBeTruthy();
     expect(chat?.querySelector(".tile")).toBeNull();
     expect(clockDelay(host, "chat-avatar")).toBe(avatarClock(1000).look);
     expect(clockDelay(host, "side-avatar")).toBe(avatarClock(1000).look);
+    expect(clockDelay(host, "chat-avatar", "--blink-delay")).toBe(
+      avatarClock(1000, "working", "porto").blink,
+    );
+    expect(clockDelay(host, "side-avatar", "--blink-delay")).toBe(
+      clockDelay(host, "chat-avatar", "--blink-delay"),
+    );
 
     now.mockReturnValue(2500);
     act(() => {
@@ -109,6 +116,12 @@ describe("chat avatar motion", () => {
     expect(clockDelay(host, "chat-avatar")).toBe("-1000ms");
     expect(clockDelay(host, "late-avatar")).toBe(avatarClock(2500).look);
     expect(avatarClock(2500).look).toBe("-2500ms");
+    expect(clockDelay(host, "late-avatar", "--blink-delay")).toBe(
+      avatarClock(2500, "working", "lume").blink,
+    );
+    expect(clockDelay(host, "late-avatar", "--blink-delay")).not.toBe(
+      avatarClock(2500, "working", "porto").blink,
+    );
   });
 
   it("does not paint a transformed square behind the shape", () => {
@@ -177,7 +190,7 @@ describe("chat avatar motion", () => {
     expect(row).toContain("overflow: visible");
     const mark =
       css.match(
-        /\.live-status \.avatar-flat,\n\.live-status \.avatar-breathing,\n\.live-status \.avatar-hover \{[^}]+\}/,
+        /\.live-status \.avatar-flat,\n\.live-status \.avatar-breathing,\n\.live-status \.avatar-hover,\n\.live-status \.avatar-alive \{[^}]+\}/,
       )?.[0] ?? "";
     expect(mark).toContain("width: var(--chat-avatar)");
     expect(mark).toContain("height: var(--chat-avatar)");
@@ -212,7 +225,7 @@ describe("chat avatar motion", () => {
     const css = readStyles();
     const fill =
       css.match(
-        /\.bots \.avatar-flat,\n\.bots \.avatar-breathing,\n\.bots \.avatar-hover \{[^}]+\}/,
+        /\.bots \.avatar-flat,\n\.bots \.avatar-breathing,\n\.bots \.avatar-hover,\n\.bots \.avatar-alive \{[^}]+\}/,
       )?.[0] ?? "";
     expect(fill).toContain("width: var(--size, 48px)");
     expect(fill).toContain("height: var(--size, 48px)");
@@ -227,5 +240,213 @@ describe("chat avatar motion", () => {
       "html.phone-app .sidebar .bots button > span.avatar-stage {\n  --size: 56px !important;",
     );
     expect(css).toMatch(/\.bots \.avatar-flat[\s\S]*overflow: visible/);
+  });
+
+  it("keeps the central idle symbol and blinks it instead of drawing cartoon eyes", () => {
+    act(() => {
+      root.render(
+        <BotAvatar
+          profile={{ name: "norte" }}
+          color="#147985"
+          label="Norte"
+          visual="idle"
+          size={SIDEBAR_AVATAR_PX}
+          testId="idle-avatar"
+        />,
+      );
+    });
+    const idle = host.querySelector('[data-testid="idle-avatar"]');
+    const dot = idle?.querySelector(".avatar-blink circle.signal");
+    expect(dot).toBeTruthy();
+    expect(dot?.getAttribute("r")).toBe(String(IDLE_SIGNAL_R));
+    expect(IDLE_SIGNAL_R).toBeGreaterThan(2);
+    expect(idle?.querySelectorAll("circle.signal")).toHaveLength(1);
+    expect(idle?.querySelector(".avatar-alert")).toBeNull();
+    const css = readStyles();
+    expect(css).toContain("@keyframes avatar-idle-life");
+    expect(css).toContain("@keyframes avatar-idle-blink");
+    expect(css).toContain("scaleY(0.08)");
+    expect(css).toContain("avatar-idle-blink 19.5s");
+    expect(css).toContain("12.821%");
+    expect(css).toContain("92.308%");
+    expect(css).toContain("overflow: visible");
+  });
+
+  it("blinks the central symbol in every state and freezes that blink when motion is off", () => {
+    const states = ["idle", "working", "background", "waiting", "error"] as const;
+    const circle = {
+      name: "porto",
+      ui_meta: { "hermes-bots": { shape: "circulo", custom: true, color: "#4842b7" } },
+    };
+    act(() => {
+      root.render(
+        <>
+          {states.map((visual) => (
+            <BotAvatar
+              key={visual}
+              profile={circle}
+              color="#4842b7"
+              label={visual}
+              visual={visual}
+              size={visual === "idle" ? 36 : SIDEBAR_AVATAR_PX}
+              testId={`blink-${visual}`}
+            />
+          ))}
+          <BotAvatar
+            profile={{
+              name: "vale",
+              ui_meta: { "hermes-bots": { shape: "gota", custom: true, color: "#a84f16" } },
+            }}
+            color="#a84f16"
+            label="gota"
+            visual="idle"
+            size={SIDEBAR_AVATAR_PX}
+            testId="blink-offset"
+          />
+        </>,
+      );
+    });
+    for (const visual of states) {
+      const mark = host.querySelector(`[data-testid="blink-${visual}"]`);
+      const blink = mark?.querySelector(".avatar-blink");
+      expect(blink).toBeTruthy();
+      expect(blink?.querySelector(".signal, .secondary-symbol")).toBeTruthy();
+      expect((blink as HTMLElement).style.transformOrigin).toBe("16px 16px");
+    }
+    const idleChat = host.querySelector('[data-testid="blink-idle"] circle.signal');
+    expect(idleChat?.getAttribute("r")).toBe(String(IDLE_SIGNAL_R));
+    const offset = host.querySelector('[data-testid="blink-offset"] .avatar-blink') as HTMLElement;
+    expect(offset.style.transformOrigin).toBe("16px 16px");
+    const css = readStyles();
+    expect(css).toContain("scaleY(0.08)");
+    expect(css).toMatch(/\.avatar-blink \{[^}]*animation: avatar-idle-blink 19\.5s/);
+    expect(css).toContain("13.169%");
+    expect(css).toContain("33.169%");
+    expect(css).toContain("47.528%");
+    expect(css).toContain("65.99%");
+    expect(css).toContain("79.323%");
+    expect(css).toContain("92.656%");
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink/);
+    expect(css).toContain("html[data-avatars-paused] .bot-avatar *");
+    expect(css).toContain('[data-gateway="offline"] .avatar-blink');
+    expect(css).toMatch(
+      /prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink[\s\S]*animation: none !important/,
+    );
+  });
+
+  it("gives each bot its own blink phase and keeps one bot aligned across surfaces", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    act(() => {
+      root.render(
+        <>
+          <BotAvatar
+            profile={{ name: "porto" }}
+            color="#4842b7"
+            label="Porto"
+            visual="idle"
+            size={SIDEBAR_AVATAR_PX}
+            testId="phase-side"
+          />
+          <BotAvatar
+            profile={{ name: "porto" }}
+            color="#4842b7"
+            label="Porto chat"
+            visual="working"
+            size={36}
+            testId="phase-chat"
+          />
+          <BotAvatar
+            profile={{ name: "lume" }}
+            color="#825439"
+            label="Lume"
+            visual="idle"
+            size={SIDEBAR_AVATAR_PX}
+            testId="phase-other"
+          />
+        </>,
+      );
+    });
+    expect(now).toHaveBeenCalled();
+    const side = clockDelay(host, "phase-side", "--blink-delay");
+    const chat = clockDelay(host, "phase-chat", "--blink-delay");
+    const other = clockDelay(host, "phase-other", "--blink-delay");
+    expect(side).toBe(chat);
+    expect(side).toBe(avatarClock(1000, "idle", "porto").blink);
+    expect(other).toBe(avatarClock(1000, "idle", "lume").blink);
+    expect(other).not.toBe(side);
+  });
+
+  it("draws a triangular alert badge on waiting and a glow on working", () => {
+    act(() => {
+      root.render(
+        <>
+          <BotAvatar
+            profile={{ name: "vale" }}
+            color="#a84f16"
+            label="Vale"
+            visual="waiting"
+            size={SIDEBAR_AVATAR_PX}
+            testId="waiting-avatar"
+          />
+          <BotAvatar
+            profile={{ name: "porto" }}
+            color="#4842b7"
+            label="Porto"
+            visual="working"
+            size={SIDEBAR_AVATAR_PX}
+            testId="working-avatar"
+          />
+        </>,
+      );
+    });
+    expect(host.querySelector('[data-testid="waiting-avatar"] .avatar-alert')).toBeTruthy();
+    expect(host.querySelector('[data-testid="waiting-avatar"] .signal')).toBeTruthy();
+    expect(host.querySelector('[data-testid="working-avatar"] .avatar-glow')).toBeTruthy();
+    expect(host.querySelector('[data-testid="working-avatar"] .avatar-alert')).toBeNull();
+    const css = readStyles();
+    expect(css).toContain("@keyframes avatar-stretch");
+    expect(css).toContain("@keyframes avatar-hop");
+    expect(css).toContain(".avatar-alert");
+    expect(css).toContain(".avatar-glow");
+    expect(css).toMatch(/\.avatar-stage \{[^}]*overflow: visible/);
+    expect(css).toContain('[data-gateway="offline"] .avatar-glow');
+  });
+
+  it("holds the live status row through a short leave transition", () => {
+    vi.useFakeTimers();
+    const face = { profile: { name: "porto" }, color: "#4842b7", label: "Porto" };
+    act(() => {
+      root.render(
+        <LiveStatus
+          t={(key) => translate("pt-BR", key)}
+          slots={[{ actor: "", phase: "working", at: 0 }]}
+          face={face}
+          unified={{ visual: "working", connected: true, description: "Notas", locale: "pt-BR" }}
+        />,
+      );
+    });
+    expect(host.querySelector(".live-status")).toBeTruthy();
+    act(() => {
+      root.render(
+        <LiveStatus
+          t={(key) => translate("pt-BR", key)}
+          slots={[]}
+          face={face}
+          unified={{ visual: "idle", connected: true, description: "Notas", locale: "pt-BR" }}
+        />,
+      );
+    });
+    const leaving = host.querySelector(".live-status");
+    expect(leaving).toBeTruthy();
+    expect(leaving?.getAttribute("data-leave")).toBe("true");
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    expect(host.querySelector(".live-status")).toBeNull();
+    vi.useRealTimers();
+    const css = readStyles();
+    expect(css).toContain("@keyframes live-status-in");
+    expect(css).toContain("@keyframes live-status-out");
+    expect(css).toContain("live-phrase-in 200ms ease");
   });
 });
