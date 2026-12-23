@@ -4,6 +4,12 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-23
+
+### Changed
+
+- Bot avatars move with an organic live presence. Idle breathes with a larger central dot. Working and background stretch like an elastic droplet, and working adds a pulsing glow. Waiting hops with squash-and-stretch and a triangular `!` badge. The chat status row fades and slides in and out. The central symbol blinks vertically like an eye in every state, on an irregular 2.5–4 s rhythm that stays stable for each bot.
+
 ## [0.18.2] - 2026-12-22
 
 ### Changed
@@ -603,7 +609,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.3...HEAD
+[0.18.3]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.17.0...v0.18.0

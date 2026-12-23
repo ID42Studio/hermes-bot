@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Hermes Bot",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "identifier": "dev.hermes.bot",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -43,7 +43,7 @@
     ],
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 18002
+      "versionCode": 18003
     },
     "linux": {
       "deb": {
