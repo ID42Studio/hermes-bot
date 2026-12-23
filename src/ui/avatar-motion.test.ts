@@ -34,7 +34,7 @@ describe("shared avatar motion", () => {
     expect(clock).not.toHaveProperty("beat");
     expect(clock).not.toHaveProperty("trail");
     expect(clock.idle).toBe(`${-(1000 % 4200)}ms`);
-    expect(clock.blink).toBe(`${-(1000 % 5600)}ms`);
+    expect(clock.blink).toBe(`${-(1000 % 4000)}ms`);
     expect(clock.glance).toBe(`${-(1000 % 9000)}ms`);
     expect(clock.hop).toBe(`${-(1000 % 2800)}ms`);
     expect(lookPeriodMs("working")).toBe(LOOK_MS);

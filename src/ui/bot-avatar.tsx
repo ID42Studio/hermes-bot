@@ -180,7 +180,7 @@ function ShapeFront(props: { shape: AvatarShape; visual: AvatarVisual; gaze: boo
   const [ox, oy] = shapeSignalOffset(props.shape);
   const signal = (
     <g transform={`translate(${ox} ${oy})`}>
-      <g className="avatar-blink" style={{ transformOrigin: `${16 + ox}px ${16 + oy}px` }}>
+      <g className="avatar-blink" style={{ transformOrigin: "16px 16px" }}>
         <AvatarSignal visual={props.visual} />
       </g>
     </g>

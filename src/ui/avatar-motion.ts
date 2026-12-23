@@ -35,7 +35,7 @@ export const PULSE_MS = 2400;
 export const IDLE_MS = 4200;
 
 /** Occasional blink of the central symbol in every state. */
-export const BLINK_MS = 5600;
+export const BLINK_MS = 4000;
 
 /** Occasional idle glance of the central symbol. */
 export const GLANCE_MS = 9000;

@@ -253,7 +253,8 @@ describe("chat avatar motion", () => {
     const css = readStyles();
     expect(css).toContain("@keyframes avatar-idle-life");
     expect(css).toContain("@keyframes avatar-idle-blink");
-    expect(css).toContain("scaleY(0.25)");
+    expect(css).toContain("scaleY(0.08)");
+    expect(css).toContain("avatar-idle-blink 4s");
     expect(css).toContain("overflow: visible");
   });
 
@@ -301,9 +302,10 @@ describe("chat avatar motion", () => {
     const idleChat = host.querySelector('[data-testid="blink-idle"] circle.signal');
     expect(idleChat?.getAttribute("r")).toBe(String(IDLE_SIGNAL_R));
     const offset = host.querySelector('[data-testid="blink-offset"] .avatar-blink') as HTMLElement;
-    expect(offset.style.transformOrigin).toBe("16px 18px");
+    expect(offset.style.transformOrigin).toBe("16px 16px");
     const css = readStyles();
-    expect(css).toMatch(/\.avatar-blink \{[^}]*animation: avatar-idle-blink/);
+    expect(css).toContain("scaleY(0.08)");
+    expect(css).toMatch(/\.avatar-blink \{[^}]*animation: avatar-idle-blink 4s/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink/);
     expect(css).toContain("html[data-avatars-paused] .bot-avatar *");
     expect(css).toContain('[data-gateway="offline"] .avatar-blink');
