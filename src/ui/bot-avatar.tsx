@@ -82,15 +82,15 @@ function BotAvatarView(props: AvatarProps) {
     const pose = poseRef.current;
     if (pose) {
       if (pose.dataset.phased === periodKey) return;
-      paintAvatarClock(clockNode, avatarClock(readNow(), visual));
+      paintAvatarClock(clockNode, avatarClock(readNow(), visual, props.profile.name));
       pose.dataset.phased = periodKey;
       clockNode.dataset.clocked = "1";
       return;
     }
     if (clockNode.dataset.clocked === "1") return;
-    paintAvatarClock(clockNode, avatarClock(readNow(), visual));
+    paintAvatarClock(clockNode, avatarClock(readNow(), visual, props.profile.name));
     clockNode.dataset.clocked = "1";
-  }, [hoverable, moving, periodKey, visual]);
+  }, [hoverable, moving, periodKey, props.profile.name, visual]);
 
   useEffect(() => {
     if (prevVisual.current === visual) return;

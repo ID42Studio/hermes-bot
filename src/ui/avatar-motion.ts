@@ -34,8 +34,11 @@ export const PULSE_MS = 2400;
 /** Idle breathing and float. */
 export const IDLE_MS = 4200;
 
-/** Occasional blink of the central symbol in every state. */
-export const BLINK_MS = 4000;
+/**
+ * Composite blink cycle. Six identical blinks sit at irregular gaps of
+ * 2.5s to 4.0s, so the rhythm stays alive without a timer.
+ */
+export const BLINK_MS = 19500;
 
 /** Occasional idle glance of the central symbol. */
 export const GLANCE_MS = 9000;
@@ -75,6 +78,20 @@ export function lookPeriodMs(visual: string | undefined): number {
   return visual === "background" ? BACKGROUND_LOOK_MS : LOOK_MS;
 }
 
+/**
+ * Stable blink phase for one bot. The same identity keeps the sidebar avatar
+ * and the chat avatar on the same frame; different bots land apart.
+ */
+export function blinkPhaseMs(identity: string): number {
+  if (!identity) return 0;
+  let hash = 2166136261;
+  for (let i = 0; i < identity.length; i += 1) {
+    hash ^= identity.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) % BLINK_MS;
+}
+
 export interface AvatarClock {
   breathe: string;
   look: string;
@@ -89,18 +106,19 @@ export interface AvatarClock {
 }
 
 /** Delays that park every layer on one shared clock. */
-export function avatarClock(nowMs: number, visual?: string): AvatarClock {
+export function avatarClock(nowMs: number, visual?: string, identity = ""): AvatarClock {
   const lookMs = lookPeriodMs(visual);
   const breathe = syncedDelay(nowMs, BREATHE_MS);
   const look = syncedDelay(nowMs, lookMs);
   const pulse = syncedDelay(nowMs, PULSE_MS);
+  const blinkNow = nowMs + blinkPhaseMs(identity);
   return {
     breathe: `${breathe}ms`,
     look: `${look}ms`,
     gaze: `${look - GAZE_LEAD_MS}ms`,
     pulse: `${pulse}ms`,
     idle: `${syncedDelay(nowMs, IDLE_MS)}ms`,
-    blink: `${syncedDelay(nowMs, BLINK_MS)}ms`,
+    blink: `${syncedDelay(blinkNow, BLINK_MS)}ms`,
     glance: `${syncedDelay(nowMs, GLANCE_MS)}ms`,
     hop: `${syncedDelay(nowMs, HOP_MS)}ms`,
     glow: `${pulse}ms`,

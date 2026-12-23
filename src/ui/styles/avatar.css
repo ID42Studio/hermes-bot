@@ -244,7 +244,7 @@
   animation-delay: var(--glance-delay, 0ms);
 }
 .avatar-blink {
-  animation: avatar-idle-blink 4s ease-in-out infinite;
+  animation: avatar-idle-blink 19.5s ease-in-out infinite;
   animation-delay: var(--blink-delay, 0ms);
 }
 
@@ -320,16 +320,34 @@
 }
 @keyframes avatar-idle-blink {
   0%,
-  93.5%,
+  12.821%,
+  13.846%,
+  32.821%,
+  33.846%,
+  47.179%,
+  48.205%,
+  65.641%,
+  66.667%,
+  78.974%,
+  80%,
+  92.308%,
+  93.333%,
   100% {
     transform: scaleY(1);
   }
-  95.2%,
-  96.4% {
+  13.169%,
+  13.415%,
+  33.169%,
+  33.415%,
+  47.528%,
+  47.774%,
+  65.99%,
+  66.236%,
+  79.323%,
+  79.569%,
+  92.656%,
+  92.903% {
     transform: scaleY(0.08);
-  }
-  98.5% {
-    transform: scaleY(1);
   }
 }
 @keyframes avatar-idle-glance {

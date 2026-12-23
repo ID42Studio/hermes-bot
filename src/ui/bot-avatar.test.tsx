@@ -53,10 +53,10 @@ function Harness(props: { tick: number; extra?: boolean }) {
   );
 }
 
-function clockDelay(root: ParentNode, testId: string): string {
+function clockDelay(root: ParentNode, testId: string, name = "--look-delay"): string {
   const node = root.querySelector(`[data-testid="${testId}"] .avatar-clock`);
   if (!(node instanceof HTMLElement)) throw new Error(`missing clock for ${testId}`);
-  return node.style.getPropertyValue("--look-delay");
+  return node.style.getPropertyValue(name);
 }
 
 describe("chat avatar motion", () => {
@@ -90,6 +90,12 @@ describe("chat avatar motion", () => {
     expect(chat?.querySelector(".tile")).toBeNull();
     expect(clockDelay(host, "chat-avatar")).toBe(avatarClock(1000).look);
     expect(clockDelay(host, "side-avatar")).toBe(avatarClock(1000).look);
+    expect(clockDelay(host, "chat-avatar", "--blink-delay")).toBe(
+      avatarClock(1000, "working", "porto").blink,
+    );
+    expect(clockDelay(host, "side-avatar", "--blink-delay")).toBe(
+      clockDelay(host, "chat-avatar", "--blink-delay"),
+    );
 
     now.mockReturnValue(2500);
     act(() => {
@@ -110,6 +116,12 @@ describe("chat avatar motion", () => {
     expect(clockDelay(host, "chat-avatar")).toBe("-1000ms");
     expect(clockDelay(host, "late-avatar")).toBe(avatarClock(2500).look);
     expect(avatarClock(2500).look).toBe("-2500ms");
+    expect(clockDelay(host, "late-avatar", "--blink-delay")).toBe(
+      avatarClock(2500, "working", "lume").blink,
+    );
+    expect(clockDelay(host, "late-avatar", "--blink-delay")).not.toBe(
+      avatarClock(2500, "working", "porto").blink,
+    );
   });
 
   it("does not paint a transformed square behind the shape", () => {
@@ -254,7 +266,9 @@ describe("chat avatar motion", () => {
     expect(css).toContain("@keyframes avatar-idle-life");
     expect(css).toContain("@keyframes avatar-idle-blink");
     expect(css).toContain("scaleY(0.08)");
-    expect(css).toContain("avatar-idle-blink 4s");
+    expect(css).toContain("avatar-idle-blink 19.5s");
+    expect(css).toContain("12.821%");
+    expect(css).toContain("92.308%");
     expect(css).toContain("overflow: visible");
   });
 
@@ -305,13 +319,61 @@ describe("chat avatar motion", () => {
     expect(offset.style.transformOrigin).toBe("16px 16px");
     const css = readStyles();
     expect(css).toContain("scaleY(0.08)");
-    expect(css).toMatch(/\.avatar-blink \{[^}]*animation: avatar-idle-blink 4s/);
+    expect(css).toMatch(/\.avatar-blink \{[^}]*animation: avatar-idle-blink 19\.5s/);
+    expect(css).toContain("13.169%");
+    expect(css).toContain("33.169%");
+    expect(css).toContain("47.528%");
+    expect(css).toContain("65.99%");
+    expect(css).toContain("79.323%");
+    expect(css).toContain("92.656%");
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink/);
     expect(css).toContain("html[data-avatars-paused] .bot-avatar *");
     expect(css).toContain('[data-gateway="offline"] .avatar-blink');
     expect(css).toMatch(
       /prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink[\s\S]*animation: none !important/,
     );
+  });
+
+  it("gives each bot its own blink phase and keeps one bot aligned across surfaces", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    act(() => {
+      root.render(
+        <>
+          <BotAvatar
+            profile={{ name: "porto" }}
+            color="#4842b7"
+            label="Porto"
+            visual="idle"
+            size={SIDEBAR_AVATAR_PX}
+            testId="phase-side"
+          />
+          <BotAvatar
+            profile={{ name: "porto" }}
+            color="#4842b7"
+            label="Porto chat"
+            visual="working"
+            size={36}
+            testId="phase-chat"
+          />
+          <BotAvatar
+            profile={{ name: "lume" }}
+            color="#825439"
+            label="Lume"
+            visual="idle"
+            size={SIDEBAR_AVATAR_PX}
+            testId="phase-other"
+          />
+        </>,
+      );
+    });
+    expect(now).toHaveBeenCalled();
+    const side = clockDelay(host, "phase-side", "--blink-delay");
+    const chat = clockDelay(host, "phase-chat", "--blink-delay");
+    const other = clockDelay(host, "phase-other", "--blink-delay");
+    expect(side).toBe(chat);
+    expect(side).toBe(avatarClock(1000, "idle", "porto").blink);
+    expect(other).toBe(avatarClock(1000, "idle", "lume").blink);
+    expect(other).not.toBe(side);
   });
 
   it("draws a triangular alert badge on waiting and a glow on working", () => {
