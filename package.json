@@ -1,6 +1,6 @@
 {
   "name": "hermes-bot",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "license": "MIT",
   "type": "module",
   "description": "Desktop and Android chat client for a self-hosted Hermes Agent gateway.",
