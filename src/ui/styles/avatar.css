@@ -243,7 +243,7 @@
   animation: avatar-idle-glance 9s ease-in-out infinite;
   animation-delay: var(--glance-delay, 0ms);
 }
-.bot-avatar[data-state="idle"] .avatar-blink {
+.avatar-blink {
   animation: avatar-idle-blink 5.6s ease-in-out infinite;
   animation-delay: var(--blink-delay, 0ms);
 }

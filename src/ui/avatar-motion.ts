@@ -34,7 +34,7 @@ export const PULSE_MS = 2400;
 /** Idle breathing and float. */
 export const IDLE_MS = 4200;
 
-/** Occasional idle blink of the central symbol. */
+/** Occasional blink of the central symbol in every state. */
 export const BLINK_MS = 5600;
 
 /** Occasional idle glance of the central symbol. */

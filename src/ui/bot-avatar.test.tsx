@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "../i18n";
 import { avatarClock } from "./avatar-motion";
-import { BotAvatar, SIDEBAR_AVATAR_PX } from "./bot-avatar";
+import { BotAvatar, IDLE_SIGNAL_R, SIDEBAR_AVATAR_PX } from "./bot-avatar";
 import { CHAT_AVATAR_GAP_PX, CHAT_AVATAR_PX, LiveStatus } from "./live-status";
 
 /** styles.css with its @import lines replaced by the files they name, in order. */
@@ -244,7 +244,10 @@ describe("chat avatar motion", () => {
       );
     });
     const idle = host.querySelector('[data-testid="idle-avatar"]');
-    expect(idle?.querySelector(".avatar-blink circle.signal")).toBeTruthy();
+    const dot = idle?.querySelector(".avatar-blink circle.signal");
+    expect(dot).toBeTruthy();
+    expect(dot?.getAttribute("r")).toBe(String(IDLE_SIGNAL_R));
+    expect(IDLE_SIGNAL_R).toBeGreaterThan(2);
     expect(idle?.querySelectorAll("circle.signal")).toHaveLength(1);
     expect(idle?.querySelector(".avatar-alert")).toBeNull();
     const css = readStyles();
@@ -252,6 +255,61 @@ describe("chat avatar motion", () => {
     expect(css).toContain("@keyframes avatar-idle-blink");
     expect(css).toContain("scaleY(0.25)");
     expect(css).toContain("overflow: visible");
+  });
+
+  it("blinks the central symbol in every state and freezes that blink when motion is off", () => {
+    const states = ["idle", "working", "background", "waiting", "error"] as const;
+    const circle = {
+      name: "porto",
+      ui_meta: { "hermes-bots": { shape: "circulo", custom: true, color: "#4842b7" } },
+    };
+    act(() => {
+      root.render(
+        <>
+          {states.map((visual) => (
+            <BotAvatar
+              key={visual}
+              profile={circle}
+              color="#4842b7"
+              label={visual}
+              visual={visual}
+              size={visual === "idle" ? 36 : SIDEBAR_AVATAR_PX}
+              testId={`blink-${visual}`}
+            />
+          ))}
+          <BotAvatar
+            profile={{
+              name: "vale",
+              ui_meta: { "hermes-bots": { shape: "gota", custom: true, color: "#a84f16" } },
+            }}
+            color="#a84f16"
+            label="gota"
+            visual="idle"
+            size={SIDEBAR_AVATAR_PX}
+            testId="blink-offset"
+          />
+        </>,
+      );
+    });
+    for (const visual of states) {
+      const mark = host.querySelector(`[data-testid="blink-${visual}"]`);
+      const blink = mark?.querySelector(".avatar-blink");
+      expect(blink).toBeTruthy();
+      expect(blink?.querySelector(".signal, .secondary-symbol")).toBeTruthy();
+      expect((blink as HTMLElement).style.transformOrigin).toBe("16px 16px");
+    }
+    const idleChat = host.querySelector('[data-testid="blink-idle"] circle.signal');
+    expect(idleChat?.getAttribute("r")).toBe(String(IDLE_SIGNAL_R));
+    const offset = host.querySelector('[data-testid="blink-offset"] .avatar-blink') as HTMLElement;
+    expect(offset.style.transformOrigin).toBe("16px 18px");
+    const css = readStyles();
+    expect(css).toMatch(/\.avatar-blink \{[^}]*animation: avatar-idle-blink/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink/);
+    expect(css).toContain("html[data-avatars-paused] .bot-avatar *");
+    expect(css).toContain('[data-gateway="offline"] .avatar-blink');
+    expect(css).toMatch(
+      /prefers-reduced-motion:\s*reduce[\s\S]*\.avatar-blink[\s\S]*animation: none !important/,
+    );
   });
 
   it("draws a triangular alert badge on waiting and a glow on working", () => {

@@ -13,6 +13,9 @@ import { avatarClock, lookPeriodMs, paintAvatarClock } from "./avatar-motion";
  * paints about 36px — the height of the name plus the preview line. */
 export const SIDEBAR_AVATAR_PX = 48;
 
+/** Idle eye. Larger than the old 2-unit dot so a blink reads at 36px and 48px. */
+export const IDLE_SIGNAL_R = 2.9;
+
 interface AvatarProps {
   profile: ProfileAppearance;
   color: string;
@@ -177,7 +180,7 @@ function ShapeFront(props: { shape: AvatarShape; visual: AvatarVisual; gaze: boo
   const [ox, oy] = shapeSignalOffset(props.shape);
   const signal = (
     <g transform={`translate(${ox} ${oy})`}>
-      <g className={props.visual === "idle" ? "avatar-blink" : undefined}>
+      <g className="avatar-blink" style={{ transformOrigin: `${16 + ox}px ${16 + oy}px` }}>
         <AvatarSignal visual={props.visual} />
       </g>
     </g>
@@ -234,7 +237,7 @@ function AvatarSignal(props: { visual: AvatarVisual }) {
       </g>
     );
   }
-  return <circle className="signal" cx="16" cy="16" r="2" />;
+  return <circle className="signal" cx="16" cy="16" r={IDLE_SIGNAL_R} />;
 }
 
 /** Always two branches. The delegation count does not add more. */
