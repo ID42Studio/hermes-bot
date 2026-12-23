@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   avatarIsDeep,
   avatarShape,
@@ -7,7 +7,7 @@ import {
   type ProfileAppearance,
 } from "../bots/avatar";
 import type { AvatarVisual } from "../bots/avatar-state";
-import { avatarClock, paintAvatarClock } from "./avatar-motion";
+import { avatarClock, lookPeriodMs, paintAvatarClock } from "./avatar-motion";
 
 /** Sidebar stage. The shape path fills 24/32 of the view, so a 48px stage
  * paints about 36px — the height of the name plus the preview line. */
@@ -36,16 +36,18 @@ function visualOf(props: AvatarProps): AvatarVisual {
 
 /**
  * The bot's avatar: the solid shape only, in the Hermes color, with no tile.
- * Working and background look around in 3D. Waiting and a per-bot error carry
- * a halo. Idle is a small dot. Every instance shares one motion clock.
+ * The central state symbol acts as the eye. Idle breathes and blinks. Working
+ * and background stretch like a soft droplet. Waiting hops and wears a corner
+ * badge. Error keeps a muted tint and a calm pulse. Every instance shares one
+ * motion clock.
  *
  * The clock is sampled once, when this avatar's animated node is created. Chat
  * re-renders and streaming tokens must not sample it again and must not
- * recreate that node: WebKit restarts the look-around when `animation-delay`
- * is written again. A later turn samples the same shared clock at the moment
- * its shape group mounts, so it lines up with the sidebar.
- * The 3D transform sits on the shape group only. A transformed box, a fill on
- * the `<svg>`, or a filter on an ancestor paints a square behind the shape.
+ * recreate that node: WebKit restarts the stretch when `animation-delay` is
+ * written again. A later turn samples the same shared clock at the moment its
+ * shape group mounts, so it lines up with the sidebar.
+ * Transforms sit on the shape group only. A transformed box, a fill on the
+ * `<svg>`, or a filter on an ancestor paints a square behind the shape.
  */
 function BotAvatarView(props: AvatarProps) {
   const visual = visualOf(props);
@@ -53,10 +55,13 @@ function BotAvatarView(props: AvatarProps) {
   const size = props.size ?? 36;
   const clockRef = useRef<HTMLSpanElement>(null);
   const poseRef = useRef<SVGGElement>(null);
+  const prevVisual = useRef(visual);
+  const [shifting, setShifting] = useState(false);
   const moving = visual === "working" || visual === "background";
   const hoverable = props.interactive === true && !moving;
   const classes = ["avatar-stage", "bot-avatar"];
   if (avatarIsDeep(props.color)) classes.push("deep");
+  if (shifting) classes.push("is-shifting");
   const box = useMemo(
     () => ({
       width: size,
@@ -66,22 +71,33 @@ function BotAvatarView(props: AvatarProps) {
     }),
     [props.color, size],
   );
+  const periodKey = `${visual}:${lookPeriodMs(visual)}`;
 
   useLayoutEffect(() => {
     const clockNode = clockRef.current;
     if (!clockNode) return;
     const pose = poseRef.current;
     if (pose) {
-      if (pose.dataset.phased === "1") return;
-      paintAvatarClock(clockNode, avatarClock(readNow()));
-      pose.dataset.phased = "1";
+      if (pose.dataset.phased === periodKey) return;
+      paintAvatarClock(clockNode, avatarClock(readNow(), visual));
+      pose.dataset.phased = periodKey;
       clockNode.dataset.clocked = "1";
       return;
     }
     if (clockNode.dataset.clocked === "1") return;
-    paintAvatarClock(clockNode, avatarClock(readNow()));
+    paintAvatarClock(clockNode, avatarClock(readNow(), visual));
     clockNode.dataset.clocked = "1";
-  }, [hoverable, moving]);
+  }, [hoverable, moving, periodKey, visual]);
+
+  useEffect(() => {
+    if (prevVisual.current === visual) return;
+    prevVisual.current = visual;
+    setShifting(true);
+    const timer = window.setTimeout(() => setShifting(false), 220);
+    return () => window.clearTimeout(timer);
+  }, [visual]);
+
+  const motionClass = moving ? "avatar-breathing" : hoverable ? "avatar-hover" : "avatar-alive";
 
   return (
     <span
@@ -95,26 +111,27 @@ function BotAvatarView(props: AvatarProps) {
       style={box}
     >
       <span ref={clockRef} className="avatar-clock">
-        {moving || hoverable ? (
-          <span className={moving ? "avatar-breathing" : "avatar-hover"}>
-            <svg className="avatar-svg" viewBox="0 0 32 32" overflow="visible" aria-hidden="true">
-              <g className="avatar-breathe">
-                <g className="avatar-pose" ref={poseRef}>
-                  <ShapeLayers shape={shape} visual={visual} />
-                </g>
+        {visual === "working" || visual === "background" ? (
+          <span
+            className={visual === "background" ? "avatar-glow is-soft" : "avatar-glow"}
+            aria-hidden="true"
+          />
+        ) : null}
+        <span className={motionClass}>
+          <svg className="avatar-svg" viewBox="0 0 32 32" overflow="visible" aria-hidden="true">
+            <g className="avatar-breathe">
+              <g className="avatar-pose" ref={poseRef}>
+                <ShapeLayers shape={shape} visual={visual} depth={hoverable} />
               </g>
-            </svg>
-          </span>
-        ) : (
-          <svg className="avatar-flat" viewBox="0 0 32 32" overflow="visible" aria-hidden="true">
-            <ShapeFront shape={shape} visual={visual} gaze={false} />
+            </g>
           </svg>
-        )}
+        </span>
         {visual === "waiting" || visual === "error" ? (
           <svg className="avatar-halo" viewBox="0 0 32 32" overflow="visible" aria-hidden="true">
             <path className="avatar-pulse" d={shape.path} />
           </svg>
         ) : null}
+        {visual === "waiting" ? <AlertBadge /> : null}
       </span>
     </span>
   );
@@ -135,16 +152,20 @@ function sameAvatar(prev: AvatarProps, next: AvatarProps): boolean {
 
 export const BotAvatar = memo(BotAvatarView, sameAvatar);
 
-/** Depth copies and the front mark. Only these groups receive the 3D transform. */
-function ShapeLayers(props: { shape: AvatarShape; visual: AvatarVisual }) {
+/** Depth copies for the hover lean, and the front mark. */
+function ShapeLayers(props: { shape: AvatarShape; visual: AvatarVisual; depth: boolean }) {
   return (
     <>
-      <g className="avatar-depth avatar-depth-back">
-        <path d={props.shape.path} />
-      </g>
-      <g className="avatar-depth avatar-depth-mid">
-        <path d={props.shape.path} />
-      </g>
+      {props.depth ? (
+        <>
+          <g className="avatar-depth avatar-depth-back">
+            <path d={props.shape.path} />
+          </g>
+          <g className="avatar-depth avatar-depth-mid">
+            <path d={props.shape.path} />
+          </g>
+        </>
+      ) : null}
       <g className="avatar-front">
         <ShapeFront shape={props.shape} visual={props.visual} gaze />
       </g>
@@ -156,13 +177,21 @@ function ShapeFront(props: { shape: AvatarShape; visual: AvatarVisual; gaze: boo
   const [ox, oy] = shapeSignalOffset(props.shape);
   const signal = (
     <g transform={`translate(${ox} ${oy})`}>
-      <AvatarSignal visual={props.visual} />
+      <g className={props.visual === "idle" ? "avatar-blink" : undefined}>
+        <AvatarSignal visual={props.visual} />
+      </g>
     </g>
   );
   return (
     <>
       <path className="ink outline" d={props.shape.path} />
-      {props.gaze ? <g className="avatar-gaze">{signal}</g> : signal}
+      {props.gaze ? (
+        <g className="avatar-gaze">
+          <g className="avatar-follow">{signal}</g>
+        </g>
+      ) : (
+        signal
+      )}
     </>
   );
 }
@@ -223,6 +252,19 @@ function BranchMark() {
       <circle cx="11" cy="20.5" r="1.85" />
       <circle cx="21" cy="20.5" r="1.85" />
     </g>
+  );
+}
+
+/** Triangular attention mark at the top-right of a waiting avatar. */
+function AlertBadge() {
+  return (
+    <span className="avatar-alert" aria-hidden="true">
+      <svg viewBox="0 0 18 16" overflow="visible">
+        <path className="avatar-alert-mark" d="M9 1.2 16.65 14.55H1.35Z" />
+        <path className="avatar-alert-bang" d="M9 5.55v4.15" />
+        <circle className="avatar-alert-dot" cx="9" cy="12.05" r="0.82" />
+      </svg>
+    </span>
   );
 }
 

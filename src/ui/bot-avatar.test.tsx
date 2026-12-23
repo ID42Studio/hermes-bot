@@ -85,7 +85,8 @@ describe("chat avatar motion", () => {
     const pose = chat?.querySelector(".avatar-pose");
     expect(chat).toBeInstanceOf(HTMLElement);
     expect(pose?.tagName.toLowerCase()).toBe("g");
-    expect(chat?.querySelector(".avatar-depth-back")?.tagName.toLowerCase()).toBe("g");
+    expect(chat?.querySelector(".avatar-front")?.tagName.toLowerCase()).toBe("g");
+    expect(chat?.querySelector(".avatar-gaze")).toBeTruthy();
     expect(chat?.querySelector(".tile")).toBeNull();
     expect(clockDelay(host, "chat-avatar")).toBe(avatarClock(1000).look);
     expect(clockDelay(host, "side-avatar")).toBe(avatarClock(1000).look);
@@ -177,7 +178,7 @@ describe("chat avatar motion", () => {
     expect(row).toContain("overflow: visible");
     const mark =
       css.match(
-        /\.live-status \.avatar-flat,\n\.live-status \.avatar-breathing,\n\.live-status \.avatar-hover \{[^}]+\}/,
+        /\.live-status \.avatar-flat,\n\.live-status \.avatar-breathing,\n\.live-status \.avatar-hover,\n\.live-status \.avatar-alive \{[^}]+\}/,
       )?.[0] ?? "";
     expect(mark).toContain("width: var(--chat-avatar)");
     expect(mark).toContain("height: var(--chat-avatar)");
@@ -212,7 +213,7 @@ describe("chat avatar motion", () => {
     const css = readStyles();
     const fill =
       css.match(
-        /\.bots \.avatar-flat,\n\.bots \.avatar-breathing,\n\.bots \.avatar-hover \{[^}]+\}/,
+        /\.bots \.avatar-flat,\n\.bots \.avatar-breathing,\n\.bots \.avatar-hover,\n\.bots \.avatar-alive \{[^}]+\}/,
       )?.[0] ?? "";
     expect(fill).toContain("width: var(--size, 48px)");
     expect(fill).toContain("height: var(--size, 48px)");
@@ -227,5 +228,103 @@ describe("chat avatar motion", () => {
       "html.phone-app .sidebar .bots button > span.avatar-stage {\n  --size: 56px !important;",
     );
     expect(css).toMatch(/\.bots \.avatar-flat[\s\S]*overflow: visible/);
+  });
+
+  it("keeps the central idle symbol and blinks it instead of drawing cartoon eyes", () => {
+    act(() => {
+      root.render(
+        <BotAvatar
+          profile={{ name: "norte" }}
+          color="#147985"
+          label="Norte"
+          visual="idle"
+          size={SIDEBAR_AVATAR_PX}
+          testId="idle-avatar"
+        />,
+      );
+    });
+    const idle = host.querySelector('[data-testid="idle-avatar"]');
+    expect(idle?.querySelector(".avatar-blink circle.signal")).toBeTruthy();
+    expect(idle?.querySelectorAll("circle.signal")).toHaveLength(1);
+    expect(idle?.querySelector(".avatar-alert")).toBeNull();
+    const css = readStyles();
+    expect(css).toContain("@keyframes avatar-idle-life");
+    expect(css).toContain("@keyframes avatar-idle-blink");
+    expect(css).toContain("scaleY(0.25)");
+    expect(css).toContain("overflow: visible");
+  });
+
+  it("draws a triangular alert badge on waiting and a glow on working", () => {
+    act(() => {
+      root.render(
+        <>
+          <BotAvatar
+            profile={{ name: "vale" }}
+            color="#a84f16"
+            label="Vale"
+            visual="waiting"
+            size={SIDEBAR_AVATAR_PX}
+            testId="waiting-avatar"
+          />
+          <BotAvatar
+            profile={{ name: "porto" }}
+            color="#4842b7"
+            label="Porto"
+            visual="working"
+            size={SIDEBAR_AVATAR_PX}
+            testId="working-avatar"
+          />
+        </>,
+      );
+    });
+    expect(host.querySelector('[data-testid="waiting-avatar"] .avatar-alert')).toBeTruthy();
+    expect(host.querySelector('[data-testid="waiting-avatar"] .signal')).toBeTruthy();
+    expect(host.querySelector('[data-testid="working-avatar"] .avatar-glow')).toBeTruthy();
+    expect(host.querySelector('[data-testid="working-avatar"] .avatar-alert')).toBeNull();
+    const css = readStyles();
+    expect(css).toContain("@keyframes avatar-stretch");
+    expect(css).toContain("@keyframes avatar-hop");
+    expect(css).toContain(".avatar-alert");
+    expect(css).toContain(".avatar-glow");
+    expect(css).toMatch(/\.avatar-stage \{[^}]*overflow: visible/);
+    expect(css).toContain('[data-gateway="offline"] .avatar-glow');
+  });
+
+  it("holds the live status row through a short leave transition", () => {
+    vi.useFakeTimers();
+    const face = { profile: { name: "porto" }, color: "#4842b7", label: "Porto" };
+    act(() => {
+      root.render(
+        <LiveStatus
+          t={(key) => translate("pt-BR", key)}
+          slots={[{ actor: "", phase: "working", at: 0 }]}
+          face={face}
+          unified={{ visual: "working", connected: true, description: "Notas", locale: "pt-BR" }}
+        />,
+      );
+    });
+    expect(host.querySelector(".live-status")).toBeTruthy();
+    act(() => {
+      root.render(
+        <LiveStatus
+          t={(key) => translate("pt-BR", key)}
+          slots={[]}
+          face={face}
+          unified={{ visual: "idle", connected: true, description: "Notas", locale: "pt-BR" }}
+        />,
+      );
+    });
+    const leaving = host.querySelector(".live-status");
+    expect(leaving).toBeTruthy();
+    expect(leaving?.getAttribute("data-leave")).toBe("true");
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    expect(host.querySelector(".live-status")).toBeNull();
+    vi.useRealTimers();
+    const css = readStyles();
+    expect(css).toContain("@keyframes live-status-in");
+    expect(css).toContain("@keyframes live-status-out");
+    expect(css).toContain("live-phrase-in 200ms ease");
   });
 });

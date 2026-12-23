@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ProfileAppearance } from "../bots/avatar";
 import {
   elapsedSuffix,
@@ -22,6 +22,7 @@ import {
   type AvatarVisual,
 } from "../bots/avatar-state";
 import type { MessageKey } from "../i18n";
+import { LIVE_STATUS_MS, prefersReducedMotion } from "./avatar-motion";
 import { BotAvatar } from "./bot-avatar";
 
 /** Drawn chat avatar beside a status line, in CSS pixels. The row matches it.
@@ -175,8 +176,7 @@ function lastStateLine(
   return t("avatar.lastState").replace("{state}", label);
 }
 
-/** One transient line under the latest message. It is not part of the transcript. */
-export function LiveStatus(props: {
+interface LiveStatusProps {
   t: (key: MessageKey) => string;
   slots: StatusSlot[];
   work?: LiveWork;
@@ -198,12 +198,27 @@ export function LiveStatus(props: {
   visuals?: Record<string, AvatarVisual>;
   connected?: boolean;
   locale?: string;
-}) {
+}
+
+function wantsLiveStatus(props: LiveStatusProps, now: number): boolean {
+  if (props.unified && props.unified.visual !== "idle") return true;
   const work = props.work ?? emptyWork();
-  const meters = props.meters ?? {};
+  const { lines, phase } = buildLines(props.t, props.slots, work, props.meters ?? {}, now);
+  return Boolean(phase && lines.length > 0);
+}
+
+/** One transient line under the latest message. It is not part of the transcript. */
+export function LiveStatus(props: LiveStatusProps) {
+  const work = props.work ?? emptyWork();
   const connected = props.unified?.connected ?? props.connected ?? true;
   const [now, setNow] = useState(() => Date.now());
   const active = props.slots.length > 0 || work.subagentIds.length > 0 || work.processes > 0;
+  const visible = wantsLiveStatus(props, now);
+  const held = useRef(props);
+  const [hold, setHold] = useState(visible);
+  const [leaving, setLeaving] = useState(false);
+  if (visible) held.current = props;
+
   useEffect(() => {
     if (!active || !connected) return;
     const timer = setInterval(() => {
@@ -213,23 +228,51 @@ export function LiveStatus(props: {
     return () => clearInterval(timer);
   }, [active, connected]);
 
-  const unified = props.unified;
+  useEffect(() => {
+    if (visible) {
+      setHold(true);
+      setLeaving(false);
+      return;
+    }
+    if (!hold) return;
+    if (prefersReducedMotion()) {
+      setHold(false);
+      setLeaving(false);
+      return;
+    }
+    setLeaving(true);
+    const timer = window.setTimeout(() => {
+      setHold(false);
+      setLeaving(false);
+    }, LIVE_STATUS_MS);
+    return () => window.clearTimeout(timer);
+  }, [visible, hold]);
+
+  if (!visible && !hold) return null;
+  const shown = visible ? props : held.current;
+  const shownWork = shown.work ?? emptyWork();
+  const shownMeters = shown.meters ?? {};
+  const shownConnected = shown.unified?.connected ?? shown.connected ?? true;
+  const leaveAttr = leaving ? "true" : undefined;
+
+  const unified = shown.unified;
   if (unified && unified.visual !== "idle") {
-    const live = props.t(AVATAR_ROW_KEY[unified.visual]);
+    const live = shown.t(AVATAR_ROW_KEY[unified.visual]);
     const text = avatarRowText({
       connected: unified.connected,
       visual: unified.visual,
       description: unified.description,
       live,
-      lastState: lastStateLine(props.t, unified.locale, unified.visual),
+      lastState: lastStateLine(shown.t, unified.locale, unified.visual),
     });
-    const face = props.face ?? faceFor(props.faces, "", undefined);
+    const face = shown.face ?? faceFor(shown.faces, "", undefined);
     return (
       <div
         className="live-status"
         data-testid="live-status"
         data-phase={unified.visual === "waiting" ? "waiting" : unified.visual}
         data-state={unified.visual}
+        data-leave={leaveAttr}
         aria-live="polite"
       >
         <p>
@@ -242,29 +285,35 @@ export function LiveStatus(props: {
           />
           <span className="state-line">{text}</span>
         </p>
-        {unified.visual === "error" && props.onRetry ? (
-          <button type="button" className="live-retry" onClick={props.onRetry}>
-            {props.t("live.retry")}
+        {unified.visual === "error" && shown.onRetry ? (
+          <button type="button" className="live-retry" onClick={shown.onRetry}>
+            {shown.t("live.retry")}
           </button>
         ) : null}
       </div>
     );
   }
 
-  const { lines, extra, phase } = buildLines(props.t, props.slots, work, meters, now);
+  const { lines, extra, phase } = buildLines(shown.t, shown.slots, shownWork, shownMeters, now);
   if (!phase || lines.length === 0) return null;
-  const showRetry = lines.some((line) => line.retry) && props.onRetry;
-  const locale = props.locale ?? "en";
+  const showRetry = lines.some((line) => line.retry) && shown.onRetry;
+  const locale = shown.locale ?? "en";
   return (
-    <div className="live-status" data-testid="live-status" data-phase={phase} aria-live="polite">
+    <div
+      className="live-status"
+      data-testid="live-status"
+      data-phase={phase}
+      data-leave={leaveAttr}
+      aria-live="polite"
+    >
       {lines.map((line) => {
-        const face = faceFor(props.faces, line.actor, props.face);
-        const booked = props.visuals?.[face.profile.name] ?? props.visuals?.[face.label];
+        const face = faceFor(shown.faces, line.actor, shown.face);
+        const booked = shown.visuals?.[face.profile.name] ?? shown.visuals?.[face.label];
         const visual = booked
           ? strongerVisual(booked, phaseVisual(line.phase))
           : phaseVisual(line.phase);
         const text =
-          connected || visual === "idle" ? line.text : lastStateLine(props.t, locale, visual);
+          shownConnected || visual === "idle" ? line.text : lastStateLine(shown.t, locale, visual);
         return (
           <p key={line.id}>
             <BotAvatar
@@ -275,16 +324,16 @@ export function LiveStatus(props: {
               label={face.label}
             />
             <CrossfadePhrase text={text} />
-            {connected && line.elapsed ? <em className="elapsed">{line.elapsed}</em> : null}
+            {shownConnected && line.elapsed ? <em className="elapsed">{line.elapsed}</em> : null}
           </p>
         );
       })}
       {extra > 0 ? (
-        <p className="live-more">{fill(props.t("live.more"), { count: String(extra) })}</p>
+        <p className="live-more">{fill(shown.t("live.more"), { count: String(extra) })}</p>
       ) : null}
       {showRetry ? (
-        <button type="button" className="live-retry" onClick={props.onRetry}>
-          {props.t("live.retry")}
+        <button type="button" className="live-retry" onClick={shown.onRetry}>
+          {shown.t("live.retry")}
         </button>
       ) : null}
     </div>
