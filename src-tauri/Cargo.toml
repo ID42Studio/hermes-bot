@@ -51,7 +51,7 @@ tauri-plugin-updater = "2"
 # The private-file fallback for sign-ins sets its own access list on Windows.
 # Same windows-sys release keyring already pulls in.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
 
 # Voice input: WebKitGTK keeps media capture off until the app turns it on (src/voice.rs).
 # The same crate and features wry already links.
