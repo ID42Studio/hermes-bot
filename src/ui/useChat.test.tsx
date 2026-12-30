@@ -199,6 +199,59 @@ describe("useChat against the mock gateway", () => {
     );
   });
 
+  it("keeps an approval with its own bot while another chat is open", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    await run((chat) => chat.send("NEEDS_APPROVAL deploy"));
+    await waitFor((chat) => chat.prompts.length === 1, "the approval prompt");
+    await run((chat) => chat.selectProfile("pesquisa"));
+    await waitFor((chat) => !chat.historyPending, "the other bot");
+    expect(chat().prompts).toEqual([]);
+    expect(chat().waiting).toHaveLength(1);
+
+    await run((chat) => chat.selectProfile("default"));
+    await waitFor((chat) => chat.prompts.length === 1, "the approval again");
+    await run((chat) => chat.answer(chat.prompts[0]!.request.id, { choice: "deny" }));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Step denied. Nothing ran."),
+      "the denied step",
+    );
+    expect(chat().prompts).toEqual([]);
+    expect(chat().waiting).toEqual([]);
+    expect(chat().actionError).toBe("");
+  });
+
+  it("brings an approval back when its answer is refused", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    await run((chat) => chat.send("NEEDS_APPROVAL deploy"));
+    await waitFor((chat) => chat.prompts.length === 1, "the approval prompt");
+    const id = chat().prompts[0]!.request.id;
+    await run((chat) => chat.answer(id, { choice: "unknown" }));
+    await waitFor((chat) => chat.prompts.length === 1 && !!chat.actionError, "the card again");
+    expect(chat().waiting).toHaveLength(1);
+    await run((chat) => chat.answer(id, { choice: "once" }));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: NEEDS_APPROVAL deploy"),
+      "the reply",
+    );
+  });
+
+  it("sends the picks of a lone question as a list", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    await run((chat) => chat.send("NEEDS_ONE_QUESTION"));
+    await waitFor((chat) => chat.prompts.length === 1, "the question");
+    const id = String(chat().prompts[0]!.request.id);
+    const picks = '["Services, prices","Team"]';
+    await run((chat) => chat.answer(id, { answers: { [id]: picks }, outcome: "submitted" }));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes(`Answer: ${picks}`),
+      "the answer in the reply",
+    );
+    expect(chat().prompts.map((prompt) => prompt.status)).toEqual(["answered"]);
+  });
+
   it("accepts vault prompts and answers them without writing the secret into the chat", async () => {
     await signIn();
     await waitFor((chat) => !chat.historyPending, "history");

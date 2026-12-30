@@ -74,16 +74,52 @@ export function clarifyCancel(): ClarifyResult {
   return { outcome: "cancelled" };
 }
 
-export function clarifyLockParams(
-  requestId: string,
-  questionId: string,
-  answer: string | null,
-): { request_id: string; question_id: string; answer: string } {
-  return {
-    request_id: requestId,
-    question_id: questionId,
-    answer: answer ?? "",
-  };
+/**
+ * One question's answer on the wire. Several picks go as a JSON array, because a
+ * choice may have a comma of its own. Null is a question left without an answer.
+ */
+export function clarifyAnswer(picked: string[], typed: string, multi: boolean): string | null {
+  const other = typed.trim();
+  if (!multi) return other || picked[0] || null;
+  const values = other ? [...picked, other] : picked;
+  return values.length > 0 ? JSON.stringify(values) : null;
+}
+
+/** An answer as the card shows it. */
+export function clarifyText(answer: string | null | undefined, multi: boolean): string {
+  if (!answer) return "";
+  if (multi) {
+    try {
+      const values: unknown = JSON.parse(answer);
+      if (Array.isArray(values)) return values.join(" · ");
+    } catch {
+      // A plain text answer, from another client.
+    }
+  }
+  return answer;
+}
+
+/** The session that asked, or "" when the request names none. */
+export function promptSession(prompt: ShownPrompt): string {
+  const id = prompt.request.params.session_id;
+  return typeof id === "string" ? id : "";
+}
+
+/**
+ * The cards of the conversation on screen. Requests of every open session arrive
+ * on one connection: a bot's chat shows its own, and a room shows those that
+ * belong to no bot's chat.
+ */
+export function promptsOnScreen(
+  list: ShownPrompt[],
+  screen: { surface: "bot" | "room"; sessionId: string | null; botSessions: string[] },
+): ShownPrompt[] {
+  return list.filter((prompt) => {
+    const owner = promptSession(prompt);
+    if (!owner) return true;
+    if (screen.surface === "bot") return owner === screen.sessionId;
+    return !screen.botSessions.includes(owner);
+  });
 }
 
 export function unsupportedRequestError(method: string): { code: number; message: string } {
@@ -106,7 +142,9 @@ function allLocked(request: ServerRequest, locked: Record<string, string | null>
 
 export function upsertPrompt(list: ShownPrompt[], request: ServerRequest): ShownPrompt[] {
   const incoming = lockedAnswers(request.params);
-  const previous = list.find((prompt) => String(prompt.request.id) === String(request.id));
+  const previous = request.reopened
+    ? undefined
+    : list.find((prompt) => String(prompt.request.id) === String(request.id));
   const locked = { ...incoming, ...previous?.locked };
   const status: PromptStatus =
     previous?.status === "expired"
@@ -118,12 +156,13 @@ export function upsertPrompt(list: ShownPrompt[], request: ServerRequest): Shown
   return [...list.filter((prompt) => String(prompt.request.id) !== String(request.id)), next];
 }
 
+/** The gateway withdrew a request. A question stays, marked expired; any other card goes. */
 export function expirePrompt(list: ShownPrompt[], id: string | number): ShownPrompt[] {
-  return list.map((prompt) =>
-    String(prompt.request.id) === String(id) && prompt.status === "open"
-      ? { ...prompt, status: "expired" }
-      : prompt,
-  );
+  return list.flatMap((prompt) => {
+    if (String(prompt.request.id) !== String(id) || prompt.status !== "open") return [prompt];
+    if (prompt.request.method !== "clarify") return [];
+    return [{ ...prompt, status: "expired" as const }];
+  });
 }
 
 export function settlePrompt(

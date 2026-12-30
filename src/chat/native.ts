@@ -58,16 +58,30 @@ export function declinedValue(): { value: "" } {
   return { value: "" };
 }
 
-/** The four approval decisions, plus any extra choice the gateway offered. */
+/**
+ * The decisions the gateway offered, in the card's order. It leaves out the ones
+ * it would refuse, such as "always" for a command that must be asked every time.
+ * With no list, the four known ones.
+ */
 export function approvalChoices(raw: unknown): string[] {
   const given = Array.isArray(raw)
     ? raw.filter((item): item is string => typeof item === "string" && item.length > 0)
     : [];
-  const merged = [...given];
-  for (const choice of APPROVAL_CHOICES) {
-    if (!merged.includes(choice)) merged.push(choice);
-  }
-  return merged;
+  if (given.length === 0) return [...APPROVAL_CHOICES];
+  const known = APPROVAL_CHOICES.filter((choice) => given.includes(choice));
+  const extra = given.filter((choice) => !(APPROVAL_CHOICES as readonly string[]).includes(choice));
+  return [...known, ...extra];
+}
+
+/** The scheduled tasks one approval covers, a line for each. */
+export function approvalJobs(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((job: unknown) => {
+    if (!job || typeof job !== "object") return [];
+    const { name, summary } = job as { name?: unknown; summary?: unknown };
+    const line = [name, summary].filter((part) => typeof part === "string" && part).join(": ");
+    return line ? [line] : [];
+  });
 }
 
 /** Drop bookkeeping flags before the payload reaches the gateway. */
@@ -87,7 +101,8 @@ export interface FollowUp {
 /**
  * The blocking server request is answered by id. These methods are the
  * named follow-ups the gateway also accepts (`approval.respond`,
- * `clarify.respond`, `request.answer`). Quiet follow-ups carry a secret
+ * `request.answer`). A prompt that came as an event needs none: the client
+ * answers it with its own call. Quiet follow-ups carry a secret
  * and must not be written into a banner or a log line.
  * Vault prompts are not followed up: the JSON-RPC result is the whole answer,
  * and a second call would send the password again.

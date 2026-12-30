@@ -67,6 +67,11 @@ export function roomPreview(
   return null;
 }
 
+/** The sessions that are some bot's own chat. */
+export function botSessionIds(entries: Record<string, PreviewEntry>): string[] {
+  return Object.values(entries).map((entry) => entry.sessionId);
+}
+
 export function noteReply(
   entries: Record<string, PreviewEntry>,
   sessionId: string,

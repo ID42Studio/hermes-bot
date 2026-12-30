@@ -4,6 +4,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Approvals and questions of a bot show up on a current Hermes gateway, and your answer reaches it. Before, the bot waited until its time ran out and the app showed nothing. A card also comes back after a reconnect, or when its answer did not get through.
+- An approval or a question stays with the chat that asked. Before, it could show in another bot's chat, and it was gone when you came back to its own.
+- An approval offers only the choices the gateway accepts, and one for scheduled tasks lists them.
+- A card with several questions is sent only when you press Submit. Before, choosing an option on the last question could close it early. Several picks now reach the bot as separate answers. The approach comes from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
+
 ## [0.18.5] - 2026-12-30
 
 ### Added

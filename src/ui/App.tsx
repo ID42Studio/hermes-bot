@@ -102,6 +102,7 @@ export function App() {
     chat.workingBots.length > 0 ||
     chat.live.work.subagentIds.length > 0 ||
     chat.live.work.processes > 0 ||
+    chat.waiting.length > 0 ||
     chat.prompts.some((prompt) => prompt.status === "open");
   const updater = useUpdater(undefined, { isBusy: workInFlight });
   /** Bumped to open Edit bot on its Access tab; 0 opens it on Profile. */
@@ -708,7 +709,6 @@ export function App() {
                           : undefined
                       }
                       onAnswer={chat.answer}
-                      onLock={chat.lockClarify}
                       onAck={chat.ackPrompt}
                       onReply={setQuote}
                       visuals={visuals}
@@ -757,7 +757,6 @@ export function App() {
                       profile={chat.profile}
                       profileLabel={activeProfile ? labelFor(activeProfile) : chat.profile}
                       onAnswer={chat.answer}
-                      onLock={chat.lockClarify}
                       onAck={chat.ackPrompt}
                       onReply={setQuote}
                       bindJump={(jump) => {

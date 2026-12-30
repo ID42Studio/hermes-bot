@@ -106,6 +106,7 @@ import { useBotSettings } from "./useBotSettings";
 import { useDebugLog } from "./useDebugLog";
 import { useModels } from "./useModels";
 import { botQueueKey, usePromptQueue } from "./usePromptQueue";
+import { usePromptScope } from "./usePromptScope";
 import { useRoomActions } from "./useRoomActions";
 import { useSessionHistory, type OpenStoredRow } from "./useSessionHistory";
 import { useTaskActions } from "./useTaskActions";
@@ -125,7 +126,6 @@ import {
   type SessionSnapshot,
 } from "../chat/session";
 import {
-  clarifyLockParams,
   expirePrompt,
   mergePrompts,
   rememberPrompt,
@@ -285,6 +285,18 @@ export function useChat() {
   const [botPreviews, setBotPreviews] = useState<Record<string, PreviewEntry>>({});
   const previewsRef = useRef(botPreviews);
   previewsRef.current = botPreviews;
+  const { shownPrompts, promptHere, promptKey, ackPrompt } = usePromptScope({
+    clientRef,
+    surfaceRef,
+    sessionRef,
+    roomRef,
+    previewsRef,
+    promptsRef,
+    prompts,
+    surface,
+    sessionId,
+    previews: botPreviews,
+  });
   const owners = useMemo(
     () =>
       sessionOwners(
@@ -826,7 +838,8 @@ export function useChat() {
       profileRef.current = name;
       setProfile(name);
       transcriptOwner.current = null;
-      setPrompts([]);
+      // An open request of another chat waits there: coming back shows it again.
+      setPrompts((current) => current.filter((prompt) => prompt.status === "open"));
       setStreaming(false);
       setIndicator(freshIndicator());
       setBoard((current) => ({ ...current, jobs: [], subagents: [], processes: [] }));
@@ -1004,16 +1017,15 @@ export function useChat() {
         );
       },
       requestCancelled: (id) => {
+        const cancelled = promptsRef.current.find((item) => String(item.request.id) === String(id));
         setWaiting((current) => removeWaiting(current, id));
         setPrompts((current) => {
           const next = expirePrompt(current, id);
-          rememberPrompt(
-            settledRef.current,
-            sessionRef.current || roomRef.current || "",
-            next.find((prompt) => String(prompt.request.id) === String(id)),
-          );
+          const prompt = next.find((item) => String(item.request.id) === String(id));
+          rememberPrompt(settledRef.current, promptKey(prompt), prompt);
           return next;
         });
+        if (cancelled && !promptHere(cancelled)) return;
         setIndicator((state) => afterRequest(state, clearRequest(state.activity), Date.now()));
       },
       replayGap: () => {
@@ -1051,6 +1063,7 @@ export function useChat() {
     client.onServerRequest((request) => {
       setPrompts((current) => upsertPrompt(current, request));
       setWaiting((current) => addWaiting(current, request, Date.now()));
+      if (!promptHere({ request, status: "open", locked: {} })) return;
       setIndicator((state) =>
         reduceIndicator(state, {
           type: "working",
@@ -1190,7 +1203,12 @@ export function useChat() {
       roomCursorRef.current = 0;
       sessionRef.current = null;
       setSessionId(null);
-      setPrompts(settledRef.current.get(id) ?? []);
+      setPrompts((current) =>
+        mergePrompts(
+          current.filter((prompt) => prompt.status === "open"),
+          settledRef.current.get(id) ?? [],
+        ),
+      );
       setStreaming(false);
       setIndicator(freshIndicator());
       const cached = roomCache.current.get(id);
@@ -1512,52 +1530,25 @@ export function useChat() {
     return sendRef.current(text, [], "send");
   }, []);
 
-  const lockClarify = useCallback((id: string | number, qid: string, answerText: string | null) => {
-    const prompt = promptsRef.current.find((item) => String(item.request.id) === String(id));
-    const client = clientRef.current;
-    if (!prompt || !client || prompt.request.method !== "clarify") return;
-    const requestId =
-      typeof prompt.request.params.request_id === "string"
-        ? prompt.request.params.request_id
-        : String(prompt.request.id);
-    void client
-      .request("clarify.lock", clarifyLockParams(requestId, qid, answerText))
-      .catch(() => undefined);
-  }, []);
-
-  const ackPrompt = useCallback((id: string | number) => {
-    const prompt = promptsRef.current.find((item) => String(item.request.id) === String(id));
-    const client = clientRef.current;
-    if (!prompt || !client || prompt.request.method !== "approval") return;
-    const sessionId =
-      typeof prompt.request.params.session_id === "string"
-        ? prompt.request.params.session_id
-        : sessionRef.current;
-    const requestId =
-      typeof prompt.request.params.request_id === "string"
-        ? prompt.request.params.request_id
-        : String(prompt.request.id);
-    void client
-      .request("approval.received", { session_id: sessionId, request_id: requestId })
-      .catch(() => undefined);
-  }, []);
-
   const answer = useCallback(
     (id: string | number, result: unknown) => {
       const prompt = promptsRef.current.find((item) => String(item.request.id) === String(id));
       const secret = sensitiveText(result);
-      clientRef.current?.answer(id, rpcResult(result));
+      const sent = clientRef.current?.answer(id, rpcResult(result));
       setWaiting((current) => removeWaiting(current, id));
       setIndicator((state) => afterRequest(state, clearRequest(state.activity), Date.now()));
       setPrompts((current) => {
         const next = settlePrompt(current, id, result);
-        rememberPrompt(
-          settledRef.current,
-          sessionRef.current || roomRef.current || "",
-          next.find((item) => String(item.request.id) === String(id)),
-        );
+        const settled = next.find((item) => String(item.request.id) === String(id));
+        rememberPrompt(settledRef.current, promptKey(settled), settled);
         return next;
       });
+      if (sent) {
+        void sent.catch((error) =>
+          noteAction(`${prompt?.request.method ?? "prompt"}.respond`, error),
+        );
+        return;
+      }
       if (!prompt || !clientRef.current) return;
       const follow = followUp(prompt.request.method, prompt.request.params, result);
       if (!follow) return;
@@ -1801,7 +1792,7 @@ export function useChat() {
     roomEvents,
     items,
     historyPending,
-    prompts,
+    prompts: shownPrompts,
     waiting,
     queue: pending.queue,
     editQueue: pending.edit,
@@ -1839,7 +1830,6 @@ export function useChat() {
     interrupt,
     retryLive,
     answer,
-    lockClarify,
     ackPrompt,
     vaultRequest: useCallback(<T>(method: string, params: Record<string, unknown>): Promise<T> => {
       const client = clientRef.current;

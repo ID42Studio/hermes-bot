@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { clarifyCancel, clarifyQuestions, clarifySubmit, type ShownPrompt } from "../chat/clarify";
-import { approvalChoices, declinedValue, isVaultRequest } from "../chat/native";
+import {
+  clarifyAnswer,
+  clarifyCancel,
+  clarifyQuestions,
+  clarifySubmit,
+  clarifyText,
+  type ShownPrompt,
+} from "../chat/clarify";
+import { approvalChoices, approvalJobs, declinedValue, isVaultRequest } from "../chat/native";
 import type { MessageKey } from "../i18n";
 import { SecurePrompt } from "./secure-prompt";
 
@@ -8,7 +15,6 @@ export function PromptCard(props: {
   t: (key: MessageKey) => string;
   prompt: ShownPrompt;
   onAnswer: (id: string | number, result: unknown) => void;
-  onLock?: (id: string | number, qid: string, answer: string | null) => void;
   onAck?: (id: string | number) => void;
 }) {
   const request = props.prompt.request;
@@ -29,11 +35,21 @@ export function PromptCard(props: {
   }
   if (request.method === "approval") {
     const choices = approvalChoices(params.choices);
+    const jobs = approvalJobs(params.jobs);
     return (
       <article className="prompt" data-testid="approval">
         <h3>{props.t("approval.title")}</h3>
-        {typeof params.command === "string" ? <code>{params.command}</code> : null}
+        {typeof params.command === "string" && params.command ? (
+          <code>{params.command}</code>
+        ) : null}
         {typeof params.description === "string" ? <p>{params.description}</p> : null}
+        {jobs.length > 0 ? (
+          <ul>
+            {jobs.map((job) => (
+              <li key={job}>{job}</li>
+            ))}
+          </ul>
+        ) : null}
         <div className="prompt-actions">
           {choices.map((choice) => (
             <button
@@ -105,7 +121,6 @@ function ClarifyCard(props: {
   t: (key: MessageKey) => string;
   prompt: ShownPrompt;
   onAnswer: (id: string | number, result: unknown) => void;
-  onLock?: (id: string | number, qid: string, answer: string | null) => void;
 }) {
   const request = props.prompt.request;
   const questions = clarifyQuestions(request.params);
@@ -129,8 +144,10 @@ function ClarifyCard(props: {
         : [...current, label]
       : [label];
     setPicked((prev) => ({ ...prev, [qid]: next }));
-    const answer = multi ? next.join(", ") : label;
-    props.onLock?.(request.id, qid, answer);
+    // One answer per question here: the pick replaces what was typed.
+    if (!multi) setOther((prev) => ({ ...prev, [qid]: "" }));
+    // With more questions on the card, nothing leaves before Submit: the gateway
+    // closes the whole set at the last answer it gets.
     if (!multi && questions.length === 1) {
       props.onAnswer(request.id, clarifySubmit({ [qid]: label }));
     }
@@ -143,13 +160,11 @@ function ClarifyCard(props: {
         answers[question.qid] = locked[question.qid] ?? null;
         continue;
       }
-      const typed = other[question.qid]?.trim() ?? "";
-      if (typed) answers[question.qid] = typed;
-      else if ((picked[question.qid] ?? []).length > 0) {
-        answers[question.qid] = question.multi
-          ? (picked[question.qid] ?? []).join(", ")
-          : (picked[question.qid]?.[0] ?? null);
-      } else answers[question.qid] = null;
+      answers[question.qid] = clarifyAnswer(
+        picked[question.qid] ?? [],
+        other[question.qid] ?? "",
+        question.multi,
+      );
     }
     props.onAnswer(request.id, clarifySubmit(answers));
   };
@@ -171,12 +186,12 @@ function ClarifyCard(props: {
       >
         {questions.map((question) => {
           const frozen = closed || question.qid in locked;
-          const saved = locked[question.qid];
+          const saved = clarifyText(locked[question.qid], question.multi);
           return (
             <fieldset key={question.qid} disabled={frozen}>
               <legend>{question.question}</legend>
               {frozen ? (
-                saved?.trim() ? (
+                saved.trim() ? (
                   <p>{saved}</p>
                 ) : (
                   <p className="prompt-note">{props.t("clarify.noAnswer")}</p>
@@ -208,9 +223,12 @@ function ClarifyCard(props: {
                     value={other[question.qid] ?? ""}
                     placeholder={props.t("clarify.other")}
                     aria-label={props.t("clarify.other")}
-                    onChange={(event) =>
-                      setOther((prev) => ({ ...prev, [question.qid]: event.target.value }))
-                    }
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      setOther((prev) => ({ ...prev, [question.qid]: text }));
+                      if (!question.multi && text.trim())
+                        setPicked((prev) => ({ ...prev, [question.qid]: [] }));
+                    }}
                   />
                 </>
               )}

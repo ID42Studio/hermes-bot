@@ -187,4 +187,75 @@ describe("secure prompt windows", () => {
     await render(shown("approval", { command: "echo approved", description: "Run a command." }));
     expect(host.querySelector("[data-testid=approval]")).not.toBeNull();
   });
+
+  const questions = [
+    { qid: "tone", question: "Which tone?", choices: ["Direct", "Warm"], multi_select: false },
+    {
+      qid: "sections",
+      question: "Which sections?",
+      choices: ["Services, prices", "Process", "Team"],
+      multi_select: true,
+    },
+    { qid: "when", question: "Deadline?", choices: null, multi_select: false },
+  ];
+
+  it("sends nothing until Submit when the card has several questions", async () => {
+    await render(shown("clarify", { questions }));
+    await click(buttonNamed("Warm"));
+    await click(buttonNamed("Services, prices"));
+    await click(buttonNamed("Team"));
+    const typed = [...host.querySelectorAll<HTMLInputElement>("input")];
+    await type(typed[2]!, "Friday");
+    expect(answers).toEqual([]);
+    await click(buttonNamed("Submit"));
+    expect(answers).toEqual([
+      {
+        answers: { tone: "Warm", sections: '["Services, prices","Team"]', when: "Friday" },
+        outcome: "submitted",
+      },
+    ]);
+  });
+
+  it("keeps one answer for a single choice, picked or typed", async () => {
+    await render(shown("clarify", { questions }));
+    const other = host.querySelector("input")!;
+    await type(other, "Formal");
+    await click(buttonNamed("Direct"));
+    expect(other.value).toBe("");
+    await type(other, "Playful");
+    expect(buttonNamed("Direct").getAttribute("aria-pressed")).toBe("false");
+    await click(buttonNamed("Submit"));
+    expect(answers).toMatchObject([{ answers: { tone: "Playful", sections: null, when: null } }]);
+  });
+
+  it("answers a lone single choice at once, and a lone multiple choice on Submit", async () => {
+    await render(shown("clarify", { questions: [questions[0]] }));
+    await click(buttonNamed("Direct"));
+    expect(answers).toEqual([{ answers: { tone: "Direct" }, outcome: "submitted" }]);
+
+    answers.length = 0;
+    await render(shown("clarify", { questions: [questions[1]] }));
+    await click(buttonNamed("Team"));
+    expect(answers).toEqual([]);
+    await click(buttonNamed("Submit"));
+    expect(answers).toMatchObject([{ answers: { sections: '["Team"]' } }]);
+    await render({
+      ...shown("clarify", { questions: [questions[1]] }),
+      status: "answered",
+      locked: { sections: '["Services, prices","Team"]' },
+    });
+    expect(host.textContent).toContain("Services, prices · Team");
+  });
+
+  it("offers only the choices the gateway takes and lists the tasks of a schedule approval", async () => {
+    await render(
+      shown("approval", {
+        choices: ["once", "deny"],
+        jobs: [{ index: 1, name: "Backup", summary: "every Sunday" }],
+      }),
+    );
+    const offered = [...host.querySelectorAll<HTMLElement>("[data-choice]")];
+    expect(offered.map((node) => node.dataset.choice)).toEqual(["once", "deny"]);
+    expect(host.querySelector("li")?.textContent).toBe("Backup: every Sunday");
+  });
 });
