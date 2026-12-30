@@ -262,7 +262,13 @@ pub fn active_login(dir: &Path) -> Result<Option<(Connection, Option<Login>)>, S
     let Some(active) = book.active().cloned() else {
         return Ok(None);
     };
-    let login = secrets::load(dir, Slot::Connection(&active.id))?;
+    // The keychain can refuse to delete an entry, so signing out may leave the
+    // secret behind. The mark in the book decides.
+    let login = if active.signed_out {
+        None
+    } else {
+        secrets::load(dir, Slot::Connection(&active.id))?
+    };
     Ok(Some((active, login)))
 }
 
@@ -313,6 +319,10 @@ pub fn store_refreshed(
     next: &Login,
 ) -> Result<bool, String> {
     let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // A secret the keychain refused to delete still matches after a sign-out.
+    if read(dir)?.is_some_and(|mut book| book.get_mut(id).is_some_and(|item| item.signed_out)) {
+        return Ok(false);
+    }
     let slot = Slot::Connection(id);
     let current = secrets::load(dir, slot)?.is_some_and(|saved| {
         saved.access_token == previous.access_token && saved.refresh_token == previous.refresh_token
@@ -326,26 +336,29 @@ pub fn store_refreshed(
 /// Sign out of the active connection: its secret is removed, the connection
 /// stays in the list so the next sign-in starts with its address.
 pub fn forget_active(dir: &Path) -> Result<(), String> {
-    with_book(dir, |book| {
-        if let Some(id) = book.active.clone() {
-            secrets::clear(dir, Slot::Connection(&id))?;
-            if let Some(entry) = book.get_mut(&id) {
-                entry.signed_out = true;
-            }
-        }
-        Ok(())
-    })
+    forget(dir, None)
 }
 
 /// Forget one connection's secret and keep the entry, active or not.
 pub fn disconnect(dir: &Path, id: &str) -> Result<(), String> {
-    with_book(dir, |book| {
-        let entry = book
-            .get_mut(id)
-            .ok_or_else(|| "invalid_connection|Unknown connection".to_string())?;
-        entry.signed_out = true;
-        secrets::clear(dir, Slot::Connection(id))
-    })
+    forget(dir, Some(id))
+}
+
+/// Mark a connection (the active one when `id` is `None`) as signed out and
+/// remove its secret. The mark is written first, and each step runs even when
+/// the other fails, so a secret that stays behind is not used again.
+fn forget(dir: &Path, id: Option<&str>) -> Result<(), String> {
+    let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut book = open_locked(dir)?;
+    let Some(id) = id.map(str::to_string).or_else(|| book.active.clone()) else {
+        return Ok(());
+    };
+    book.get_mut(&id)
+        .ok_or_else(|| "invalid_connection|Unknown connection".to_string())?
+        .signed_out = true;
+    let marked = write(dir, &book);
+    let cleared = secrets::clear(dir, Slot::Connection(&id));
+    marked.and(cleared)
 }
 
 pub fn activate(dir: &Path, id: &str) -> Result<(), String> {
@@ -709,6 +722,41 @@ pub(crate) mod tests {
 
         forget_active(&sandbox.dir).unwrap();
         assert!(open(&sandbox.dir).unwrap().active().unwrap().signed_out);
+    }
+
+    #[test]
+    fn a_sign_in_the_keychain_kept_stays_signed_out() {
+        let sandbox = sandbox("kept-secret");
+        let dir = &sandbox.dir;
+        let old = cloud("https://a.example", "tok");
+        let id = remember(dir, &old).unwrap();
+        for sign_out in [forget_active, |dir: &Path| {
+            let id = open(dir)?.active.unwrap();
+            disconnect(dir, &id)
+        }] {
+            sign_out(dir).unwrap();
+            // The keychain refused to delete the entry, so it is still there.
+            secrets::save(dir, Slot::Connection(&id), &old).unwrap();
+            assert!(active_login(dir).unwrap().unwrap().1.is_none());
+            // A renewal still on its way does not bring it back either.
+            let next = cloud("https://a.example", "next");
+            assert!(!store_refreshed(dir, &id, &old, &next).unwrap());
+
+            assert_eq!(remember(dir, &old).unwrap(), id);
+            assert!(active_login(dir).unwrap().unwrap().1.is_some());
+        }
+    }
+
+    #[test]
+    fn signing_out_is_recorded_even_when_the_secret_cannot_be_removed() {
+        let sandbox = sandbox("refused-removal");
+        let dir = &sandbox.dir;
+        let id = remember(dir, &password("https://a.example", "ada", "pa")).unwrap();
+        // A folder in place of the secret file makes the removal fail.
+        secrets::clear(dir, Slot::Connection(&id)).unwrap();
+        fs::create_dir_all(secrets::file_path(dir, Slot::Connection(&id))).unwrap();
+        assert!(forget_active(dir).is_err());
+        assert!(open(dir).unwrap().active().unwrap().signed_out);
     }
 
     #[test]
