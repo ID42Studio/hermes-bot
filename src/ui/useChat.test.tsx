@@ -524,6 +524,104 @@ describe("useChat against the mock gateway", () => {
     await waitFor((chat) => chat.status === "open" && !chat.historyPending, "the reconnect", 8000);
   }
 
+  /** Drop the link, then once more while the redial is sending `method`. */
+  async function dropTwice(method: string) {
+    const send = WebSocket.prototype.send;
+    let kills = 1;
+    WebSocket.prototype.send = function (this: WebSocket, data: string) {
+      if (kills > 0 && String(data).includes(`"${method}"`)) {
+        kills -= 1;
+        this.close();
+        return;
+      }
+      send.call(this, data);
+    };
+    try {
+      await act(async () => {
+        await fetch(`${ORIGIN}/mock/drop`, { method: "POST" });
+      });
+      await waitFor(() => kills === 0, "the second drop", 8000);
+    } finally {
+      WebSocket.prototype.send = send;
+    }
+  }
+
+  // The first call belongs to the handshake, the second to what the chat reads after it.
+  it.each(["client.capabilities", "profiles.list"])(
+    "dials again when the link drops during %s of a redial",
+    async (method) => {
+      await signIn();
+      await dropTwice(method);
+      const reached = async (text: string) => {
+        if (chat().status !== "open" || chat().historyPending) return false;
+        return run((chat) => chat.send(text));
+      };
+      await waitUntil(() => reached("back again"), "a message to go out", 8000);
+      expect((await submitted()).at(-1)?.text).toBe("back again");
+    },
+    20000,
+  );
+
+  it("stays signed out when the sign-out comes during a redial", async () => {
+    await signIn();
+    const real = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    globalThis.fetch = async (input, init) => {
+      if (!held && String(input).includes("ticket")) {
+        held = true;
+        await gate;
+      }
+      return real(input, init);
+    };
+    try {
+      await act(async () => {
+        await real(`${ORIGIN}/mock/drop`, { method: "POST" });
+      });
+      await waitFor(() => held, "the redial", 8000);
+      await run((chat) => chat.logout());
+      release();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      expect(chat().phase).toBe("onboarding");
+      expect(chat().status).toBe("closed");
+      expect(chat().failure).toBeNull();
+      // The abandoned dial must not block the next sign-in either.
+      expect(await signIn()).toBeNull();
+      expect(chat().phase).toBe("chat");
+    } finally {
+      release();
+      globalThis.fetch = real;
+    }
+  }, 20000);
+
+  it("signs in right away after a sign-out that left a dial hanging", async () => {
+    await signIn();
+    const real = globalThis.fetch;
+    let held = false;
+    globalThis.fetch = async (input, init) => {
+      if (!held && String(input).includes("ticket")) {
+        held = true;
+        await new Promise(() => {});
+      }
+      return real(input, init);
+    };
+    try {
+      await act(async () => {
+        await real(`${ORIGIN}/mock/drop`, { method: "POST" });
+      });
+      await waitFor(() => held, "the redial", 8000);
+      await run((chat) => chat.logout());
+      expect(await signIn()).toBeNull();
+      expect(chat().phase).toBe("chat");
+      expect(chat().status).toBe("open");
+    } finally {
+      globalThis.fetch = real;
+    }
+  }, 20000);
+
   it("comes back to the stored conversation that was open after a reconnect", async () => {
     await signIn();
     const home = chat().sessionId;
