@@ -106,6 +106,10 @@ export function useConnection(deps: ConnectionDeps) {
   const credentialsRef = useRef<Credentials | null>(null);
   const stoppedRef = useRef(false);
   const connectingRef = useRef(false);
+  /** Counts up when the user leaves; a dial begun before that must not finish. */
+  const dialEpoch = useRef(0);
+  /** The link dropped while a dial still held `connectingRef`. */
+  const lostRef = useRef(false);
   const reconnectRef = useRef<() => Promise<void>>(async () => undefined);
   const [phase, setPhase] = useState<AppPhase>("boot");
   const phaseRef = useRef<AppPhase>("boot");
@@ -159,7 +163,29 @@ export function useConnection(deps: ConnectionDeps) {
     socketRef.current = null;
   }, []);
 
-  const attachClient = useCallback(async (socket: FrameSocket) => {
+  /** End the dial of `epoch`, and dial again if the link dropped before it ended. */
+  const endDial = useCallback((epoch: number) => {
+    if (epoch !== dialEpoch.current) return;
+    connectingRef.current = false;
+    if (!lostRef.current || stoppedRef.current) return;
+    lostRef.current = false;
+    setStatus("reconnecting");
+    void reconnectRef.current();
+  }, []);
+
+  /** Stop the link, including a dial in flight, whose result is then dropped. */
+  const abandonDial = useCallback(() => {
+    dialEpoch.current += 1;
+    stoppedRef.current = true;
+    connectingRef.current = false;
+    lostRef.current = false;
+  }, []);
+
+  const attachClient = useCallback(async (socket: FrameSocket, epoch: number) => {
+    if (epoch !== dialEpoch.current) {
+      socket.close();
+      throw new ProtocolError("cancelled", "Signed out while connecting.");
+    }
     let client = clientRef.current;
     if (!client) {
       client = depsRef.current.createClient();
@@ -169,13 +195,19 @@ export function useConnection(deps: ConnectionDeps) {
         // Keep the last visual. The gateway is gone, so the rows stay frozen
         // until the link returns instead of dropping to idle or a stuck timer.
         setStatus("reconnecting");
+        lostRef.current = connectingRef.current;
         void reconnectRef.current();
       });
       clientRef.current = client;
     }
     socketRef.current?.close();
     socketRef.current = socket;
-    await client.attach(socket);
+    try {
+      await client.attach(socket);
+    } finally {
+      // Up to here the dial itself fails and is retried by its caller.
+      if (epoch === dialEpoch.current) lostRef.current = false;
+    }
     setStatus("open");
     setFailure(null);
     setPhase("chat");
@@ -192,6 +224,7 @@ export function useConnection(deps: ConnectionDeps) {
   const connectWith = useCallback(
     async (credentials?: Credentials, options?: { nested?: boolean }): Promise<Failure | null> => {
       if (connectingRef.current && !options?.nested) return null;
+      const epoch = dialEpoch.current;
       connectingRef.current = true;
       stoppedRef.current = false;
       depsRef.current.onDial();
@@ -219,9 +252,10 @@ export function useConnection(deps: ConnectionDeps) {
           applyScope(status?.connection_id ?? connection, status?.route ?? "");
         }
         const socket = await openSocket(credentials);
-        await attachClient(socket);
+        await attachClient(socket, epoch);
         return null;
       } catch (error) {
+        if (epoch !== dialEpoch.current) return null;
         logRequestFailure("connect", error);
         const outcome = classifyDialFailure(error, "connect");
         if (outcome.kind === "feature") {
@@ -236,10 +270,10 @@ export function useConnection(deps: ConnectionDeps) {
         setPhase((current) => phaseAfterDialFailure(current, outcome.auth));
         return outcome.failure;
       } finally {
-        if (!options?.nested) connectingRef.current = false;
+        if (!options?.nested) endDial(epoch);
       }
     },
-    [attachClient, openSocket],
+    [attachClient, endDial, openSocket],
   );
 
   const connectCloud = useCallback(
@@ -254,6 +288,7 @@ export function useConnection(deps: ConnectionDeps) {
       if (connectingRef.current) {
         return { code: "oauth", detail: "Sign-in is already running." };
       }
+      const epoch = dialEpoch.current;
       connectingRef.current = true;
       stoppedRef.current = false;
       const wasChat = phaseRef.current === "chat";
@@ -265,6 +300,7 @@ export function useConnection(deps: ConnectionDeps) {
           serverUrl,
         });
         const status = await readTauriStatus();
+        if (epoch !== dialEpoch.current) return "cancelled";
         // The browser sign-in does not say whose account it was.
         dropAccount();
         accountRef.current = `${saved.server_url} `;
@@ -276,6 +312,7 @@ export function useConnection(deps: ConnectionDeps) {
         if (failure) return failure;
         return "connected";
       } catch (error) {
+        if (epoch !== dialEpoch.current) return "cancelled";
         const failure = connectFailure(normalizeThrown(error));
         if (failure.code === "cancelled") {
           setFailure(null);
@@ -291,31 +328,34 @@ export function useConnection(deps: ConnectionDeps) {
         setPhase("onboarding");
         return failure;
       } finally {
-        connectingRef.current = false;
+        endDial(epoch);
       }
     },
-    [connectWith],
+    [connectWith, endDial],
   );
 
   const reconnect = useCallback(async () => {
     if (stoppedRef.current || connectingRef.current) return;
+    const epoch = dialEpoch.current;
+    const stopped = () => stoppedRef.current || epoch !== dialEpoch.current;
     connectingRef.current = true;
     try {
       const end = await reconnectLoop({
-        dial: async () => attachClient(await openSocket()),
-        stopped: () => stoppedRef.current,
+        dial: async () => attachClient(await openSocket(), epoch),
+        stopped,
         // A phone drops the link in a lift, a tunnel, a train. Wait with
         // backoff and jitter instead of dialing without pause, and stay off the
         // radio entirely while it reports no network: `online` will wake the
         // visibility handler and dial for real.
-        wait: (attempt) =>
-          sleepUnlessStopped(planRetry(attempt, radioOnline()).delayMs, () => stoppedRef.current),
+        wait: (attempt) => sleepUnlessStopped(planRetry(attempt, radioOnline()).delayMs, stopped),
         onError: (error) => logRequestFailure("reconnect", error),
         onRetry: (failure) => {
+          if (stopped()) return;
           setFailure(failure);
           setStatus("reconnecting");
         },
       });
+      if (stopped()) return;
       if (end.kind === "feature") {
         depsRef.current.noteAction(end.method, end.error);
         setStatus("open");
@@ -327,9 +367,9 @@ export function useConnection(deps: ConnectionDeps) {
         setStatus("closed");
       }
     } finally {
-      connectingRef.current = false;
+      endDial(epoch);
     }
-  }, [attachClient, openSocket]);
+  }, [attachClient, endDial, openSocket]);
 
   reconnectRef.current = reconnect;
 
@@ -407,12 +447,12 @@ export function useConnection(deps: ConnectionDeps) {
   /** Close everything on this gateway before the app starts over elsewhere. */
   const leaveGateway = useCallback(() => {
     depsRef.current.beforeLeave();
-    stoppedRef.current = true;
+    abandonDial();
     saveLeftMarks(activeConnection(), liveMarks.current);
     if (!isTauri()) carryPreviewSignIn(credentialsRef.current);
     clientRef.current?.close();
     socketRef.current?.close();
-  }, []);
+  }, [abandonDial]);
 
   const switchGateway = useCallback(
     async (id: string) => {
@@ -501,7 +541,7 @@ export function useConnection(deps: ConnectionDeps) {
   );
 
   const logout = useCallback(async () => {
-    stoppedRef.current = true;
+    abandonDial();
     credentialsRef.current = null;
     carryPreviewSignIn(null);
     setStatus("closed");
@@ -509,11 +549,12 @@ export function useConnection(deps: ConnectionDeps) {
     dropAccount();
     if (isTauri()) {
       const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("credentials_clear");
+      // The socket first: a failure to clear must not leave it open.
       await disconnectTauri();
+      await invoke("credentials_clear");
       refreshConnections();
     }
-  }, [refreshConnections]);
+  }, [abandonDial, dropAccount, refreshConnections]);
 
   return {
     clientRef,

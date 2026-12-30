@@ -123,8 +123,11 @@ export class HermesClient {
         // here should not discard an otherwise usable socket.
       }
     }
-    if (info.heartbeat) this.startHeartbeat(generation);
+    if (info.heartbeat && this.socket === socket) this.startHeartbeat(generation);
     if (replayIds.length > 0) await this.replayAll();
+    // The calls above swallow their failures, so a socket that dropped
+    // meanwhile must be reported here, or the caller would think it is up.
+    if (this.socket !== socket) throw new Error("socket closed");
     return info;
   }
 
@@ -133,6 +136,7 @@ export class HermesClient {
     this.clearHeartbeat();
     this.socket?.close();
     this.socket = null;
+    this.rejectReady();
     this.rejectPending(new Error("socket closed"));
   }
 
@@ -406,16 +410,18 @@ export class HermesClient {
   private handleClose(info: { code: number }): void {
     this.clearHeartbeat();
     this.socket = null;
-    if (this.readyReject) {
-      const reject = this.readyReject;
-      this.readyWait = null;
-      this.readyReject = null;
-      if (this.readyTimer) clearTimeout(this.readyTimer);
-      this.readyTimer = null;
-      reject(new Error("socket closed"));
-    }
+    this.rejectReady();
     this.rejectPending(new Error("socket closed"));
     for (const handler of this.closeHandlers) handler(info);
+  }
+
+  private rejectReady(): void {
+    const reject = this.readyReject;
+    this.readyWait = null;
+    this.readyReject = null;
+    if (this.readyTimer) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+    reject?.(new Error("socket closed"));
   }
 
   private rejectPending(error: Error): void {
