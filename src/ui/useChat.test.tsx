@@ -20,8 +20,13 @@ type Chat = ReturnType<typeof useChat>;
 
 const hook: { current: Chat | null } = { current: null };
 
+/** Every transcript line and sidebar preview that reached the screen. */
+let shown: string[] = [];
+
 function Probe() {
   hook.current = useChat();
+  shown.push(...messages(hook.current, "user"), ...messages(hook.current, "assistant"));
+  shown.push(...Object.values(hook.current.botPreviews).map((row) => row.text));
   return null;
 }
 
@@ -515,6 +520,55 @@ describe("useChat against the mock gateway", () => {
     expect(chat().items).toEqual([]);
     expect(chat().sessionId).toBeNull();
     expect(chat().tasksOpen).toBe(false);
+  });
+
+  /** Another account's gateway data behind the same address. */
+  async function serveAccount(username: string) {
+    await mock.close();
+    mock = await startMock({ port: PORT, username });
+  }
+
+  it("shows nothing of the last account to the next one after a sign-out", async () => {
+    await signIn();
+    await run((chat) => chat.send("private plan"));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: private plan") && !chat.streaming,
+      "the reply",
+    );
+    await run((chat) => chat.selectProfile("pesquisa"));
+    await run((chat) => chat.logout());
+
+    await serveAccount("ada");
+    shown = [];
+    await run((chat) => chat.connectWith({ serverUrl: ORIGIN, username: "ada", password: "demo" }));
+    await waitFor((chat) => chat.items.length > 0 && !chat.historyPending, "the next history");
+    // Look before the gateway answers: that is when a kept transcript would show.
+    let opening: Promise<void> | undefined;
+    await act(async () => {
+      opening = chat().selectProfile("default");
+    });
+    await run(() => opening);
+    expect(shown.some((text) => text.includes("private plan"))).toBe(false);
+    expect(chat().profile).toBe("default");
+    expect(chat().actionError).toBe("");
+    const calls = (await (await fetch(`${ORIGIN}/mock/calls`)).json()) as { method: string }[];
+    expect(calls.map((call) => call.method)).not.toContain("session.events.since");
+  });
+
+  it("shows nothing of the last account when another signs in without a sign-out", async () => {
+    await signIn();
+    await run((chat) => chat.send("private plan"));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: private plan") && !chat.streaming,
+      "the reply",
+    );
+    // The gateway no longer takes the saved sign-in, so the form comes back.
+    await serveAccount("ada");
+    await waitFor((chat) => chat.phase === "onboarding", "the sign-in form", 9000);
+    shown = [];
+    await run((chat) => chat.connectWith({ serverUrl: ORIGIN, username: "ada", password: "demo" }));
+    await waitFor((chat) => chat.items.length > 0 && !chat.historyPending, "the next history");
+    expect(shown.some((text) => text.includes("private plan"))).toBe(false);
   });
 
   it("opens the bots list on a phone cold start and keeps the screen across a resume", async () => {
