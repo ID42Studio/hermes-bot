@@ -302,6 +302,27 @@ pub fn remember(dir: &Path, login: &Login) -> Result<String, String> {
     })
 }
 
+/// Write a refreshed sign-in back over the one it came from. Returns `false`,
+/// writing nothing, when that sign-in is gone: signed out, removed, or replaced
+/// by a new one while the refresh was on its way. The check and the write share
+/// the lock that signing out takes, so neither can slip in between.
+pub fn store_refreshed(
+    dir: &Path,
+    id: &str,
+    previous: &Login,
+    next: &Login,
+) -> Result<bool, String> {
+    let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let slot = Slot::Connection(id);
+    let current = secrets::load(dir, slot)?.is_some_and(|saved| {
+        saved.access_token == previous.access_token && saved.refresh_token == previous.refresh_token
+    });
+    if current {
+        secrets::save(dir, slot, next)?;
+    }
+    Ok(current)
+}
+
 /// Sign out of the active connection: its secret is removed, the connection
 /// stays in the list so the next sign-in starts with its address.
 pub fn forget_active(dir: &Path) -> Result<(), String> {

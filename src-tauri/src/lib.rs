@@ -134,7 +134,8 @@ fn credentials_save(
 
 /// Sign out of the active connection. The connection stays saved.
 #[tauri::command]
-fn credentials_clear(state: State<'_, AppState>) -> Result<(), String> {
+async fn credentials_clear(state: State<'_, AppState>) -> Result<(), String> {
+    state.gateway.forget_login().await;
     connections::forget_active(&state.dir)
 }
 

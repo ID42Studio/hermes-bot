@@ -10,13 +10,14 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::connections;
 use crate::debug_log::DebugLog;
 use crate::headers::{
     auth_headers, native_headers, redact, relay_websocket_request, websocket_request,
     GATEWAY_PROTOCOL,
 };
 use crate::native_oauth;
-use crate::secrets::{self, Login, Slot};
+use crate::secrets::Login;
 
 const SOCKET_PATH: &str = "/api/webapp/socket-ticket?socket=gateway";
 const FALLBACK_PATH: &str = "/api/auth/ws-ticket";
@@ -88,23 +89,32 @@ impl Gateway {
         self.disconnect().await;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let _ = app.emit("gateway://state", "connecting");
+        let dialed = self.dial(&app, generation, connection, login).await;
+        if let Err(error) = &dialed {
+            // A dial that was given up must not report into the one that replaced it.
+            if self.generation.load(Ordering::SeqCst) == generation {
+                let _ = app.emit("gateway://state", format!("error:{error}"));
+            }
+        }
+        dialed
+    }
 
+    async fn dial(
+        &self,
+        app: &AppHandle,
+        generation: u64,
+        connection: String,
+        login: Login,
+    ) -> Result<(), String> {
         let oauth = login.is_oauth();
         let client = self.http_client(oauth).await?;
         self.set_signed_in(Some(connection), login.clone()).await;
         let login = if oauth {
-            self.ensure_fresh(login).await.map_err(|error| {
-                let _ = app.emit("gateway://state", format!("error:{error}"));
-                error
-            })?
+            self.ensure_fresh(login).await?
         } else {
-            login_password(&client, &login).await.map_err(|error| {
-                let _ = app.emit("gateway://state", format!("error:{error}"));
-                error
-            })?;
+            login_password(&client, &login).await?;
             login
         };
-        *self.login.lock().await = Some(login.clone());
         let ticket = match mint_ticket(&client, &login).await {
             Ok(ticket) => ticket,
             Err(error) if error.starts_with("unauthorized|") => {
@@ -117,24 +127,11 @@ impl Gateway {
                         None
                     },
                 )
-                .await
-                .map_err(|retry| {
-                    let _ = app.emit("gateway://state", format!("error:{retry}"));
-                    retry
-                })?;
-                let fresh = self.signed_in().await.map_err(|retry| {
-                    let _ = app.emit("gateway://state", format!("error:{retry}"));
-                    retry
-                })?;
-                mint_ticket(&client, &fresh).await.map_err(|retry| {
-                    let _ = app.emit("gateway://state", format!("error:{retry}"));
-                    retry
-                })?
+                .await?;
+                let fresh = self.signed_in().await?;
+                mint_ticket(&client, &fresh).await?
             }
-            Err(error) => {
-                let _ = app.emit("gateway://state", format!("error:{error}"));
-                return Err(error);
-            }
+            Err(error) => return Err(error),
         };
 
         let login = self.signed_in().await.unwrap_or(login);
@@ -168,10 +165,7 @@ impl Gateway {
                         .unwrap_or_else(|| format!("network|{}", redact(&error.to_string(), &refs)))
                 })
         };
-        let (stream, response) = in_time(upgrade).await.map_err(|message| {
-            let _ = app.emit("gateway://state", format!("error:{message}"));
-            message
-        })?;
+        let (stream, response) = in_time(upgrade).await?;
         let selected = response
             .headers()
             .get("sec-websocket-protocol")
@@ -181,14 +175,20 @@ impl Gateway {
         // that admits a query ticket may choose none.
         let relayed_plain = !login.relay.is_empty() && selected.is_empty();
         if selected != GATEWAY_PROTOCOL && !relayed_plain {
-            let message = "protocol|server did not select hermes-gateway-v1";
-            let _ = app.emit("gateway://state", format!("error:{message}"));
-            return Err(message.into());
+            return Err("protocol|server did not select hermes-gateway-v1".into());
         }
 
         let (mut write, mut read) = stream.split();
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-        *self.outbound.lock().await = Some(tx);
+        {
+            // Signing out, or a newer dial, may have come while this one was on
+            // its way. Its socket is dropped here instead of staying open.
+            let mut outbound = self.outbound.lock().await;
+            if self.generation.load(Ordering::SeqCst) != generation {
+                return Err("cancelled|The connection was given up".into());
+            }
+            *outbound = Some(tx);
+        }
 
         let app_task = app.clone();
         let generation_slot = Arc::clone(&self.generation);
@@ -611,7 +611,7 @@ impl Gateway {
         }
         let _guard = self.reauth.lock().await;
         let (connection, current) = self.session().await;
-        let current = current.unwrap_or(login);
+        let current = current.ok_or_else(|| "cancelled|Signed out".to_string())?;
         if !native_oauth::needs_refresh(current.expires_at, native_oauth::unix_now()) {
             return Ok(current);
         }
@@ -652,17 +652,32 @@ impl Gateway {
         *current = Some(login);
     }
 
+    /// Drop the login and its cookies from memory on sign-out, so a call still
+    /// on its way cannot use them again.
+    pub async fn forget_login(&self) {
+        let mut slot = self.connection.lock().await;
+        let mut current = self.login.lock().await;
+        *slot = None;
+        *current = None;
+        *self.http.lock().await = None;
+    }
+
     /// Persist a rotated (or revoked) token to the connection it came from.
+    /// Refused when that sign-in was signed out or replaced meanwhile: writing
+    /// it would sign the user back in.
     /// The in-memory login is replaced only while that connection is still
     /// the one in use, so a refresh that ends after a switch never leaks the
     /// old gateway's token into the new session.
     async fn store_refreshed(
         &self,
         connection: &Option<String>,
+        previous: &Login,
         next: &Login,
     ) -> Result<(), String> {
         if let Some(id) = connection {
-            secrets::save(&self.secrets_dir, Slot::Connection(id), next)?;
+            if !connections::store_refreshed(&self.secrets_dir, id, previous, next)? {
+                return Err("cancelled|Signed out while the sign-in was renewed".into());
+            }
         }
         let slot = self.connection.lock().await;
         if *slot == *connection {
@@ -679,7 +694,7 @@ impl Gateway {
         match native_oauth::refresh(current).await {
             Ok(mut next) => {
                 next.relay = current.relay.clone();
-                self.store_refreshed(&connection, &next).await?;
+                self.store_refreshed(&connection, current, &next).await?;
                 Ok(next)
             }
             Err(error) if error.starts_with("unauthorized|") => {
@@ -687,7 +702,7 @@ impl Gateway {
                 cleared.access_token.clear();
                 cleared.refresh_token.clear();
                 cleared.expires_at = 0;
-                let _ = self.store_refreshed(&connection, &cleared).await;
+                let _ = self.store_refreshed(&connection, current, &cleared).await;
                 Err(error)
             }
             Err(error) => Err(error),
@@ -1321,6 +1336,7 @@ fn map_status(status: u16, stage: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secrets::{self, Slot};
     use futures_util::StreamExt;
 
     #[test]
@@ -1381,6 +1397,7 @@ mod tests {
             password: "pb".into(),
             ..Login::default()
         };
+        secrets::save(&dir, Slot::Connection("c_a"), &old).unwrap();
         gateway.set_signed_in(Some("c_a".into()), old.clone()).await;
         let (connection, _) = gateway.session().await;
 
@@ -1391,7 +1408,7 @@ mod tests {
         let mut rotated = old.clone();
         rotated.access_token = "a-new".into();
         gateway
-            .store_refreshed(&connection, &rotated)
+            .store_refreshed(&connection, &old, &rotated)
             .await
             .unwrap();
 
@@ -1407,13 +1424,56 @@ mod tests {
         assert_eq!(login.unwrap().password, "pb");
 
         // Without a switch the in-memory login follows the refresh.
+        secrets::save(&dir, Slot::Connection("c_a"), &old).unwrap();
         gateway.set_signed_in(Some("c_a".into()), old.clone()).await;
         let (connection, _) = gateway.session().await;
         gateway
-            .store_refreshed(&connection, &rotated)
+            .store_refreshed(&connection, &old, &rotated)
             .await
             .unwrap();
         assert_eq!(gateway.signed_in().await.unwrap().access_token, "a-new");
+    }
+
+    #[tokio::test]
+    async fn a_refresh_that_ends_after_a_sign_out_does_not_sign_back_in() {
+        let sandbox = crate::connections::tests::sandbox("gateway-sign-out");
+        let dir = sandbox.dir.clone();
+        let gateway = Gateway::new(Arc::new(DebugLog::open(&dir)), dir.clone());
+        let token = |access: &str| Login {
+            server_url: "https://a.example".into(),
+            auth: "oauth".into(),
+            access_token: access.into(),
+            refresh_token: format!("{access}-refresh"),
+            ..Login::default()
+        };
+        let (old, rotated) = (token("old"), token("rotated"));
+        let id = connections::remember(&dir, &old).unwrap();
+        gateway.set_signed_in(Some(id.clone()), old.clone()).await;
+        let (connection, _) = gateway.session().await;
+
+        gateway.forget_login().await;
+        connections::forget_active(&dir).unwrap();
+        let late = gateway.store_refreshed(&connection, &old, &rotated).await;
+        assert!(late.unwrap_err().starts_with("cancelled|"));
+        assert!(connections::active_login(&dir)
+            .unwrap()
+            .unwrap()
+            .1
+            .is_none());
+        assert!(gateway.signed_in().await.is_err());
+        assert!(gateway.ensure_fresh(old.clone()).await.is_err());
+
+        // A new sign-in to the same connection is not overwritten either.
+        let newer = token("newer");
+        assert_eq!(connections::remember(&dir, &newer).unwrap(), id);
+        gateway.set_signed_in(Some(id), newer.clone()).await;
+        assert!(gateway
+            .store_refreshed(&connection, &old, &rotated)
+            .await
+            .is_err());
+        let saved = connections::active_login(&dir).unwrap().unwrap().1.unwrap();
+        assert_eq!(saved.access_token, "newer");
+        assert_eq!(gateway.signed_in().await.unwrap().access_token, "newer");
     }
 
     #[test]
