@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.6] - 2026-12-30
+
 ### Changed
 
 - The runs of scheduled tasks sit in one closed group in the list of chats, "Scheduled task history", instead of among your conversations. The idea and the code come from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
@@ -648,7 +650,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.5...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.6...HEAD
+[0.18.6]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.5...v0.18.6
 [0.18.5]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.4...v0.18.5
 [0.18.4]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.3...v0.18.4
 [0.18.3]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.2...v0.18.3
