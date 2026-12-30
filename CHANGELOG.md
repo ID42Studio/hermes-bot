@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.5] - 2026-12-30
+
 ### Added
 
 - Simplified Chinese. The app starts in it when the device language is Chinese, and Settings and the sign-in form offer it. The translation comes from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
@@ -630,7 +632,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.4...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.5...HEAD
+[0.18.5]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.4...v0.18.5
 [0.18.4]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.3...v0.18.4
 [0.18.3]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.1...v0.18.2
