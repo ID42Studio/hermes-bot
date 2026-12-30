@@ -1,6 +1,8 @@
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
@@ -25,6 +27,23 @@ const HOST_GATEWAYS_PATH: &str = "/api/gateway-connections";
 /// What `side_call` may ask another gateway: read its bots and lend one to a room.
 const SIDE_METHODS: [&str; 3] = ["profiles.list", "groups.capabilities", "groups.peer.invite"];
 const SIDE_CALL_ID: &str = "side-1";
+
+/// How long one step of a dial (password login, socket ticket, socket upgrade)
+/// may take. A token refresh is not one of them: it keeps its own, longer limit,
+/// because dropping a refresh midway can lose the rotated token.
+const STEP_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(2)
+} else {
+    Duration::from_secs(15)
+};
+
+/// Without a limit, a host that accepts and never answers would leave the app
+/// "reconnecting" for good: the retry loop only goes on when a dial ends.
+async fn in_time<T>(step: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    tokio::time::timeout(STEP_TIMEOUT, step)
+        .await
+        .unwrap_or_else(|_| Err("network|The gateway did not answer in time".into()))
+}
 
 pub struct Gateway {
     /// `(oauth, client)`. OAuth uses a jar with no cookies so a leftover
@@ -131,7 +150,7 @@ impl Gateway {
             login.access_token.clone(),
             login.refresh_token.clone(),
         ];
-        let (stream, response) =
+        let upgrade = async {
             tokio_tungstenite::connect_async(request)
                 .await
                 .map_err(|error| {
@@ -144,12 +163,15 @@ impl Gateway {
                         }
                         _ => None,
                     };
-                    let message = relayed.map(str::to_string).unwrap_or_else(|| {
-                        format!("network|{}", redact(&error.to_string(), &refs))
-                    });
-                    let _ = app.emit("gateway://state", format!("error:{message}"));
-                    message
-                })?;
+                    relayed
+                        .map(str::to_string)
+                        .unwrap_or_else(|| format!("network|{}", redact(&error.to_string(), &refs)))
+                })
+        };
+        let (stream, response) = in_time(upgrade).await.map_err(|message| {
+            let _ = app.emit("gateway://state", format!("error:{message}"));
+            message
+        })?;
         let selected = response
             .headers()
             .get("sec-websocket-protocol")
@@ -1155,6 +1177,10 @@ fn secret_refs(values: &[String]) -> Vec<&str> {
 }
 
 async fn login_password(client: &reqwest::Client, login: &Login) -> Result<(), String> {
+    in_time(post_password(client, login)).await
+}
+
+async fn post_password(client: &reqwest::Client, login: &Login) -> Result<(), String> {
     let url = format!(
         "{}/auth/password-login",
         login.server_url.trim_end_matches('/')
@@ -1180,6 +1206,10 @@ async fn login_password(client: &reqwest::Client, login: &Login) -> Result<(), S
 }
 
 async fn mint_ticket(client: &reqwest::Client, login: &Login) -> Result<String, String> {
+    in_time(request_ticket(client, login)).await
+}
+
+async fn request_ticket(client: &reqwest::Client, login: &Login) -> Result<String, String> {
     let base = login.server_url.trim_end_matches('/');
     let headers = session_headers(login);
     if !login.relay.is_empty() {
@@ -1551,6 +1581,35 @@ mod tests {
             let _ = self.0.kill();
             let _ = self.0.wait();
         }
+    }
+
+    /// A host that takes the connection and never answers.
+    #[tokio::test]
+    async fn a_silent_host_ends_each_dial_step() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let _host = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                held.push(stream);
+            }
+        });
+        let client = reqwest::Client::new();
+        let login = Login {
+            server_url: format!("http://{address}"),
+            username: "demo".into(),
+            password: "demo".into(),
+            ..Login::default()
+        };
+        let steps = async {
+            let error = login_password(&client, &login).await.unwrap_err();
+            assert_eq!(error, "network|The gateway did not answer in time");
+            let error = mint_ticket(&client, &login).await.unwrap_err();
+            assert_eq!(error, "network|The gateway did not answer in time");
+        };
+        tokio::time::timeout(Duration::from_secs(10), steps)
+            .await
+            .expect("each step ends on its own");
     }
 
     #[tokio::test]
