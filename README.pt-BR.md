@@ -68,7 +68,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 
 - Um Bot Chat contínuo por perfil. O histórico fica com aquele bot.
 - O fio acompanha a mensagem mais recente até você rolar para longe.
-- Salas, quando o gateway anuncia os métodos `groups`. Uma sala é um fio compartilhado, de dois a seis bots.
+- Salas, quando o gateway anuncia os métodos `groups`. Uma sala é um fio compartilhado, de dois a seis bots. As configurações dela adicionam e removem bots, convidam um de outro gateway do host e escolhem quem responde a uma mensagem sem @.
 - Aprovações e perguntas de esclarecimento, respondidas no fio. Um segredo, um acesso salvo, o desbloqueio de um gerenciador de senhas e um código de verificação abrem numa janela segura.
 - Respostas, anexos e comandos com barra.
 - Voz: toque no microfone, fale, e a transcrição do próprio gateway coloca as palavras no campo de mensagem para revisar antes de enviar. Precisa de um Hermes Agent com `/api/audio/transcribe` e um provedor de STT configurado no gateway.
@@ -84,21 +84,22 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 **Quando você abre**
 
 - Modelo, raciocínio e modo rápido, por conversa.
-- Editar bot, por bot: perfil e cor, ações e habilidades, modelo e persona, e uma aba Acessos com os conectores, os logins salvos, as chaves e os servidores MCP do bot. Uma ação ligada sem a chave dela avisa e abre Chaves.
-- Agendas editáveis, um painel de tarefas do trabalho ao vivo e conversas anteriores.
+- Editar bot, por bot: perfil e cor, ferramentas (ações, o provedor que cada uma usa e habilidades), modelo e persona, e uma aba Acessos com os conectores, os logins salvos, as chaves e os servidores MCP do bot. Uma ação ligada sem a chave dela avisa e abre Chaves.
+- Um painel lateral com Atividade (trabalho ao vivo e agendas editáveis), Biblioteca (arquivos) e Memória, onde você lê, edita e apaga o que o bot lembra. As conversas anteriores também ficam ali, com as execuções das tarefas programadas num grupo fechado.
 - Previews de PDF, HTML e outros arquivos que o bot produz. O HTML sai da própria origem, para os scripts dele rodarem.
-- Busca na conversa aberta, uma folha de arquivos e a lista Precisa de você, com aprovações, perguntas, segredos e agendas que falharam.
+- Busca na conversa aberta e a lista Precisa de você, com aprovações, perguntas, segredos e agendas que falharam.
 - Notificações do sistema. O interruptor fica em Ajustes.
 - Claro, escuro, ou seguir o sistema. Inglês, português do Brasil e chinês simplificado.
 - Um ícone na bandeja (desktop) que mostra o avatar do bot mais ocupado enquanto ele trabalha, e um menu de Bots recentes com o estado de cada um.
 - Sobre o Hermes Bot, uma seção dos Ajustes, com a versão do app, a plataforma, a versão do gateway e um relatório "Copiar detalhes" para abrir issues. A linha Sobre nos Ajustes avisa quando há versão nova esperando.
-- Atalhos de teclado: Ctrl+K para ir a um bot, sala ou gateway, Ctrl+N para nova conversa, Ctrl+F para buscar na conversa, Ctrl+Shift+T para a Atividade. Ctrl+/ (ou Ajustes > Geral > Atalhos de teclado) mostra todos; no macOS, Cmd faz o papel do Ctrl.
+- Atualização automática no desktop. Um cartão na barra lateral oferece a versão nova, e Ajustes > Sobre o Hermes Bot tem o botão para procurar atualizações. No Android, cada APK novo é instalado à mão.
+- Ajustes > Abrir no Hermes abre as páginas do próprio gateway para plugins, mensageria, política de segurança, servidor e backup.
 
 **Gateways e conexões**
 
 - Todo gateway cadastrado no host aparece depois de um único login. O menu da conta e os Ajustes trocam entre eles. Se uma resposta ainda está rodando, o app pergunta antes.
 - Ao voltar a um gateway, as conversas e salas que mudaram enquanto outro estava aberto ganham a marca de novidade.
-- Conexões salvas para outros hosts, cada uma com o próprio login. Ajustes > Conexões renomeia, muda a cor, desconecta ou remove.
+- Conexões salvas para outros hosts, cada uma com o próprio login. Ajustes > Conta e conexões renomeia, muda a cor, desconecta ou remove.
 - Ajustes > Modelo e gateways salva a chave do provedor e o modelo principal no gateway. O app não guarda a chave.
 
 **O que um bot pode acessar**
@@ -110,14 +111,17 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 
 **Teclas**
 
-| Tecla                   | Ação                                               |
-| ----------------------- | -------------------------------------------------- |
-| Ctrl ou Cmd + K         | Trocar de bot ou de sala                           |
-| Ctrl ou Cmd + 1 a 9     | Abrir um dos nove primeiros bots                   |
-| Ctrl ou Cmd + F         | Buscar na conversa aberta                          |
-| Ctrl ou Cmd + Shift + T | Tarefas                                            |
-| Ctrl + Shift + 1 a 9    | Trocar para uma conexão salva ou um gateway        |
-| Escape                  | Fechar a gaveta, as tarefas ou o diálogo da frente |
+| Tecla                   | Ação                                                     |
+| ----------------------- | -------------------------------------------------------- |
+| Ctrl ou Cmd + K         | Ir para um bot, sala ou gateway                          |
+| Ctrl ou Cmd + 1 a 9     | Abrir um dos nove primeiros bots                         |
+| Ctrl ou Cmd + N         | Nova conversa com o bot aberto                           |
+| Enter, Shift + Enter    | Enviar, nova linha                                       |
+| Ctrl ou Cmd + F         | Buscar na conversa aberta                                |
+| Ctrl ou Cmd + Shift + T | Atividade                                                |
+| Ctrl ou Cmd + /         | Mostrar todos os atalhos                                 |
+| Ctrl + Shift + 1 a 9    | Trocar para uma conexão salva ou um gateway              |
+| Escape                  | Fechar a gaveta, o painel lateral ou o diálogo da frente |
 
 ### Enquanto o bot trabalha
 
@@ -129,7 +133,7 @@ O avatar e a frase são o indicador inteiro. O botão de enviar vira parar.
 
 ### Entrar e configurar
 
-Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a outra escolha no mesmo cartão: cole o endereço do painel e o app instalado abre o navegador do sistema. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Em Ajustes ficam os mesmos campos da conta, a aparência, as notificações, o provedor do modelo, os gateways do host, as conexões salvas e o atalho "Acessos do bot". A senha, ou o token de acesso e o token de renovação do Cloud, fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo. Uma sessão Cloud oferece Entrar de novo.
+Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a outra escolha no mesmo cartão: cole o endereço do painel e o app instalado abre o navegador do sistema. Idioma e o diagnóstico ficam em Idioma e diagnóstico. Ajustes abre numa lista curta: Geral, Conta e conexões, Modelo e gateways, Acessos do bot, Abrir no Hermes e Sobre o Hermes Bot. A senha, ou o token de acesso e o token de renovação do Cloud, fica no aparelho. Trocar o servidor ou o usuário pede a senha de novo. Uma sessão Cloud oferece Entrar de novo.
 
 <table>
   <tr>
@@ -138,7 +142,7 @@ Entrar é o endereço do gateway, um usuário e uma senha. Hermes Cloud é a out
       <br><em>Entrada. O botão de demonstração existe só no preview do navegador. O app instalado não o mostra.</em>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/readme/settings.png" alt="Ajustes, com idioma, aparência, caixas de notificação e diagnóstico, e os campos de servidor, usuário e senha." width="440">
+      <img src="docs/readme/settings.png" alt="A lista de Ajustes: Geral, Conta e conexões, Modelo e gateways, Acessos do bot, Abrir no Hermes e Sobre o Hermes Bot." width="440">
       <br><em>Ajustes numa sessão de demonstração, por isso o servidor é o preview local.</em>
     </td>
   </tr>
@@ -150,11 +154,11 @@ Hermes Cloud é a outra aba desse cartão. O endereço abaixo é um placeholder.
 
 ### O que um bot pode acessar
 
-Editar bot > Acessos junta tudo o que um bot pode usar: Conectores, Senhas e logins e Servidores MCP. Cada perfil do Hermes tem os seus, então a aba trabalha no bot aberto. As mudanças nela vão para o gateway na hora; não há o que salvar. Em Ajustes, o atalho "Acessos do bot" abre a mesma aba.
+Editar bot > Acessos junta tudo o que um bot pode usar: Conectores, Senhas e logins, Chaves e Servidores MCP. Cada perfil do Hermes tem os seus, então a aba trabalha no bot aberto. As mudanças nela vão para o gateway na hora; não há o que salvar. Em Ajustes, o atalho "Acessos do bot" abre a mesma aba.
 
 Toda linha segue um padrão: o nome com um único status (verde funcionando, âmbar precisa de atenção, vermelho com erro, contorno desligado), no máximo uma ação na linha e o resto no menu ⋯, com Remover por último.
 
-<img src="docs/readme/access.png" alt="Editar bot no painel lateral, na aba Acessos. Conectores lista Gmail (conectado) com a conta work, Google Agenda (precisa entrar de novo) com o botão Entrar de novo, e Slack (desligado) com Ligar. Depois vem Senhas e logins com Adicionar login." width="340">
+<img src="docs/readme/access.png" alt="Editar bot no painel lateral, na aba Acessos. Conectores lista Gmail (conectado) com a conta work, Google Agenda (precisa entrar de novo) com o botão Entrar de novo, e Slack (desligado) com Ligar." width="340">
 
 ### No telefone
 
@@ -162,7 +166,7 @@ A mesma interface. O cabeçalho guarda o nome do bot, a lista abre pelo menu, e 
 
 <table>
   <tr>
-    <td width="33%" valign="top"><img src="docs/readme/mobile-light.png" alt="Layout do telefone no modo claro, com o nome do bot no cabeçalho e um preview HTML na conversa." width="220"></td>
+    <td width="33%" valign="top"><img src="docs/readme/mobile-light.png" alt="Layout do telefone no modo claro, com o nome do bot no cabeçalho e uma tabela, código e arquivos na conversa." width="220"></td>
     <td width="33%" valign="top"><img src="docs/readme/mobile-dark.png" alt="O mesmo layout do telefone no modo escuro." width="220"></td>
     <td width="33%" valign="top"><img src="docs/readme/mobile-drawer.png" alt="Lista de bots no telefone, com Hermes, Pesquisa e uma sala Planning." width="220"></td>
   </tr>
@@ -216,7 +220,9 @@ Se ele sair porque falta o FUSE 2 (`libfuse.so.2`), instale `libfuse2` (no Ubunt
 
 **Android.** Copie o APK para o telefone e abra. Permita a instalação a partir do app que abriu o arquivo (Arquivos ou Chrome). Android 8 ou mais novo, arm64. O APK publicado é assinado com a chave de release. Uma versão posterior assinada com essa mesma chave substitui a instalação no lugar. Um telefone que ainda tem uma build assinada com uma chave antiga precisa ser desinstalado uma vez. Deixe o APK como foi publicado: descompactar e compactar de novo faz o Android recusar o pacote. Como criar a chave está em [docs/RELEASING.md](docs/RELEASING.md).
 
-**macOS.** Abra a imagem de disco e arraste o Hermes Bot para Aplicativos. A imagem não é assinada nem notarizada, então o Gatekeeper bloqueia a primeira abertura. Clique com o botão direito no app, escolha Abrir e depois Abrir de novo. O mesmo aviso está em Ajustes do Sistema, Privacidade e Segurança.
+**macOS.** Abra a imagem de disco e arraste o Hermes Bot para Aplicativos. A imagem não é assinada nem notarizada, então o Gatekeeper bloqueia a primeira abertura. No macOS 15 ou mais novo, tente abrir uma vez e depois escolha Abrir Mesmo Assim em Ajustes do Sistema > Privacidade e Segurança. Num macOS anterior, clique com o botão direito no app, escolha Abrir e depois Abrir de novo.
+
+**Atualizações.** O app de desktop procura versões novas sozinho e as oferece na barra lateral. Uma instalação `.deb` ou `.rpm` pede a senha de administrador. As versões 0.16.1 e anteriores não conseguem se atualizar: instale uma atual à mão uma vez. No Android, instale cada APK novo à mão.
 
 ## Primeiros passos
 
@@ -236,19 +242,19 @@ Para ver a interface sozinha, use o preview do navegador em [Desenvolvimento](#d
 
 ## Configuração
 
-| O quê                    | Onde fica                                                                                                                                                                                                                                                                                |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endereço e usuário       | Entrada, ou Ajustes, Conta. Salvar e reconectar pede a senha.                                                                                                                                                                                                                            |
-| Senha                    | Chaveiro do sistema, um item por conexão salva. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix, lista de acesso só do seu usuário e do SYSTEM no Windows). Sem chaveiro, o desktop usa esse arquivo, e Ajustes › Conta marca cada conexão guardada nele. |
-| Conexões salvas          | Ajustes > Conexões. O `connections.json` na pasta de dados do app lista as conexões, sem segredos.                                                                                                                                                                                       |
-| Gateway em uso           | Menu da conta ou Ajustes > Modelo e gateways, ou Ctrl+Shift+1 a 9. A lista fica no host; o app guarda só qual foi aberto por último.                                                                                                                                                     |
-| Chave e modelo principal | Ajustes > Provedor do modelo. Ficam salvos no gateway, não no aparelho.                                                                                                                                                                                                                  |
-| Conectores, logins, MCP  | Editar bot > Acessos, por bot. Ficam no gateway. Contas, senhas e tokens nunca voltam para o app.                                                                                                                                                                                        |
-| Tokens do Hermes Cloud   | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                                                                                                                                                            |
-| Idioma                   | Inglês, português do Brasil quando o idioma do aparelho é `pt`, ou chinês simplificado quando é `zh`. Dá para trocar em Ajustes. A escolha fica no aparelho.                                                                                                                             |
-| Aparência                | Seguir o sistema, claro ou escuro.                                                                                                                                                                                                                                                       |
-| Notificações             | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                                                                                                                                                                |
-| Diagnóstico              | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                                                                                                                                                                      |
+| O quê                    | Onde fica                                                                                                                                                                                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endereço e usuário       | Entrada, ou Ajustes > Conta e conexões. Salvar e reconectar pede a senha.                                                                                                                                                                                                                           |
+| Senha                    | Chaveiro do sistema, um item por conexão salva. `HERMES_BOT_SECRET_BACKEND=file` grava um arquivo privado (modo `0600` no Unix, lista de acesso só do seu usuário e do SYSTEM no Windows). Sem chaveiro, o desktop usa esse arquivo, e Ajustes > Conta e conexões marca cada conexão guardada nele. |
+| Conexões salvas          | Ajustes > Conta e conexões. O `connections.json` na pasta de dados do app lista as conexões, sem segredos.                                                                                                                                                                                          |
+| Gateway em uso           | Menu da conta ou Ajustes > Modelo e gateways, ou Ctrl+Shift+1 a 9. A lista fica no host; o app guarda só qual foi aberto por último.                                                                                                                                                                |
+| Chave e modelo principal | Ajustes > Modelo e gateways. Ficam salvos no gateway, não no aparelho.                                                                                                                                                                                                                              |
+| Conectores, logins, MCP  | Editar bot > Acessos, por bot. Ficam no gateway. Contas, senhas e tokens nunca voltam para o app.                                                                                                                                                                                                   |
+| Tokens do Hermes Cloud   | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                                                                                                                                                                       |
+| Idioma                   | Inglês, português do Brasil quando o idioma do aparelho é `pt`, ou chinês simplificado quando é `zh`. Dá para trocar em Ajustes. A escolha fica no aparelho.                                                                                                                                        |
+| Aparência                | Seguir o sistema, claro ou escuro.                                                                                                                                                                                                                                                                  |
+| Notificações             | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                                                                                                                                                                           |
+| Diagnóstico              | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                                                                                                                                                                                 |
 
 ## Problemas comuns
 
@@ -277,8 +283,8 @@ O texto abaixo é a mensagem do app, em inglês na interface quando o idioma é 
 
 - Node.js 22
 - Rust 1.100.1, fixado em `rust-toolchain.toml` (`rustfmt` e `clippy`)
-- Bibliotecas de desktop no Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`, `build-essential`, `curl`. O pacote `.rpm` também precisa do pacote `rpm`.
-- Android: Android SDK, NDK `27.2.12479018`, Java 21 e o alvo Rust `aarch64-linux-android`
+- Bibliotecas de desktop no Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`, `patchelf`, `libssl-dev`, `build-essential`, `curl`. O pacote `.rpm` também precisa do pacote `rpm`.
+- Android: Android SDK (`platforms;android-37.0`, `build-tools;35.0.0`), NDK `27.2.12479018`, Java 21 e o alvo Rust `aarch64-linux-android`
 
 ```bash
 npm install
@@ -323,29 +329,7 @@ O script gera um APK arm64. Bibliotecas nativas e `resources.arsc` ficam sem com
 
 Builds locais e pull requests assinam com a chave de depuração que o Android SDK gera sozinho (`~/.android/debug.keystore`). Este repositório não guarda keystore, e esses builds não precisam de segredos de assinatura.
 
-Um push de tag, e uma execução manual de release no CI, assinam o APK publicado com uma chave de release vinda dos segredos do GitHub Actions. O job de release falha se algum segredo faltar. Gere o keystore numa máquina confiável e não o grave no git:
-
-```bash
-keytool -genkeypair -v \
-  -keystore release.keystore \
-  -alias hermes-bot \
-  -keyalg RSA \
-  -keysize 2048 \
-  -validity 10000
-```
-
-O `keytool` pede a senha do armazenamento e a senha da chave. Codifique o arquivo numa linha só (`base64 -w0 release.keystore` no Linux, ou `base64 < release.keystore | tr -d '\n'` no macOS). Segredos do repositório:
-
-| Segredo                     | O que guardar                      |
-| --------------------------- | ---------------------------------- |
-| `ANDROID_KEYSTORE_BASE64`   | O texto base64 do arquivo keystore |
-| `ANDROID_KEYSTORE_PASSWORD` | A senha do armazenamento           |
-| `ANDROID_KEY_ALIAS`         | O alias passado em `-alias`        |
-| `ANDROID_KEY_PASSWORD`      | A senha da chave                   |
-
-O Android não atualiza uma instalação quando o certificado muda. Desinstale o app uma vez e instale o APK novo. Versões seguintes assinadas com a mesma chave atualizam no lugar. Não é uma chave da Play Store. Os mesmos passos estão em [docs/RELEASING.md](docs/RELEASING.md).
-
-Publicar uma versão no GitHub — o bump, a tag e quais arquivos o CI envia — está em [docs/RELEASING.md](docs/RELEASING.md).
+O bump, a tag, os arquivos que o CI envia e as chaves de assinatura do Android e das atualizações estão em [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Arquitetura
 

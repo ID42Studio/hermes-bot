@@ -68,7 +68,7 @@ The account footer names the open connection or gateway. The account menu lists 
 
 - One continuous Bot Chat per profile. The history stays with that bot.
 - The thread follows the latest message until you scroll away.
-- Rooms, when the gateway advertises the `groups` methods. A room is a shared thread for two to six bots.
+- Rooms, when the gateway advertises the `groups` methods. A room is a shared thread for two to six bots. Its settings add and remove bots, invite one from another gateway of the host, and choose who answers a message with no @.
 - Approvals and clarifying questions, answered in the thread. A secret, a saved login, a password-manager unlock, and a verification code open in a secure window.
 - Replies, file attachments, and slash commands.
 - Voice input: tap the mic, speak, and the gateway's own speech-to-text puts the words in the message field to review before sending. Needs a Hermes Agent with `/api/audio/transcribe` and an STT provider set on the gateway.
@@ -84,21 +84,22 @@ The account footer names the open connection or gateway. The account menu lists 
 **When you open it**
 
 - Per-chat model, reasoning, and Fast mode.
-- Edit bot, per bot: profile and color, actions and skills, model and persona, and an Access tab with the bot's connectors, saved logins, keys and MCP servers. An action that is on but missing its key says so and opens Keys.
-- Editable schedules, a tasks panel for live work, and past chats.
+- Edit bot, per bot: profile and color, tools (actions, the provider each one uses, and skills), model and persona, and an Access tab with the bot's connectors, saved logins, keys and MCP servers. An action that is on but missing its key says so and opens Keys.
+- A side panel with Activity (live work, editable schedules), Library (files) and Memory, where you read, edit and delete what the bot remembers. Past chats are there too, with the runs of scheduled tasks in one closed group.
 - Previews for PDF, HTML, and other files the bot produces. HTML is served from its own origin so its scripts can run.
-- Search in the open chat, a files sheet, and a Needs you list for approvals, questions, secrets, and failed schedules.
+- Search in the open chat, and a Needs you list for approvals, questions, secrets, and failed schedules.
 - System notifications, which Settings can turn off.
 - Light, dark, or match the system. English, Brazilian Portuguese and Simplified Chinese.
 - A tray icon (desktop) that shows the busiest bot's avatar while it works, and a Recent bots menu with each bot's state.
 - About Hermes Bot, a section of Settings, with the app version, the platform, the gateway version and a "Copy details" report for issues. The About row in Settings says when a new version is waiting.
-- Keyboard shortcuts: Ctrl+K to jump to a bot, room or gateway, Ctrl+N for a new conversation, Ctrl+F to search the chat, Ctrl+Shift+T for Activity. Ctrl+/ (or Settings > General > Keyboard shortcuts) lists them all; on macOS Cmd stands for Ctrl.
+- Automatic updates on the desktop. A card in the sidebar offers a new version, and Settings > About Hermes Bot has Check for updates. On Android each new APK is installed by hand.
+- Settings > Open in Hermes opens the gateway's own web pages for plugins, messaging, safety policy, server settings and backup.
 
 **Gateways and connections**
 
 - Every gateway registered on the host shows up after one sign-in. The account menu and Settings switch between them. If a reply is still running, the app asks first.
 - Coming back to a gateway marks the chats and rooms that moved while another one was open.
-- Saved connections to other hosts, each with its own sign-in. Settings > Connections renames, recolors, disconnects or removes them.
+- Saved connections to other hosts, each with its own sign-in. Settings > Account and connections renames, recolors, disconnects or removes them.
 - Settings > Model and gateways saves the provider key and the main model on the gateway. The app does not keep the key.
 
 **What a bot can reach**
@@ -110,14 +111,17 @@ The account footer names the open connection or gateway. The account menu lists 
 
 **Keys**
 
-| Key                     | Action                                       |
-| ----------------------- | -------------------------------------------- |
-| Ctrl or Cmd + K         | Switch bot or room                           |
-| Ctrl or Cmd + 1 to 9    | Open one of the first nine bots              |
-| Ctrl or Cmd + F         | Search the open chat                         |
-| Ctrl or Cmd + Shift + T | Tasks                                        |
-| Ctrl + Shift + 1 to 9   | Switch to a saved connection or gateway      |
-| Escape                  | Close the drawer, tasks, or the front dialog |
+| Key                     | Action                                                |
+| ----------------------- | ----------------------------------------------------- |
+| Ctrl or Cmd + K         | Go to a bot, room or gateway                          |
+| Ctrl or Cmd + 1 to 9    | Open one of the first nine bots                       |
+| Ctrl or Cmd + N         | New conversation with the open bot                    |
+| Enter, Shift + Enter    | Send, new line                                        |
+| Ctrl or Cmd + F         | Search the open chat                                  |
+| Ctrl or Cmd + Shift + T | Activity                                              |
+| Ctrl or Cmd + /         | Show every shortcut                                   |
+| Ctrl + Shift + 1 to 9   | Switch to a saved connection or gateway               |
+| Escape                  | Close the drawer, the side panel, or the front dialog |
 
 ### While the bot works
 
@@ -129,7 +133,7 @@ The avatar and the phrase are the whole indicator. The send button becomes stop.
 
 ### Sign in and settings
 
-Sign in is the gateway address, a username, and a password. Hermes Cloud is the other choice on the same card: paste the dashboard address and the installed app opens the system browser. Language and the diagnostic log sit under Language and diagnostics. Settings keeps the same account fields, plus appearance, notifications, the model provider, the host's gateways, saved connections and the "Bot access" shortcut. The password, or the Cloud access token and refresh token, is stored on the device. Changing the server or the user asks for the password again. A Cloud session offers Sign in again instead.
+Sign in is the gateway address, a username, and a password. Hermes Cloud is the other choice on the same card: paste the dashboard address and the installed app opens the system browser. Language and the diagnostic log sit under Language and diagnostics. Settings opens on a short list: General, Account and connections, Model and gateways, Bot access, Open in Hermes, and About Hermes Bot. The password, or the Cloud access token and refresh token, is stored on the device. Changing the server or the user asks for the password again. A Cloud session offers Sign in again instead.
 
 <table>
   <tr>
@@ -138,7 +142,7 @@ Sign in is the gateway address, a username, and a password. Hermes Cloud is the 
       <br><em>Sign in. The demo button exists only in the browser preview. The installed app does not show it.</em>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/readme/settings.png" alt="Settings with language, appearance, notification and diagnostic checkboxes, and the server, username, and password fields." width="440">
+      <img src="docs/readme/settings.png" alt="The Settings list: General, Account and connections, Model and gateways, Bot access, Open in Hermes, and About Hermes Bot." width="440">
       <br><em>Settings during a demo session, so the server is the local preview.</em>
     </td>
   </tr>
@@ -150,11 +154,11 @@ Hermes Cloud is the other tab on that card. The address below is a placeholder.
 
 ### What a bot can reach
 
-Edit bot > Access gathers everything one bot can use: Connectors, Passwords & Logins and MCP servers. Each Hermes profile keeps its own, so the tab works on the bot that is open. Changes on it go to the gateway at once; there is nothing to save. Settings has a "Bot access" shortcut to the same tab.
+Edit bot > Access gathers everything one bot can use: Connectors, Passwords & Logins, Keys and MCP servers. Each Hermes profile keeps its own, so the tab works on the bot that is open. Changes on it go to the gateway at once; there is nothing to save. Settings has a "Bot access" shortcut to the same tab.
 
 Every row follows one pattern: the name with one status (green working, amber needs a look, red failed, outlined off), at most one action on the row, and the rest in the ⋯ menu, with Remove last.
 
-<img src="docs/readme/access.png" alt="Edit bot in the side panel on the Access tab. Connectors lists Gmail (Connected) with a work account, Google Calendar (Needs sign-in) with a Sign in again button, and Slack (Off) with Turn on. Passwords & Logins follows with Add login." width="340">
+<img src="docs/readme/access.png" alt="Edit bot in the side panel on the Access tab. Connectors lists Gmail (Connected) with a work account, Google Calendar (Needs sign-in) with a Sign in again button, and Slack (Off) with Turn on." width="340">
 
 ### On a phone
 
@@ -162,7 +166,7 @@ The same UI. The header keeps the bot name, the bot list opens from the menu, an
 
 <table>
   <tr>
-    <td width="33%" valign="top"><img src="docs/readme/mobile-light.png" alt="Phone layout in light mode, with the bot name in the header and an HTML preview in the chat." width="220"></td>
+    <td width="33%" valign="top"><img src="docs/readme/mobile-light.png" alt="Phone layout in light mode, with the bot name in the header and a table, code and files in the chat." width="220"></td>
     <td width="33%" valign="top"><img src="docs/readme/mobile-dark.png" alt="The same phone layout in dark mode." width="220"></td>
     <td width="33%" valign="top"><img src="docs/readme/mobile-drawer.png" alt="Phone bot list with Hermes, Pesquisa, and a Planning room." width="220"></td>
   </tr>
@@ -216,7 +220,9 @@ If it quits because FUSE 2 is missing (`libfuse.so.2`), install `libfuse2` (on U
 
 **Android.** Copy the APK to the phone and open it. Allow installs from the app you used to open the file (Files or Chrome). Android 8 or newer, arm64. The published APK is signed with the release key. A later release signed with that same key replaces the install in place. A phone that still has a build signed with an older key must be uninstalled once. Leave the APK packed as published: unzipping it and zipping it again makes Android reject the package. How to create the key is in [docs/RELEASING.md](docs/RELEASING.md).
 
-**macOS.** Open the disk image and drag Hermes Bot to Applications. The image is not signed or notarized, so Gatekeeper blocks the first open. Right-click the app, choose Open, then Open again. The same prompt is under System Settings, Privacy & Security.
+**macOS.** Open the disk image and drag Hermes Bot to Applications. The image is not signed or notarized, so Gatekeeper blocks the first open. On macOS 15 or newer, try to open it once, then choose Open Anyway in System Settings > Privacy & Security. On an older macOS, right-click the app, choose Open, then Open again.
+
+**Updates.** The desktop app looks for a new version by itself and offers it in the sidebar. A `.deb` or `.rpm` install asks for the administrator password. Versions 0.16.1 and older cannot update themselves: install a current one by hand once. On Android, install each new APK by hand.
 
 ## Getting started
 
@@ -236,19 +242,19 @@ To try the interface on its own, use the browser preview in [Development](#devel
 
 ## Configuration
 
-| What                     | Where it lives                                                                                                                                                                                                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gateway address and user | Sign in, or Settings, Account. Save and reconnect asks for the password.                                                                                                                                                                                                                    |
-| Password                 | System keychain, one entry per saved connection. `HERMES_BOT_SECRET_BACKEND=file` stores it in a private file (mode `0600` on Unix, an access list for only your user and SYSTEM on Windows). A missing keychain uses that file, and Settings › Account marks each connection stored there. |
-| Saved connections        | Settings > Connections. `connections.json` in the app data directory lists them, with no secrets.                                                                                                                                                                                           |
-| Gateway in use           | Account menu or Settings > Model and gateways, or Ctrl+Shift+1 to 9. The list lives on the host; the app keeps only which one was last open.                                                                                                                                                |
-| Provider key, main model | Settings > Model provider. Saved on the gateway, not on the device.                                                                                                                                                                                                                         |
-| Connectors, logins, MCP  | Edit bot > Access, per bot. Saved on the gateway. Accounts, passwords and tokens never come back to the app.                                                                                                                                                                                |
-| Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                                                                                                                                                                            |
-| Language                 | English, Brazilian Portuguese when the device language is `pt`, or Simplified Chinese when it is `zh`. Settings overrides it. The choice stays on the device.                                                                                                                               |
-| Appearance               | Match system, light, or dark.                                                                                                                                                                                                                                                               |
-| Notifications            | Settings. Approvals, questions, and failed schedules, when another bot is open or the window is in the background.                                                                                                                                                                          |
-| Diagnostic log           | Settings, or `HERMES_BOT_DEBUG=1`. The file records method names and error codes, and Settings shows its path.                                                                                                                                                                              |
+| What                     | Where it lives                                                                                                                                                                                                                                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway address and user | Sign in, or Settings > Account and connections. Save and reconnect asks for the password.                                                                                                                                                                                                                   |
+| Password                 | System keychain, one entry per saved connection. `HERMES_BOT_SECRET_BACKEND=file` stores it in a private file (mode `0600` on Unix, an access list for only your user and SYSTEM on Windows). A missing keychain uses that file, and Settings > Account and connections marks each connection stored there. |
+| Saved connections        | Settings > Account and connections. `connections.json` in the app data directory lists them, with no secrets.                                                                                                                                                                                               |
+| Gateway in use           | Account menu or Settings > Model and gateways, or Ctrl+Shift+1 to 9. The list lives on the host; the app keeps only which one was last open.                                                                                                                                                                |
+| Provider key, main model | Settings > Model and gateways. Saved on the gateway, not on the device.                                                                                                                                                                                                                                     |
+| Connectors, logins, MCP  | Edit bot > Access, per bot. Saved on the gateway. Accounts, passwords and tokens never come back to the app.                                                                                                                                                                                                |
+| Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                                                                                                                                                                                            |
+| Language                 | English, Brazilian Portuguese when the device language is `pt`, or Simplified Chinese when it is `zh`. Settings overrides it. The choice stays on the device.                                                                                                                                               |
+| Appearance               | Match system, light, or dark.                                                                                                                                                                                                                                                                               |
+| Notifications            | Settings. Approvals, questions, and failed schedules, when another bot is open or the window is in the background.                                                                                                                                                                                          |
+| Diagnostic log           | Settings, or `HERMES_BOT_DEBUG=1`. The file records method names and error codes, and Settings shows its path.                                                                                                                                                                                              |
 
 ## Troubleshooting
 
@@ -277,8 +283,8 @@ The wording below is the message in the app.
 
 - Node.js 22
 - Rust 1.100.1, pinned in `rust-toolchain.toml` (`rustfmt` and `clippy`)
-- Linux desktop libraries: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`, `build-essential`, `curl`. The `.rpm` bundle also needs the `rpm` package.
-- Android: Android SDK, NDK `27.2.12479018`, Java 21, and the Rust target `aarch64-linux-android`
+- Linux desktop libraries: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`, `patchelf`, `libssl-dev`, `build-essential`, `curl`. The `.rpm` bundle also needs the `rpm` package.
+- Android: Android SDK (`platforms;android-37.0`, `build-tools;35.0.0`), NDK `27.2.12479018`, Java 21, and the Rust target `aarch64-linux-android`
 
 ```bash
 npm install
@@ -323,29 +329,7 @@ The script builds an arm64 APK. Native libraries and `resources.arsc` stay uncom
 
 Local builds and pull requests sign with the Android SDK's auto-generated debug key (`~/.android/debug.keystore`). No keystore is stored in this repository, and those builds do not need signing secrets.
 
-A tag push, and a manual release run of CI, sign the published APK with a release key from GitHub Actions secrets. The release job fails if any secret is missing. Generate the keystore on a trusted machine and do not commit it:
-
-```bash
-keytool -genkeypair -v \
-  -keystore release.keystore \
-  -alias hermes-bot \
-  -keyalg RSA \
-  -keysize 2048 \
-  -validity 10000
-```
-
-`keytool` prompts for the store password and the key password. Encode the file on one line (`base64 -w0 release.keystore` on Linux, or `base64 < release.keystore | tr -d '\n'` on macOS). Repository secrets:
-
-| Secret                      | What to store                        |
-| --------------------------- | ------------------------------------ |
-| `ANDROID_KEYSTORE_BASE64`   | The base64 text of the keystore file |
-| `ANDROID_KEYSTORE_PASSWORD` | The store password                   |
-| `ANDROID_KEY_ALIAS`         | The alias passed to `-alias`         |
-| `ANDROID_KEY_PASSWORD`      | The key password                     |
-
-Android will not update an install when the certificate changes. Uninstall the app once, then install the new APK. Later releases signed with the same key update in place. This is not a Play Store key. The same steps are in [docs/RELEASING.md](docs/RELEASING.md).
-
-Publishing a GitHub Release — the version bump, the tag, and which files CI uploads — is [docs/RELEASING.md](docs/RELEASING.md).
+The bump, the tag, the files CI uploads, and the Android and updater signing keys are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Architecture
 
