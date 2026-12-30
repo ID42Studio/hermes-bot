@@ -6,6 +6,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ### Fixed
 
+- Signing out of a Hermes Cloud connection stays signed out. Before, a sign-in renewal that ended just after it saved the sign-in on the device again.
 - The app dials again when the link drops a second time while it is reconnecting. Before, it could show "connected" with no connection behind it, and nothing was sent until the app was restarted.
 - Signing out while the app is reconnecting stays signed out. Before, the connection on its way finished and brought the chat back. The next sign-in also no longer waits for that connection.
 
