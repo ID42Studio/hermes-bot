@@ -622,6 +622,7 @@ export const zhCN = {
   "history.search": "搜索对话",
   "history.empty": "此 Bot 没有其他对话。",
   "history.archived": "已归档",
+  "history.scheduled": "定时任务记录",
   "history.pin": "置顶",
   "history.unpin": "取消置顶",
   "history.archive": "归档",

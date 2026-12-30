@@ -639,6 +639,7 @@ export const en = {
   "history.search": "Search chats",
   "history.empty": "This bot has no other chats.",
   "history.archived": "Archived",
+  "history.scheduled": "Scheduled task history",
   "history.pin": "Pin",
   "history.unpin": "Unpin",
   "history.archive": "Archive",

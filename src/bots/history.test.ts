@@ -229,6 +229,32 @@ function rpc(handler: (method: string, params: Record<string, unknown>) => unkno
 describe("loadProfileSessions", () => {
   afterEach(() => rest.mockReset());
 
+  it("keeps cron from either page separate from same-title manual chats", async () => {
+    const title = "monitor 2026-12-30";
+    const client = rpc((_, { scope }) =>
+      scope === "stored"
+        ? [
+            { session_id: "a", source: "cron", title },
+            { session_id: "b", title: "Bot Chat" },
+            { session_id: "c", source: "cron", title: "Bot Chat" },
+            { session_id: "cron-manual", title },
+          ]
+        : [
+            { id: "a", source: "gui", preview: "done" },
+            { id: "b", source: "cron", archived: true },
+            { id: "c" },
+          ],
+    );
+    const listed = await loadProfileSessions(client, base, "north", "");
+    expect(listed).toEqual([
+      { ...row("a", title, "done"), source: "cron" },
+      { ...row("b", "Bot Chat"), source: "cron", archived: true, botChat: false },
+      { ...row("c", "Bot Chat"), source: "cron", botChat: false },
+      row("cron-manual", title),
+    ]);
+    expect(rest).not.toHaveBeenCalled();
+  });
+
   it("merges open chats into a stored page and does not call REST", async () => {
     const calls: string[] = [];
     const client = rpc((_method, params) => {
@@ -278,11 +304,12 @@ describe("loadProfileSessions", () => {
     rest.mockResolvedValueOnce({
       sessions: [
         { id: "rest-1", title: "Route plan", preview: "from rest" },
-        { id: "live-1", title: "Field notes", preview: "from rest" },
+        { id: "live-1", title: "Field notes", preview: "from rest", source: "cron" },
       ],
     });
     const listed = await loadProfileSessions(client, base, "north", "");
     expect(rest).toHaveBeenCalledWith(base, "GET", "/api/sessions?profile=north&limit=100");
+    expect(listed[0]?.source).toBe("cron");
     expect(listed.map((item) => [item.id, item.preview])).toEqual([
       ["live-1", "from rest"],
       ["rest-1", "from rest"],

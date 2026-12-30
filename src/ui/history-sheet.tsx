@@ -6,7 +6,7 @@ import { FormError, PendingButton, PendingNote, usePendingAction } from "./pendi
 import type { MessageKey } from "../i18n";
 import { orderSessions, type StoredSession } from "../bots/history";
 
-export function HistorySheet(props: {
+interface HistorySheetProps {
   t: (key: MessageKey) => string;
   onClose: () => void;
   onLoad: (query: string) => Promise<StoredSession[]>;
@@ -28,9 +28,14 @@ export function HistorySheet(props: {
   connected?: boolean;
   /** Increments when the gateway reports `sessions.changed` for this profile. */
   listEpoch?: number;
-}) {
+}
+
+export function HistorySheet(props: HistorySheetProps) {
+  return <ProfileHistory key={props.profile} {...props} />;
+}
+
+function ProfileHistory(props: HistorySheetProps) {
   const { t } = props;
-  const profile = props.profile ?? "";
   const connected = props.connected !== false;
   const listEpoch = props.listEpoch ?? 0;
   const [query, setQuery] = useState("");
@@ -50,11 +55,8 @@ export function HistorySheet(props: {
     !loading && !action.error && ordered.active.length === 0 && ordered.archived.length === 0;
   const [moreChats, setMoreChats] = useState(false);
   const generation = useRef(0);
-  const shownProfile = useRef(profile);
   const queryRef = useRef(query);
   const rowsRef = useRef(rows);
-  const seenProfile = useRef<string | null>(null);
-  const loadedProfile = useRef<string | null>(null);
   /** One follow-up load per profile and active id, so a missing id cannot loop. */
   const followedActive = useRef<string | null>(null);
   queryRef.current = query;
@@ -62,56 +64,40 @@ export function HistorySheet(props: {
 
   const reload = (next = queryRef.current) => {
     const id = ++generation.current;
-    const asked = shownProfile.current;
     setLoading(true);
     void props
       .onLoad(next)
       .then((loaded) => {
-        if (id !== generation.current || asked !== shownProfile.current) return;
-        loadedProfile.current = asked;
+        if (id !== generation.current) return;
         setRows(loaded);
         setLoadError("");
         setLoading(false);
         setLoadTick((tick) => tick + 1);
       })
       .catch((failure: unknown) => {
-        if (id !== generation.current || asked !== shownProfile.current) return;
+        if (id !== generation.current) return;
         setLoadError(modalErrorText(failure, t));
         setLoading(false);
       });
   };
 
   useEffect(() => {
-    shownProfile.current = profile;
-    if (!connected) {
-      setLoading(false);
-      return () => {
-        generation.current += 1;
-      };
-    }
-    if (seenProfile.current !== null && seenProfile.current !== profile) {
-      setRows([]);
-      setLoadError("");
-      loadedProfile.current = null;
-      followedActive.current = null;
-    }
-    seenProfile.current = profile;
-    reload("");
+    if (connected) reload("");
+    else setLoading(false);
     return () => {
       generation.current += 1;
     };
-  }, [profile, connected, listEpoch]);
+  }, [connected, listEpoch]);
 
   useEffect(() => {
     if (!connected) return;
     const active = props.activeId;
-    if (!active || loadedProfile.current !== profile) return;
+    if (!active || !loadTick) return;
     if (rowsRef.current.some((row) => row.id === active)) return;
-    const mark = `${profile}:${active}`;
-    if (followedActive.current === mark) return;
-    followedActive.current = mark;
+    if (followedActive.current === active) return;
+    followedActive.current = active;
     reload();
-  }, [props.activeId, connected, profile, loadTick]);
+  }, [props.activeId, connected, loadTick]);
 
   const act = (work: Promise<void>, done?: () => void) => {
     if (busy) return;
@@ -290,8 +276,26 @@ export function HistorySheet(props: {
 
   if (props.card) {
     const preview = 4;
-    const active = ordered.active;
+    const active = ordered.active.filter((row) => row.source !== "cron");
+    const archived = ordered.archived.filter((row) => row.source !== "cron");
+    const scheduled = ordered.active
+      .concat(ordered.archived)
+      .filter((row) => row.source === "cron");
     const shown = moreChats ? active : active.slice(0, preview);
+    const cardRow = (row: StoredSession) => (
+      <li key={row.id} data-testid={`session-${row.id}`}>
+        <button
+          type="button"
+          className={row.id === props.activeId ? "history-open-row selected" : "history-open-row"}
+          disabled={busy}
+          onClick={() => props.onOpen(row)}
+        >
+          <strong>{row.botChat ? t("bot.continuous") : row.title}</strong>
+          {row.archived ? <small>{t("history.archived")}</small> : null}
+          {row.preview ? <small>{row.preview}</small> : null}
+        </button>
+      </li>
+    );
     return (
       <section className="info-card" data-testid="history-sheet">
         <header className="info-card-head">
@@ -329,21 +333,7 @@ export function HistorySheet(props: {
           </p>
         ) : null}
         <ul className="history-list" data-testid="history-list">
-          {shown.map((row) => (
-            <li key={row.id} data-testid={`session-${row.id}`}>
-              <button
-                type="button"
-                className={
-                  row.id === props.activeId ? "history-open-row selected" : "history-open-row"
-                }
-                disabled={busy}
-                onClick={() => props.onOpen(row)}
-              >
-                <strong>{row.botChat ? t("bot.continuous") : row.title}</strong>
-                {row.preview ? <small>{row.preview}</small> : null}
-              </button>
-            </li>
-          ))}
+          {shown.map(cardRow)}
         </ul>
         {active.length > preview ? (
           <button
@@ -354,11 +344,19 @@ export function HistorySheet(props: {
             {moreChats ? t("panel.showLess") : t("panel.showMore")}
           </button>
         ) : null}
-        {ordered.archived.length > 0 ? (
+        {scheduled.length > 0 ? (
+          <details className="history-scheduled">
+            <summary className="text-more">
+              {t("history.scheduled")} ({scheduled.length})
+            </summary>
+            <ul className="history-list">{scheduled.map(cardRow)}</ul>
+          </details>
+        ) : null}
+        {archived.length > 0 ? (
           <>
             <h4 className="history-archived">{t("history.archived")}</h4>
             <ul className="history-list">
-              {ordered.archived.map((row) => (
+              {archived.map((row) => (
                 <li key={row.id} data-testid={`session-${row.id}`}>
                   <button
                     type="button"

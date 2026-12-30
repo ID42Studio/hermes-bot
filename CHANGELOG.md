@@ -4,6 +4,14 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The runs of scheduled tasks sit in one closed group in the list of chats, "Scheduled task history", instead of among your conversations. The idea and the code come from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
+
+### Fixed
+
+- The technical notice that a model "rejected replayed reasoning" no longer shows in the chat. The gateway already tries again on its own. Also from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
+
 ## [0.18.5] - 2026-12-30
 
 ### Added
