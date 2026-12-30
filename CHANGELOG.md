@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Signing out of a Hermes Cloud connection stays signed out. Before, a sign-in renewal that ended just after it saved the sign-in on the device again.
+
 ## [0.18.4] - 2026-12-30
 
 ### Fixed
