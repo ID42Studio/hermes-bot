@@ -4,6 +4,21 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.7] - 2026-12-30
+
+### Security
+
+- A bot's message can no longer show a form. Before, a message could draw a fake password field that sent what you typed to another address. Fields, buttons, style sheets and image maps are dropped from messages, and the app refuses to submit any form. Task lists keep their checkboxes. A link in a message always opens in the browser and never in the app's own window.
+
+### Fixed
+
+- A long room shows its newest messages. Before, only the first 200 entries of its log were read, so what came later never appeared.
+- A queued message is no longer lost when the reply ends while another send, such as a steer, is still on its way. It waits for that send and then goes out.
+
+### Changed
+
+- The README, in English and Portuguese, matches the current app, with new captures.
+
 ## [0.18.6] - 2026-12-30
 
 ### Changed
@@ -650,7 +665,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.6...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.7...HEAD
+[0.18.7]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.6...v0.18.7
 [0.18.6]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.5...v0.18.6
 [0.18.5]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.4...v0.18.5
 [0.18.4]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.3...v0.18.4
