@@ -15,6 +15,9 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 - An approval or a question stays with the chat that asked. Before, it could show in another bot's chat, and it was gone when you came back to its own.
 - An approval offers only the choices the gateway accepts, and one for scheduled tasks lists them.
 - A card with several questions is sent only when you press Submit. Before, choosing an option on the last question could close it early. Several picks now reach the bot as separate answers. The approach comes from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
+- A message with an attachment is no longer queued without its file. Only a normal send, or Stop and send, carries attachments. With any other option the app says so and keeps the text and the file in the box.
+- Opening another chat while an attachment is on its way no longer sends the message with the other bot's details. It goes to the chat you wrote it in.
+- "Try again" sends only the message that failed, in the chat where it failed. Before, a failed attachment made it send the previous message again. These three bugs were first fixed in [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
 
 ## [0.18.5] - 2026-12-30
 

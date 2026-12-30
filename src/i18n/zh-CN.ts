@@ -453,6 +453,7 @@ export const zhCN = {
   "attach.empty": "请选择一个文件。",
   "attach.badUrl": "请使用 http 或 https 地址。",
   "attach.failed": "附件上传失败。",
+  "attach.sendOnly": "附件只能随普通发送一起发出。请等回复结束，或使用“停止并发送”。",
   "attach.drop": "拖放文件以附加",
   "attach.progress": "正在上传",
   "attach.untitled": "附件",

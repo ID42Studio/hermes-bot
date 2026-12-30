@@ -465,6 +465,8 @@ export const en = {
   "attach.empty": "Choose a file.",
   "attach.badUrl": "Use an http or https address.",
   "attach.failed": "The attachment could not be uploaded.",
+  "attach.sendOnly":
+    "Attachments only go with a normal send. Wait for the reply to end, or use Stop and send.",
   "attach.drop": "Drop files to attach",
   "attach.progress": "Uploading",
   "attach.untitled": "Attachment",
