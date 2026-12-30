@@ -26,6 +26,7 @@ export interface BotActionDeps {
   setDrawerOpen: Dispatch<SetStateAction<boolean>>;
   noteAction: (method: string, error: unknown) => void;
   openProfileChat: (client: HermesClient, name: string) => Promise<void>;
+  onProfileRenamed: (from: string, to: string) => void;
   refreshBotPreviews: (client: HermesClient, rows: ProfileRow[]) => Promise<void>;
   refreshRoomList: (client: HermesClient) => Promise<unknown>;
   loadProfiles: (client: HermesClient) => Promise<unknown>;
@@ -175,6 +176,7 @@ export function useBotActions(deps: BotActionDeps) {
           return { ...(current ?? { name }), name, display_name: display, description };
         }
         const nextName = renamed.name || requested;
+        deps.onProfileRenamed(name, nextName);
         setAvatarColors(renameAvatarColor(server, name, nextName));
         setBotPreviews((currentPreviews) => {
           if (!currentPreviews[name]) return currentPreviews;

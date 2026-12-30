@@ -10,6 +10,7 @@ import { botChatRow, createdSessionId, storedView, type SessionSnapshot } from "
 import type { HermesClient } from "../protocol/client";
 import { FeatureError } from "../protocol/failure";
 import type { Surface } from "./useChat";
+import { botQueueKey, storedQueueKey } from "./usePromptQueue";
 
 export interface SessionHistoryDeps {
   clientRef: RefObject<HermesClient | null>;
@@ -26,6 +27,7 @@ export interface SessionHistoryDeps {
   setChatLookupFailed: Dispatch<SetStateAction<boolean>>;
   setActionError: Dispatch<SetStateAction<string>>;
   applySnapshot: (snapshot: SessionSnapshot) => void;
+  switchQueue: (key: string) => void;
   noteAction: (method: string, error: unknown) => void;
   openProfileChat: (client: HermesClient, name: string) => Promise<void>;
 }
@@ -50,6 +52,7 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
     setChatLookupFailed,
     setActionError,
     applySnapshot,
+    switchQueue,
     noteAction,
     openProfileChat,
   } = deps;
@@ -105,6 +108,7 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
           session_id: row.id,
         });
         if (profileRef.current !== name || surfaceRef.current !== "bot") return;
+        switchQueue(row.botChat ? botQueueKey(name) : storedQueueKey(row.id));
         sessionRef.current = row.id;
         setSessionId(row.id);
         if (row.botChat) botChatIds.current[name] = row.id;
@@ -141,6 +145,7 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
       if (profileRef.current !== name || surfaceRef.current !== "bot") return;
       const id = createdSessionId(created);
       if (!id) throw new FeatureError("session.create", new Error("no session id"));
+      switchQueue(storedQueueKey(created.stored_session_id || id));
       sessionRef.current = id;
       setSessionId(id);
       viewingStoredRef.current = true;
