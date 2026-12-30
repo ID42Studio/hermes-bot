@@ -6,7 +6,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startMock } from "../../mock/gateway.mjs";
+import type { ComposerDraft } from "../attach/model";
 import { declinedValue, saveLoginAnswer } from "../chat/native";
+import { translate } from "../i18n";
 import { useChat } from "./useChat";
 
 // The page origin above and the mock port must match: the browser build talks to
@@ -561,6 +563,139 @@ describe("useChat against the mock gateway", () => {
     expect(chat().queue).toEqual([]);
     await signIn();
     expect(chat().queue).toEqual([]);
+  });
+
+  const report: ComposerDraft = {
+    id: "d1",
+    kind: "file",
+    name: "report.pdf",
+    size: 3,
+    mime: "application/pdf",
+    progress: 100,
+    error: "",
+    uploadedPath: "/uploads/report.pdf",
+  };
+
+  /** Change or hold back the frames that call `method`. Undo it with the returned function. */
+  function intercept(method: string, handle: (data: string, send: (data: string) => void) => void) {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (this: WebSocket, data: string) {
+      const out = (frame: string) => send.call(this, frame);
+      if (String(data).includes(`"${method}"`)) handle(data, out);
+      else out(data);
+    };
+    return () => {
+      WebSocket.prototype.send = send;
+    };
+  }
+
+  const refuse = (method: string) =>
+    intercept(method, (data, send) => send(data.replace(`"${method}"`, '"no.such.method"')));
+
+  /** Hold the next `method` call until the returned `release` runs. */
+  function hold(method: string) {
+    let release: (() => void) | null = null;
+    const restore = intercept(method, (data, send) => {
+      release = () => send(data);
+    });
+    return { held: () => release !== null, release: () => release?.(), restore };
+  }
+
+  it.each(["queue", "steer", "btw", "background"] as const)(
+    "refuses to %s a message with an attachment instead of dropping the file",
+    async (mode) => {
+      await signIn();
+      await run((chat) => chat.send("STATUS report"));
+      expect(await run((chat) => chat.send("read this", [report], mode))).toBe(false);
+      expect(chat().queue).toEqual([]);
+      expect(chat().actionError).toBe(translate(chat().locale, "attach.sendOnly"));
+    },
+  );
+
+  it("sends to the chat it was typed in when another opens during the attachment", async () => {
+    await signIn();
+    const home = chat().sessionId!;
+    const attach = hold("file.attach");
+    try {
+      let sent: Promise<boolean> | undefined;
+      await run((chat) => {
+        sent = chat.send("read this", [report]);
+      });
+      await waitFor(() => attach.held(), "the attachment to be on its way");
+      await run((chat) => chat.selectProfile("pesquisa"));
+      const before = messages(chat(), "user");
+      await run(async () => {
+        attach.release();
+        expect(await sent).toBe(true);
+      });
+      expect(messages(chat(), "user")).toEqual(before);
+      expect(chat().streaming).toBe(false);
+    } finally {
+      attach.restore();
+    }
+    const calls = (await (await fetch(`${ORIGIN}/mock/calls`)).json()) as Array<{
+      method: string;
+      params: { session_id: string; profile: string };
+    }>;
+    expect(calls.find((call) => call.method === "prompt.submit")?.params).toMatchObject({
+      session_id: home,
+      profile: "default",
+    });
+  });
+
+  it("does not mark the open chat as failed when a send from another one fails", async () => {
+    await signIn();
+    const submit = hold("prompt.submit");
+    let sent: Promise<boolean> | undefined;
+    try {
+      await run((chat) => {
+        sent = chat.send("hello");
+      });
+      await waitFor(() => submit.held(), "the message to be on its way");
+      await run((chat) => chat.selectProfile("pesquisa"));
+      submit.restore();
+      await act(async () => {
+        await fetch(`${ORIGIN}/mock/drop`, { method: "POST" });
+        expect(await sent).toBe(false);
+      });
+      expect(chat().live.slots.some((slot) => slot.phase === "error")).toBe(false);
+    } finally {
+      submit.restore();
+    }
+  });
+
+  it("offers no retry of an older message when the attachment fails", async () => {
+    await signIn();
+    await run((chat) => chat.send("older"));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: older") && !chat.streaming,
+      "the first reply",
+    );
+    const restore = refuse("file.attach");
+    try {
+      expect(await run((chat) => chat.send("read this", [report]))).toBe(false);
+    } finally {
+      restore();
+    }
+    expect(chat().live.slots.some((slot) => slot.retry)).toBe(false);
+    expect(await run((chat) => chat.retryLive())).toBe(false);
+    expect((await submitted()).map((row) => row.text)).toEqual(["older"]);
+  });
+
+  it("retries a message only in the chat it failed in", async () => {
+    await signIn();
+    const restore = refuse("prompt.submit");
+    try {
+      expect(await run((chat) => chat.send("try me"))).toBe(false);
+    } finally {
+      restore();
+    }
+    expect(chat().live.slots.some((slot) => slot.retry)).toBe(true);
+    await run((chat) => chat.selectProfile("pesquisa"));
+    expect(await run((chat) => chat.retryLive())).toBe(false);
+    await run((chat) => chat.selectProfile("default"));
+    expect(await run((chat) => chat.retryLive())).toBe(true);
+    expect((await submitted()).map((row) => row.text)).toEqual(["try me"]);
   });
 
   /** Drop the socket and wait for the client to be back on a new one. */

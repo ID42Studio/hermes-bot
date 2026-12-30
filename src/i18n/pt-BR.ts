@@ -466,6 +466,8 @@ export const ptBR = {
   "attach.empty": "Escolha um arquivo.",
   "attach.badUrl": "Use um endereço http ou https.",
   "attach.failed": "Não foi possível enviar o anexo.",
+  "attach.sendOnly":
+    "Anexos só vão no envio normal. Espere a resposta terminar ou use Parar e enviar.",
   "attach.drop": "Solte os arquivos para anexar",
   "attach.progress": "Enviando",
   "attach.untitled": "Anexo",

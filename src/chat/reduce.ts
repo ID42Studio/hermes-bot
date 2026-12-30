@@ -242,3 +242,23 @@ export function applyInflight(
   }
   return next;
 }
+
+/** The user's own message, shown before the gateway confirms it. A retry shows it once. */
+export function withSentMessage(
+  items: TimelineItem[],
+  text: string,
+  files: ChatFile[],
+): TimelineItem[] {
+  const last = items.at(-1);
+  if (
+    last?.kind === "message" &&
+    last.role === "user" &&
+    last.text === text &&
+    last.id.startsWith("local-")
+  )
+    return items;
+  return [
+    ...items,
+    { kind: "message", id: `local-${crypto.randomUUID()}`, role: "user", text, files },
+  ];
+}

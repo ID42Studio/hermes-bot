@@ -32,7 +32,7 @@ import {
   type PreviewEntry,
   type RoomPreview,
 } from "../chat/preview";
-import { applyEvent, type TimelineItem } from "../chat/reduce";
+import { applyEvent, withSentMessage, type TimelineItem } from "../chat/reduce";
 import {
   INDICATOR_GRACE_MS,
   afterRequest,
@@ -264,7 +264,8 @@ export function useChat() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [indicator, setIndicator] = useState<IndicatorHold>(() => freshIndicator());
   const live = indicator.activity;
-  const lastPromptRef = useRef("");
+  /** The message a retry sends again, and the chat it failed in. */
+  const lastPromptRef = useRef<{ sessionId: string; text: string } | null>(null);
   const [tasksOpen, setTasksOpenState] = useState(readSidePanelOpen);
   const tasksOpenRef = useRef(tasksOpen);
   const [sessionListEpoch, setSessionListEpoch] = useState(0);
@@ -1293,6 +1294,16 @@ export function useChat() {
       const client = clientRef.current;
       const trimmed = text.trim();
       const routed = mode === "send" ? classifySlash(trimmed) : { mode, text: trimmed };
+      // Only a plain send carries attachments. The composer gets them back.
+      if (
+        surfaceRef.current === "bot" &&
+        drafts.length > 0 &&
+        routed.mode !== "send" &&
+        routed.mode !== "stop-send"
+      ) {
+        setActionError(translate(locale, "attach.sendOnly"));
+        return false;
+      }
       // A room has no single turn to wait for, so the message goes out at once.
       if (routed.mode === "queue" && surfaceRef.current === "bot") {
         if (!routed.text) return false;
@@ -1300,7 +1311,10 @@ export function useChat() {
         return true;
       }
       if (routed.mode === "stop-send") {
+        const from = sessionRef.current;
         await interruptRef.current();
+        // Another chat opened meanwhile: the message is not for that one.
+        if (sessionRef.current !== from) return false;
         return sendRef.current(routed.text, drafts, "send");
       }
       if (!client || sendingRef.current) return false;
@@ -1358,7 +1372,9 @@ export function useChat() {
               drafts[0]?.name ||
               translate(locale, "attach.untitled");
             setCards((current) => ({ ...current, [eventId]: staged.files }));
-            setRoomEvents((current) => [
+            // Another chat may have opened while the files went up.
+            const here = () => surfaceRef.current === "room" && roomRef.current === id;
+            const pendingLine = (current: RoomLogEvent[]): RoomLogEvent[] => [
               ...current,
               {
                 seq: (current.at(-1)?.seq ?? 0) + 1,
@@ -1369,7 +1385,8 @@ export function useChat() {
                 created_at: Date.now() / 1000,
                 pending: true,
               },
-            ]);
+            ];
+            if (here()) setRoomEvents(pendingLine);
             const room = roomsRef.current.find((item) => item.room_id === id);
             void stageRoomMembers(
               (method, params) => client.request(method, params),
@@ -1383,7 +1400,7 @@ export function useChat() {
               "groups.send",
               roomSendParams(id, body, eventId, staged.manifest),
             );
-            if (sent.event)
+            if (sent.event && here())
               setRoomEvents((current) => mergeRoomEvents(current, [sent.event as RoomLogEvent]));
             setActionError("");
             return true;
@@ -1394,61 +1411,54 @@ export function useChat() {
         }
         const id = sessionRef.current;
         if (!id) return false;
+        const owner = profileRef.current;
+        // Another chat can open while this one's message is still on its way.
+        // The message goes on to its own chat and leaves the open one alone.
+        const here = () =>
+          surfaceRef.current === "bot" && sessionRef.current === id && profileRef.current === owner;
+        lastPromptRef.current = null;
         try {
           const staged = await stageBot(
             (method, params) => client.request(method, params),
-            profileRef.current,
+            owner,
             id,
             drafts,
           );
           const body = outgoingText(trimmed, staged.notes);
           if (!body) return false;
-          lastPromptRef.current = body;
-          setItems((current) => {
-            const last = current.at(-1);
-            if (
-              last?.kind === "message" &&
-              last.role === "user" &&
-              last.text === body &&
-              last.id.startsWith("local-")
-            )
-              return current;
-            return [
-              ...current,
-              {
-                kind: "message",
-                id: `local-${crypto.randomUUID()}`,
-                role: "user",
-                text: body,
-                files: staged.files,
-              },
-            ];
-          });
-          turnRef.current = onUserSend(turnRef.current);
-          lastEventAtRef.current = Date.now();
-          setStreaming(true);
-          setWorking((current) => beginTurn(current, id, profileRef.current));
-          setIndicator((state) =>
-            reduceIndicator(state, {
-              type: "working",
-              activity: thinkingActivity(Date.now(), state.activity.work),
-              now: Date.now(),
-            }),
-          );
-          await client.submitPrompt({ profile: profileRef.current, session_id: id, text: body });
+          setWorking((current) => beginTurn(current, id, owner));
+          if (here()) {
+            lastPromptRef.current = { sessionId: id, text: body };
+            setItems((current) => withSentMessage(current, body, staged.files));
+            turnRef.current = onUserSend(turnRef.current);
+            lastEventAtRef.current = Date.now();
+            setStreaming(true);
+            setIndicator((state) =>
+              reduceIndicator(state, {
+                type: "working",
+                activity: thinkingActivity(Date.now(), state.activity.work),
+                now: Date.now(),
+              }),
+            );
+          }
+          await client.submitPrompt({ profile: owner, session_id: id, text: body });
           setActionError("");
           return true;
         } catch (error) {
-          setStreaming(false);
-          setWorking((current) => failSession(current, id, profileRef.current));
-          setIndicator((state) =>
-            reduceIndicator(state, {
-              type: "terminal",
-              end: "error",
-              activity: errorActivity(Date.now(), emptyWork(), true),
-              now: Date.now(),
-            }),
-          );
+          setWorking((current) => failSession(current, id, owner));
+          if (here()) {
+            setStreaming(false);
+            // Nothing to send again when an attachment failed before the message.
+            const retry = lastPromptRef.current !== null;
+            setIndicator((state) =>
+              reduceIndicator(state, {
+                type: "terminal",
+                end: "error",
+                activity: errorActivity(Date.now(), emptyWork(), retry),
+                now: Date.now(),
+              }),
+            );
+          }
           noteAction("prompt.submit", error);
           return false;
         }
@@ -1525,9 +1535,9 @@ export function useChat() {
   interruptRef.current = interrupt;
 
   const retryLive = useCallback(async () => {
-    const text = lastPromptRef.current;
-    if (!text) return false;
-    return sendRef.current(text, [], "send");
+    const prompt = lastPromptRef.current;
+    if (!prompt || prompt.sessionId !== sessionRef.current) return false;
+    return sendRef.current(prompt.text, [], "send");
   }, []);
 
   const answer = useCallback(
@@ -1619,7 +1629,7 @@ export function useChat() {
     setBotPreviews({});
     setRoomPreviews({});
     setGatewayNews({ bots: [], rooms: [] });
-    lastPromptRef.current = "";
+    lastPromptRef.current = null;
     botChatIds.current = {};
     historyCache.current.clear();
     roomCache.current.clear();
