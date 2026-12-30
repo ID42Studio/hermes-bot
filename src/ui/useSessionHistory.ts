@@ -9,8 +9,15 @@ import {
 import { botChatRow, createdSessionId, storedView, type SessionSnapshot } from "../chat/session";
 import type { HermesClient } from "../protocol/client";
 import { FeatureError } from "../protocol/failure";
+import { RpcError } from "../protocol/frames";
 import type { Surface } from "./useChat";
 import { botQueueKey, storedQueueKey } from "./usePromptQueue";
+
+/** The stored conversation on screen and the bot it belongs to. */
+export interface OpenStoredRow {
+  profile: string;
+  row: StoredSession;
+}
 
 export interface SessionHistoryDeps {
   clientRef: RefObject<HermesClient | null>;
@@ -18,6 +25,7 @@ export interface SessionHistoryDeps {
   surfaceRef: RefObject<Surface>;
   sessionRef: RefObject<string | null>;
   viewingStoredRef: RefObject<boolean>;
+  storedRowRef: RefObject<OpenStoredRow | null>;
   botChatIds: RefObject<Record<string, string>>;
   gatewayBase: () => string;
   setSessionId: Dispatch<SetStateAction<string | null>>;
@@ -43,6 +51,7 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
     surfaceRef,
     sessionRef,
     viewingStoredRef,
+    storedRowRef,
     botChatIds,
     gatewayBase,
     setSessionId,
@@ -95,37 +104,67 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
     [gatewayBase],
   );
 
+  const resumeStored = useCallback(
+    async (client: HermesClient, row: StoredSession) => {
+      const name = profileRef.current;
+      const snapshot = await client.request<SessionSnapshot>("session.resume", {
+        profile: name,
+        session_id: row.id,
+      });
+      if (profileRef.current !== name || surfaceRef.current !== "bot") return;
+      switchQueue(row.botChat ? botQueueKey(name) : storedQueueKey(row.id));
+      sessionRef.current = row.id;
+      setSessionId(row.id);
+      if (row.botChat) botChatIds.current[name] = row.id;
+      storedRowRef.current = row.botChat ? null : { profile: name, row };
+      applySnapshot(snapshot);
+      const view = storedView(row);
+      setViewingStored(view.viewingStored);
+      setStoredTitle(view.title);
+      setHistoryPending(false);
+      setChatLookupFailed(false);
+      setActionError("");
+    },
+    [applySnapshot],
+  );
+
   const openStoredSession = useCallback(
     async (row: StoredSession) => {
       const client = clientRef.current;
       if (!client) return;
-      const name = profileRef.current;
       setHistoryPending(true);
       viewingStoredRef.current = !row.botChat;
       try {
-        const snapshot = await client.request<SessionSnapshot>("session.resume", {
-          profile: name,
-          session_id: row.id,
-        });
-        if (profileRef.current !== name || surfaceRef.current !== "bot") return;
-        switchQueue(row.botChat ? botQueueKey(name) : storedQueueKey(row.id));
-        sessionRef.current = row.id;
-        setSessionId(row.id);
-        if (row.botChat) botChatIds.current[name] = row.id;
-        applySnapshot(snapshot);
-        const view = storedView(row);
-        setViewingStored(view.viewingStored);
-        setStoredTitle(view.title);
-        setHistoryPending(false);
-        setChatLookupFailed(false);
-        setActionError("");
+        await resumeStored(client, row);
       } catch (error) {
         viewingStoredRef.current = false;
         setHistoryPending(false);
         noteAction("session.resume", error);
       }
     },
-    [applySnapshot, noteAction],
+    [noteAction, resumeStored],
+  );
+
+  /**
+   * After a reconnect: resume the stored conversation that was on screen. False
+   * means there is none, or the gateway no longer has it.
+   */
+  const reopenStored = useCallback(
+    async (client: HermesClient): Promise<boolean> => {
+      const open = storedRowRef.current;
+      if (surfaceRef.current !== "bot" || !viewingStoredRef.current) return false;
+      if (!open || open.profile !== profileRef.current) return false;
+      try {
+        await resumeStored(client, open.row);
+        return true;
+      } catch (error) {
+        // Only the gateway's own answer rules the chat out. A link that drops
+        // again keeps it for the next attempt.
+        if (!(error instanceof RpcError)) throw error;
+        return false;
+      }
+    },
+    [resumeStored],
   );
 
   const startConversation = useCallback(
@@ -145,7 +184,19 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
       if (profileRef.current !== name || surfaceRef.current !== "bot") return;
       const id = createdSessionId(created);
       if (!id) throw new FeatureError("session.create", new Error("no session id"));
-      switchQueue(storedQueueKey(created.stored_session_id || id));
+      const storedId = created.stored_session_id || id;
+      switchQueue(storedQueueKey(storedId));
+      storedRowRef.current = {
+        profile: name,
+        row: {
+          id: storedId,
+          title: label,
+          preview: "",
+          pinned: false,
+          archived: false,
+          botChat: false,
+        },
+      };
       sessionRef.current = id;
       setSessionId(id);
       viewingStoredRef.current = true;
@@ -181,6 +232,7 @@ export function useSessionHistory(deps: SessionHistoryDeps) {
     changeSession,
     exportSession,
     openStoredSession,
+    reopenStored,
     startConversation,
     backToBotChat,
   };

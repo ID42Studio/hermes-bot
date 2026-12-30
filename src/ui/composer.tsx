@@ -273,24 +273,28 @@ export function Composer(props: {
         busy.current = true;
         const next = text;
         const attached = drafts;
+        // The box empties at once, so what is typed during the send is kept.
+        setText("");
+        setDrafts([]);
+        setMenu(false);
+        setModes(false);
+        setSlash([]);
+        setMatches([]);
+        setSlashDismissed(null);
+        setMentionDismissed(false);
+        let sent = false;
         try {
-          const sent = await props.onSend(next, attached, mode);
-          if (sent) {
-            setText("");
-            setDrafts((current) => {
-              for (const draft of current)
-                if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
-              return [];
-            });
-            setMenu(false);
-            setModes(false);
-            setSlash([]);
-            setMatches([]);
-            setSlashDismissed(null);
-            setMentionDismissed(false);
-            setHint("");
-          }
+          sent = await props.onSend(next, attached, mode);
         } finally {
+          if (sent) {
+            setHint("");
+            for (const draft of attached)
+              if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
+          } else {
+            // Give back what did not go out, ahead of anything typed since.
+            setText((typed) => (typed.trim() ? `${next}\n\n${typed}` : next));
+            setDrafts((added) => [...attached, ...added]);
+          }
           busy.current = false;
         }
       },
