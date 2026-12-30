@@ -5,6 +5,7 @@ import { listProfiles, sameProfileRows } from "../bots/create";
 import { readAvatarColors, type ColorBook } from "../bots/colors";
 import {
   mergeRoomEvents,
+  readRoomLog,
   roomSupport,
   roomSendParams,
   type RoomLogEvent,
@@ -429,23 +430,19 @@ export function useChat() {
   }, []);
 
   const loadRoomLog = useCallback(async (client: HermesClient, id: string, since: number) => {
-    const page = await client.request<{ events?: RoomLogEvent[]; latest_seq?: number }>(
-      "groups.log",
-      {
-        room_id: id,
-        since_seq: since,
-        limit: 200,
-      },
+    const gone = () => roomRef.current !== id || surfaceRef.current !== "room";
+    const log = await readRoomLog(
+      (params) => client.request("groups.log", params),
+      id,
+      since,
+      gone,
     );
-    const incoming = page.events ?? [];
-    if (roomRef.current !== id || surfaceRef.current !== "room") return;
+    if (gone()) return;
     setRoomEvents((current) => {
       const base = since === 0 ? current.filter((event) => event.pending) : current;
-      return mergeRoomEvents(base, incoming);
+      return mergeRoomEvents(base, log.events);
     });
-    const latest =
-      typeof page.latest_seq === "number" ? page.latest_seq : (incoming.at(-1)?.seq ?? since);
-    roomCursorRef.current = latest;
+    roomCursorRef.current = Math.max(roomCursorRef.current, log.cursor);
   }, []);
 
   const noteAction = useCallback((method: string, error: unknown) => {

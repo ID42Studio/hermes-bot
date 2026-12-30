@@ -916,6 +916,33 @@ describe("useChat against the mock gateway", () => {
     expect(shown.some((text) => text.includes("private plan"))).toBe(false);
   });
 
+  it("shows the newest messages of a room longer than one page of its log", async () => {
+    const { rooms } = mock.state as unknown as {
+      rooms: { room_id: string; events: Record<string, unknown>[] }[];
+    };
+    const room = rooms[0]!;
+    const first = Number(room.events.at(-1)?.seq ?? 0) + 1;
+    const say = (seq: number) =>
+      room.events.push({
+        room_id: room.room_id,
+        seq,
+        event_id: `long-${seq}`,
+        kind: "message.user",
+        actor: { kind: "user", id: "u" },
+        payload: { text: `line ${seq}`, thread_id: `long-${seq}` },
+        created_at: 1,
+      });
+    const last = first + 449;
+    for (let seq = first; seq <= last; seq += 1) say(seq);
+    await signIn();
+    await waitFor((chat) => chat.rooms.length > 0, "the rooms");
+    await run((chat) => chat.selectRoom(room.room_id));
+    await waitFor((chat) => !chat.historyPending, "the room log");
+    const seqs = chat().roomEvents.map((event) => event.seq);
+    expect(seqs.at(-1)).toBe(last);
+    expect(seqs).toEqual(room.events.map((event) => event.seq));
+  });
+
   it("opens the bots list on a phone cold start and keeps the screen across a resume", async () => {
     document.documentElement.classList.add("android");
     try {

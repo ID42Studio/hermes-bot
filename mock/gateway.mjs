@@ -3402,12 +3402,13 @@ function handleGroups(ws, id, method, params, state) {
   }
   if (method === "groups.log") {
     const since = Number(params.since_seq ?? 0);
-    const events = room.events.filter((event) => event.seq > since);
+    const after = room.events.filter((event) => event.seq > since);
+    const events = after.slice(0, Number(params.limit ?? 100));
     ok(ws, id, {
       events,
-      cursor: room.events.at(-1)?.seq ?? 0,
+      cursor: events.at(-1)?.seq ?? since,
       latest_seq: room.events.at(-1)?.seq ?? 0,
-      has_more: false,
+      has_more: events.length < after.length,
       authority: { gateway_id: "mock", epoch: room.authority_epoch },
     });
     return;
