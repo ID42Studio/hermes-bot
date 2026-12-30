@@ -2,6 +2,13 @@ import { unsupportedRequestError } from "../chat/clarify";
 import { acceptsServerRequest } from "../chat/native";
 import { classifyFrame, decodeFrames, encodeFrame, isMethodNotFound, RpcError } from "./frames";
 import type { GatewayEvent, ServerRequest } from "./frames";
+import {
+  openedPrompt,
+  promptResponse,
+  settledPrompt,
+  snapshotPrompts,
+  type GatewayPrompt,
+} from "./prompts";
 import type { FrameSocket } from "./socket";
 
 export interface Cursor {
@@ -44,6 +51,12 @@ export class HermesClient {
   private readonly requestHandlers = new Set<RequestHandler>();
   private readonly closeHandlers = new Set<CloseHandler>();
   private readonly deliveredRequests = new Set<string>();
+  /** Prompts that came as events and are still open on the gateway, by id. */
+  private readonly openPrompts = new Map<string, GatewayPrompt>();
+  /** Prompts whose answer failed: the gateway still listing one opens its card again. */
+  private readonly failedAnswers = new Set<string>();
+  /** The gateway asks several questions as one request when `prompt.submit` says so. */
+  private clarifyBatch = false;
   private replaying = new Set<string>();
   private parked = new Map<string, GatewayEvent[]>();
   private applyingReplay = false;
@@ -94,6 +107,7 @@ export class HermesClient {
 
   async attach(socket: FrameSocket): Promise<ReadyInfo> {
     const generation = ++this.generation;
+    this.clarifyBatch = false;
     this.clearHeartbeat();
     this.rejectPending(new Error("socket replaced"));
     const previous = this.socket;
@@ -116,7 +130,13 @@ export class HermesClient {
     previous?.close();
     const info = await ready;
     try {
-      await this.request("client.capabilities", { server_requests: true }, 5000);
+      const capabilities = await this.request<{ canonical_clarify_batch?: boolean } | null>(
+        "client.capabilities",
+        { server_requests: true },
+        5000,
+      );
+      if (this.socket === socket)
+        this.clarifyBatch = capabilities?.canonical_clarify_batch === true;
     } catch (error) {
       if (!isMethodNotFound(error)) {
         // Advertising is required for server-driven prompts, but a timeout
@@ -172,12 +192,44 @@ export class HermesClient {
 
   submitPrompt(params: { session_id: string; profile?: string; text: string }): Promise<unknown> {
     const submissionId = globalThis.crypto.randomUUID();
-    return this.request("prompt.submit", { ...params, submission_id: submissionId });
+    return this.request("prompt.submit", {
+      ...params,
+      submission_id: submissionId,
+      // An older gateway refuses a key it does not know.
+      ...(this.clarifyBatch ? { clarify_batch: true } : {}),
+    });
   }
 
-  answer(id: string | number, result: unknown): void {
+  /**
+   * Answer a server request. A prompt that came as an event is answered with a
+   * call instead, and that call is returned so its failure can be shown.
+   */
+  answer(id: string | number, result: unknown): Promise<unknown> | null {
+    const prompt = this.openPrompts.get(String(id));
+    if (prompt) return this.answerPrompt(prompt, result);
     this.deliveredRequests.add(String(id));
     this.sendRaw(encodeFrame({ jsonrpc: "2.0", id, result }));
+    return null;
+  }
+
+  private async answerPrompt(prompt: GatewayPrompt, result: unknown): Promise<unknown> {
+    const { method, params } = promptResponse(prompt, result);
+    try {
+      return await this.request(method, params);
+    } catch (error) {
+      // The answer may have landed and only its reply got lost. The snapshot
+      // says which: it brings the card back only if the prompt is still open.
+      this.failedAnswers.add(prompt.id);
+      this.deliveredRequests.delete(prompt.id);
+      void this.request("session.resume", {
+        session_id: prompt.sessionId,
+        ...(prompt.profile ? { profile: prompt.profile } : {}),
+        omit_messages: true,
+      }).catch(() => {
+        // Offline: the resume after the reconnect does the same.
+      });
+      throw error;
+    }
   }
 
   decline(id: string | number, method: string): void {
@@ -214,6 +266,7 @@ export class HermesClient {
     ) {
       if (Array.isArray(body.open_requests)) this.deliverOpenRequests(body.open_requests);
     }
+    if (method === "session.resume") this.syncPrompts(params, body);
   }
 
   private async replayAll(): Promise<void> {
@@ -349,6 +402,54 @@ export class HermesClient {
     }
 
     this.emit(event);
+
+    const cursor = this.watermarks.get(sessionId ?? "");
+    const opened = openedPrompt(event, cursor?.profile);
+    if (opened) this.openPrompt({ ...opened, epoch: cursor?.epoch });
+    const settled = settledPrompt(event);
+    if (settled) this.closePrompt(settled);
+  }
+
+  private openPrompt(prompt: GatewayPrompt): void {
+    const known = this.openPrompts.get(prompt.id);
+    this.openPrompts.set(prompt.id, {
+      ...prompt,
+      seq: prompt.seq ?? known?.seq,
+      epoch: prompt.epoch ?? known?.epoch,
+    });
+    const reopened = this.failedAnswers.delete(prompt.id);
+    this.deliver(reopened ? { ...prompt.request, reopened } : prompt.request);
+  }
+
+  /** Close the card the way a withdrawn server request does. */
+  private closePrompt(id: string): void {
+    const prompt = this.openPrompts.get(id);
+    this.failedAnswers.delete(id);
+    if (!prompt) return;
+    this.openPrompts.delete(id);
+    this.emit({
+      type: "request.cancel",
+      session_id: prompt.sessionId,
+      payload: { id, method: prompt.kind, reason: "resolved" },
+    });
+  }
+
+  /** Match the open prompts of one session to its snapshot. */
+  private syncPrompts(params: Record<string, unknown>, body: Record<string, unknown>): void {
+    const sessionId =
+      typeof body.session_id === "string" ? body.session_id : String(params.session_id ?? "");
+    const profile = typeof params.profile === "string" ? params.profile : undefined;
+    const listed = sessionId ? snapshotPrompts(body, sessionId, profile) : null;
+    if (!listed) return;
+    const ids = new Set(listed.map((prompt) => prompt.id));
+    const last = typeof body.last_sequence === "number" ? body.last_sequence : Infinity;
+    for (const prompt of [...this.openPrompts.values()]) {
+      if (prompt.sessionId !== sessionId || ids.has(prompt.id)) continue;
+      // Opened after the snapshot was taken: the snapshot cannot know it.
+      if (prompt.epoch === body.replay_epoch && prompt.seq != null && prompt.seq > last) continue;
+      this.closePrompt(prompt.id);
+    }
+    for (const prompt of listed) this.openPrompt(prompt);
   }
 
   private deliverRequest(request: ServerRequest): void {
