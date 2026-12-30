@@ -246,7 +246,7 @@ export function useChat() {
     (text: string, drafts?: ComposerDraft[], mode?: SendMode) => Promise<boolean>
   >(async () => false);
   const interruptRef = useRef<() => Promise<void>>(async () => {});
-  const pending = usePromptQueue(sendRef);
+  const pending = usePromptQueue(sendRef, sendingRef);
   /** Open another conversation's queue. The one being left keeps its own. */
   const switchQueue = useCallback((key: string) => {
     releaseQueueRef.current = false;
@@ -1464,6 +1464,7 @@ export function useChat() {
         }
       } finally {
         sendingRef.current = false;
+        pending.sendSettled(turnRef.current.streaming);
       }
     },
     [locale, noteAction, sessionForProfile],

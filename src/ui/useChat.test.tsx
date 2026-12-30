@@ -466,6 +466,86 @@ describe("useChat against the mock gateway", () => {
     expect(chat().queue).toEqual([]);
   });
 
+  /** Holds back the first frame of a method until `release` is called. */
+  function holdFrame(method: string) {
+    const original = WebSocket.prototype.send;
+    let release: (() => void) | null = null;
+    WebSocket.prototype.send = function (this: WebSocket, data) {
+      if (!release && String(data).includes(`"${method}"`)) {
+        release = () => original.call(this, data);
+        return;
+      }
+      original.call(this, data);
+    };
+    return {
+      held: () => release !== null,
+      release: () => release?.(),
+      restore: () => {
+        WebSocket.prototype.send = original;
+      },
+    };
+  }
+
+  it("sends a queued prompt when the turn ended while a steer was on its way", async () => {
+    const frame = holdFrame("session.steer");
+    try {
+      await signIn();
+      await run((chat) => chat.send("STATUS first"));
+      await run((chat) => chat.send("second", [], "queue"));
+      let steering: Promise<boolean> | undefined;
+      await run((chat) => {
+        steering = chat.send("go left", [], "steer");
+      });
+      expect(frame.held()).toBe(true);
+      await waitFor((chat) => !chat.streaming, "the turn to end", 6000);
+      expect(queued(chat())).toEqual(["second"]);
+      await run(async () => {
+        frame.release();
+        await steering;
+      });
+      await waitFor(
+        (chat) => messages(chat, "assistant").includes("Got it: second") && !chat.streaming,
+        "the queued reply",
+        8000,
+      );
+      expect((await submitted()).map((row) => row.text)).toEqual(["STATUS first", "second"]);
+      expect(chat().queue).toEqual([]);
+    } finally {
+      frame.restore();
+    }
+  });
+
+  it("keeps a held prompt with its bot when another chat opens before the steer returns", async () => {
+    const frame = holdFrame("session.steer");
+    try {
+      await signIn();
+      await run((chat) => chat.send("STATUS first"));
+      await run((chat) => chat.send("only for default", [], "queue"));
+      let steering: Promise<boolean> | undefined;
+      await run((chat) => {
+        steering = chat.send("go left", [], "steer");
+      });
+      await waitFor((chat) => !chat.streaming, "the turn to end", 6000);
+      await run((chat) => chat.selectProfile("pesquisa"));
+      await run(async () => {
+        frame.release();
+        await steering;
+      });
+      expect((await submitted()).map((row) => row.text)).toEqual(["STATUS first"]);
+      await run((chat) => chat.selectProfile("default"));
+      await waitFor(
+        (chat) => messages(chat, "assistant").includes("Got it: only for default"),
+        "the queued reply",
+        8000,
+      );
+      const rows = await submitted();
+      expect(rows.map((row) => row.text)).toEqual(["STATUS first", "only for default"]);
+      expect(rows[1]?.session).toBe(rows[0]?.session);
+    } finally {
+      frame.restore();
+    }
+  });
+
   it("keeps a queued prompt with its bot and sends it on the way back", async () => {
     await signIn();
     const home = chat().sessionId!;
