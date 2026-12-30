@@ -61,7 +61,7 @@ export interface ConnectionDeps {
   onDial: () => void;
   /** Answer what must not stay waiting on a gateway that is being left. */
   beforeLeave: () => void;
-  /** Drop what the chat holds of the gateway on sign-out. */
+  /** Drop what the chat holds of the gateway on sign-out, or for another account. */
   onLogout: () => void;
   /** Boot step after the saved scope is read and before anything dials. */
   prepareBoot: (cancelled: () => boolean) => Promise<void>;
@@ -147,6 +147,18 @@ export function useConnection(deps: ConnectionDeps) {
       .catch((error) => logRequestFailure("connections_list", error));
   }, []);
 
+  /** The account the chat on screen belongs to; empty when none signed in yet. */
+  const accountRef = useRef("");
+  /** Forget the account on screen. Its client goes too: it holds replay cursors. */
+  const dropAccount = useCallback(() => {
+    accountRef.current = "";
+    depsRef.current.onLogout();
+    clientRef.current?.close();
+    clientRef.current = null;
+    socketRef.current?.close();
+    socketRef.current = null;
+  }, []);
+
   const attachClient = useCallback(async (socket: FrameSocket) => {
     let client = clientRef.current;
     if (!client) {
@@ -184,6 +196,10 @@ export function useConnection(deps: ConnectionDeps) {
       stoppedRef.current = false;
       depsRef.current.onDial();
       if (credentials) {
+        // An expired sign-in returns to the form without a sign-out.
+        const account = `${credentials.serverUrl} ${credentials.username}`;
+        if (accountRef.current && accountRef.current !== account) dropAccount();
+        accountRef.current = account;
         credentialsRef.current = credentials;
         setServerUrl(credentials.serverUrl);
         setUsername(credentials.username);
@@ -249,6 +265,9 @@ export function useConnection(deps: ConnectionDeps) {
           serverUrl,
         });
         const status = await readTauriStatus();
+        // The browser sign-in does not say whose account it was.
+        dropAccount();
+        accountRef.current = `${saved.server_url} `;
         applyScope(status?.connection_id ?? saved.connection_id ?? "", status?.route ?? "");
         setAuthMode("oauth");
         setServerUrl(saved.server_url);
@@ -322,6 +341,7 @@ export function useConnection(deps: ConnectionDeps) {
       applyScope(saved?.connection_id ?? "", isTauri() ? (saved?.route ?? "") : previewGateway());
       if (saved?.server_url) setServerUrl(saved.server_url);
       if (saved?.username) setUsername(saved.username);
+      if (saved?.server_url) accountRef.current = `${saved.server_url} ${saved.username}`;
       if (saved?.auth === "oauth") setAuthMode("oauth");
       await depsRef.current.prepareBoot(() => cancelled);
       if (cancelled) return;
@@ -486,9 +506,7 @@ export function useConnection(deps: ConnectionDeps) {
     carryPreviewSignIn(null);
     setStatus("closed");
     setPhase("onboarding");
-    depsRef.current.onLogout();
-    clientRef.current?.close();
-    socketRef.current?.close();
+    dropAccount();
     if (isTauri()) {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("credentials_clear");

@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Signing out, or signing in with another account after a session expires, clears the chats, previews and prompts the app held in memory. Before, the next account could see the last one's conversation for a moment while its own loaded.
+
 ## [0.18.3] - 2026-12-23
 
 ### Changed

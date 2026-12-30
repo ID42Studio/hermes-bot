@@ -103,6 +103,7 @@ import { logRequestFailure } from "../debug";
 import { readLocale, storeLocale, translate, type Locale } from "../i18n";
 import { useBotActions } from "./useBotActions";
 import { useBotSettings } from "./useBotSettings";
+import { useDebugLog } from "./useDebugLog";
 import { useModels } from "./useModels";
 import { useRoomActions } from "./useRoomActions";
 import { useSessionHistory } from "./useSessionHistory";
@@ -180,17 +181,8 @@ export interface NewBotInput {
   color: string;
 }
 
-const DEBUG_KEY = "hermes-bot.debug";
 /** Least time between two quiet re-reads of the bot list (on focus or visibility). */
 const PROFILE_SYNC_GAP_MS = 5_000;
-
-function readDebugFlag(): boolean {
-  try {
-    return localStorage.getItem(DEBUG_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 export function useChat() {
   const profileRef = useRef("default");
@@ -210,6 +202,7 @@ export function useChat() {
     document.documentElement.lang = locale;
   }, [locale]);
   const [actionError, setActionError] = useState("");
+  const { debugEnabled, debugPath, setDebug, prepareBoot } = useDebugLog();
   // The callbacks below are declared further down; the link calls them after this render.
   const link = useConnection({
     createClient: () => createClient(),
@@ -220,7 +213,7 @@ export function useChat() {
     onDial: () => setIndicator(freshIndicator()),
     beforeLeave: () => declineOpenSecrets(),
     onLogout: () => clearGatewayState(),
-    prepareBoot: (cancelled) => prepareBoot(cancelled),
+    prepareBoot,
     noteAction: (method, error) => noteAction(method, error),
   });
   const {
@@ -270,8 +263,6 @@ export function useChat() {
   // visibility do not read this again, and it is not stored.
   const [drawerOpen, setDrawerOpen] = useState(() => phoneApp());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [debugEnabled, setDebugEnabled] = useState(readDebugFlag);
-  const [debugPath, setDebugPath] = useState("");
   const [indicator, setIndicator] = useState<IndicatorHold>(() => freshIndicator());
   const live = indicator.activity;
   const lastPromptRef = useRef("");
@@ -1081,23 +1072,6 @@ export function useChat() {
     [loadProfiles, loadRoomsCapability, noteAction],
   );
 
-  /** Boot: turn the Tauri debug log on before the first dial, as stored. */
-  const prepareBoot = useCallback(async (cancelled: () => boolean) => {
-    if (isTauri()) {
-      try {
-        const { invoke } = await import("@tauri-apps/api/core");
-        if (readDebugFlag()) await invoke("debug_set", { enabled: true });
-        const status = await invoke<{ enabled: boolean; path: string }>("debug_status");
-        if (!cancelled()) {
-          setDebugPath(status.path);
-          if (status.enabled) setDebugEnabled(true);
-        }
-      } catch (error) {
-        logRequestFailure("debug_status", error);
-      }
-    }
-  }, []);
-
   const lastProfileSyncRef = useRef(0);
   const syncProfileList = useCallback(
     async (client: HermesClient) => {
@@ -1173,9 +1147,9 @@ export function useChat() {
   }, [rememberRoomLine, roomEvents, roomId]);
 
   useEffect(() => {
-    if (surface !== "bot" || !profile || historyPending) return;
+    if (surface !== "bot" || !profile || historyPending || !sessionId) return;
     if (!viewingStoredRef.current) historyCache.current.set(`bot:${profile}`, items);
-    if (sessionId) historyCache.current.set(sessionId, items);
+    historyCache.current.set(sessionId, items);
   }, [historyPending, items, profile, sessionId, surface]);
 
   const selectProfile = useCallback(
@@ -1604,7 +1578,7 @@ export function useChat() {
     }
   }, []);
 
-  /** What the chat holds of the gateway, dropped on sign-out. */
+  /** What the chat holds of the gateway, dropped on sign-out or for another account. */
   const clearGatewayState = useCallback(() => {
     setProfiles([]);
     setRooms([]);
@@ -1622,20 +1596,29 @@ export function useChat() {
     setSessionId(null);
     roomRef.current = null;
     setRoomId(null);
-  }, []);
-
-  const setDebug = useCallback(async (enabled: boolean) => {
-    setDebugEnabled(enabled);
-    try {
-      localStorage.setItem(DEBUG_KEY, enabled ? "1" : "0");
-    } catch {
-      // The in-memory flag still applies for this page.
-    }
-    if (!isTauri()) return;
-    const { invoke } = await import("@tauri-apps/api/core");
-    const status = await invoke<{ enabled: boolean; path: string }>("debug_set", { enabled });
-    setDebugEnabled(status.enabled);
-    setDebugPath(status.path);
+    // An opening still on its way belongs to the account that left.
+    switchGen.current += 1;
+    profileRef.current = "default";
+    setProfile("default");
+    turnRef.current = idleTurn();
+    releaseQueueRef.current = false;
+    transcriptOwner.current = null;
+    viewingStoredRef.current = false;
+    setViewingStored(false);
+    setStoredTitle("");
+    setChatLookupFailed(false);
+    setHistoryPending(false);
+    setActionError("");
+    setCards({});
+    setBotPreviews({});
+    setRoomPreviews({});
+    setGatewayNews({ bots: [], rooms: [] });
+    lastPromptRef.current = "";
+    botChatIds.current = {};
+    historyCache.current.clear();
+    roomCache.current.clear();
+    settledRef.current.clear();
+    fencesRef.current.clear();
   }, []);
 
   const activeRoom = rooms.find((room) => room.room_id === roomId) ?? null;
