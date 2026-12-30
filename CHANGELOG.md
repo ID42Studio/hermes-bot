@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.4] - 2026-12-30
+
 ### Fixed
 
 - The installed app no longer stays on "reconnecting" for good when a gateway accepts the connection and never answers. Signing in, asking for the socket ticket and opening the socket now take at most 15 seconds each, and then the app tries again.
