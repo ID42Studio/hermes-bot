@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Queued messages stay with the conversation they were typed in. Before, there was one queue for the whole app, so switching bots could send a queued message to the wrong bot. A turn that ends while another chat is open, or while the link is down, sends its queue when you come back to that chat. Signing out drops the queue.
+
 ## [0.18.3] - 2026-12-23
 
 ### Changed
