@@ -107,7 +107,7 @@ import { useDebugLog } from "./useDebugLog";
 import { useModels } from "./useModels";
 import { botQueueKey, usePromptQueue } from "./usePromptQueue";
 import { useRoomActions } from "./useRoomActions";
-import { useSessionHistory } from "./useSessionHistory";
+import { useSessionHistory, type OpenStoredRow } from "./useSessionHistory";
 import { useTaskActions } from "./useTaskActions";
 import { phoneApp } from "./phone-nav";
 import { readSidePanelOpen } from "./side-panel-state";
@@ -277,6 +277,8 @@ export function useChat() {
   const [viewingStored, setViewingStored] = useState(false);
   const [storedTitle, setStoredTitle] = useState("");
   const viewingStoredRef = useRef(false);
+  const storedRowRef = useRef<OpenStoredRow | null>(null);
+  const reopenStoredRef = useRef<(client: HermesClient) => Promise<boolean>>(async () => false);
   const botChatIds = useRef<Record<string, string>>({});
   const [cards, setCards] = useState<Record<string, ChatFile[]>>({});
   const busyRef = useRef(false);
@@ -863,6 +865,7 @@ export function useChat() {
       sessionRef.current = opened.sessionId;
       botChatIds.current[name] = opened.sessionId;
       viewingStoredRef.current = false;
+      storedRowRef.current = null;
       setViewingStored(false);
       setStoredTitle("");
       setChatLookupFailed(false);
@@ -883,8 +886,9 @@ export function useChat() {
     [applySnapshot],
   );
 
+  /** `keepOpen` is a reconnect: what is on screen stays open. */
   const loadProfiles = useCallback(
-    async (client: HermesClient) => {
+    async (client: HermesClient, keepOpen = false) => {
       let result: { profiles: ProfileRow[] };
       try {
         result = await client.request<{ profiles: ProfileRow[] }>("profiles.list", {});
@@ -897,9 +901,10 @@ export function useChat() {
       const rows = result.profiles ?? [];
       setProfiles(rows);
       void refreshBotPreviews(client, rows).then(() => settleNews("bots"));
-      const next =
-        rows.find((row) => row.name === profileRef.current)?.name ?? rows[0]?.name ?? "default";
-      await openProfileChat(client, next);
+      const same = rows.find((row) => row.name === profileRef.current)?.name;
+      if (keepOpen && surfaceRef.current === "room" && roomRef.current) return;
+      if (keepOpen && same && (await reopenStoredRef.current(client))) return;
+      await openProfileChat(client, same ?? rows[0]?.name ?? "default");
     },
     [openProfileChat, refreshBotPreviews, settleNews],
   );
@@ -915,13 +920,16 @@ export function useChat() {
         if (enabled) {
           const listed = await refreshRoomList(client);
           void refreshRoomPreviews(client, listed).then(() => settleNews("rooms"));
-        } else setRooms([]);
+          return listed;
+        }
+        setRooms([]);
       } catch (error) {
         logRequestFailure("groups.capabilities", error);
         setRoomsSupport(roomSupport([]));
         setRoomsEnabledFlag(false);
         setRooms([]);
       }
+      return [];
     },
     [refreshRoomList, refreshRoomPreviews],
   );
@@ -1057,13 +1065,22 @@ export function useChat() {
   const afterAttach = useCallback(
     async (client: HermesClient) => {
       try {
-        await loadProfiles(client);
+        await loadProfiles(client, true);
       } catch (error) {
         noteAction(error instanceof FeatureError ? error.method : "profiles.list", error);
       }
-      await loadRoomsCapability(client);
+      const listed = await loadRoomsCapability(client);
+      const open = roomRef.current;
+      if (surfaceRef.current !== "room" || !open) return;
+      try {
+        if (listed.some((room) => room.room_id === open))
+          await loadRoomLog(client, open, roomCursorRef.current);
+        else await openProfileChat(client, profileRef.current);
+      } catch (error) {
+        noteAction("groups.log", error);
+      }
     },
-    [loadProfiles, loadRoomsCapability, noteAction],
+    [loadProfiles, loadRoomLog, loadRoomsCapability, noteAction, openProfileChat],
   );
 
   const lastProfileSyncRef = useRef(0);
@@ -1601,6 +1618,7 @@ export function useChat() {
     releaseQueueRef.current = false;
     transcriptOwner.current = null;
     viewingStoredRef.current = false;
+    storedRowRef.current = null;
     setViewingStored(false);
     setStoredTitle("");
     setChatLookupFailed(false);
@@ -1711,6 +1729,7 @@ export function useChat() {
     changeSession,
     exportSession,
     openStoredSession,
+    reopenStored,
     startConversation,
     backToBotChat,
   } = useSessionHistory({
@@ -1719,6 +1738,7 @@ export function useChat() {
     surfaceRef,
     sessionRef,
     viewingStoredRef,
+    storedRowRef,
     botChatIds,
     gatewayBase,
     setSessionId,
@@ -1732,6 +1752,8 @@ export function useChat() {
     noteAction,
     openProfileChat,
   });
+
+  reopenStoredRef.current = reopenStored;
 
   const botSettings = useBotSettings({
     clientRef,

@@ -804,7 +804,8 @@ export function App() {
                       const body = mode && mode !== "send" ? text : composeOutgoing(text, quote);
                       const sent = await chat.send(body, drafts, mode);
                       if (sent) {
-                        setQuote(null);
+                        // A quote picked during the send belongs to the next message.
+                        setQuote((current) => (current === quote ? null : current));
                         (chat.surface === "room" ? jumpRoom : jumpBot).current();
                       }
                       return sent;

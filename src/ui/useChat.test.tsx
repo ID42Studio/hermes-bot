@@ -510,6 +510,65 @@ describe("useChat against the mock gateway", () => {
     expect(chat().queue).toEqual([]);
   });
 
+  /** Drop the socket and wait for the client to be back on a new one. */
+  async function dropLink() {
+    const handshakes = async () =>
+      ((await (await fetch(`${ORIGIN}/mock/calls`)).json()) as { method: string }[]).filter(
+        (call) => call.method === "groups.capabilities",
+      ).length;
+    const before = await handshakes();
+    await act(async () => {
+      await fetch(`${ORIGIN}/mock/drop`, { method: "POST" });
+    });
+    await waitUntil(async () => (await handshakes()) > before, "the client to dial again", 8000);
+    await waitFor((chat) => chat.status === "open" && !chat.historyPending, "the reconnect", 8000);
+  }
+
+  it("comes back to the stored conversation that was open after a reconnect", async () => {
+    await signIn();
+    const home = chat().sessionId;
+    await run((chat) => chat.startConversation("Side topic"));
+    const side = chat().sessionId;
+    expect(side).not.toBe(home);
+    await dropLink();
+    expect(chat().sessionId).toBe(side);
+    expect(chat().viewingStored).toBe(true);
+    expect(chat().storedTitle).toBe("Side topic");
+    await run((chat) => chat.send("still here"));
+    expect((await submitted()).at(-1)).toEqual({ session: side, text: "still here" });
+
+    await run((chat) => chat.backToBotChat());
+    await dropLink();
+    expect(chat().sessionId).toBe(home);
+    expect(chat().viewingStored).toBe(false);
+  });
+
+  it("opens the bot chat when the stored conversation is gone after a reconnect", async () => {
+    await signIn();
+    const home = chat().sessionId;
+    await run((chat) => chat.startConversation("Side topic"));
+    const rows = mock.state.sessions.default!;
+    rows.splice(
+      rows.findIndex((row) => row.title === "Side topic"),
+      1,
+    );
+    await dropLink();
+    expect(chat().sessionId).toBe(home);
+    expect(chat().viewingStored).toBe(false);
+    expect(chat().actionError).toBe("");
+  });
+
+  it("stays in the open room after a reconnect", async () => {
+    await signIn();
+    await waitFor((chat) => chat.rooms.length > 0, "the room list");
+    const room = chat().rooms[0]!;
+    await run((chat) => chat.selectRoom(room.room_id));
+    await dropLink();
+    expect(chat().surface).toBe("room");
+    expect(chat().roomId).toBe(room.room_id);
+    expect(chat().roomEvents.length).toBeGreaterThan(0);
+  });
+
   it("signs out and clears the chat state", async () => {
     await signIn();
     await run((chat) => chat.setTasksOpen(true));
