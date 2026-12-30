@@ -89,23 +89,32 @@ impl Gateway {
         self.disconnect().await;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let _ = app.emit("gateway://state", "connecting");
+        let dialed = self.dial(&app, generation, connection, login).await;
+        if let Err(error) = &dialed {
+            // A dial that was given up must not report into the one that replaced it.
+            if self.generation.load(Ordering::SeqCst) == generation {
+                let _ = app.emit("gateway://state", format!("error:{error}"));
+            }
+        }
+        dialed
+    }
 
+    async fn dial(
+        &self,
+        app: &AppHandle,
+        generation: u64,
+        connection: String,
+        login: Login,
+    ) -> Result<(), String> {
         let oauth = login.is_oauth();
         let client = self.http_client(oauth).await?;
         self.set_signed_in(Some(connection), login.clone()).await;
         let login = if oauth {
-            self.ensure_fresh(login).await.map_err(|error| {
-                let _ = app.emit("gateway://state", format!("error:{error}"));
-                error
-            })?
+            self.ensure_fresh(login).await?
         } else {
-            login_password(&client, &login).await.map_err(|error| {
-                let _ = app.emit("gateway://state", format!("error:{error}"));
-                error
-            })?;
+            login_password(&client, &login).await?;
             login
         };
-        *self.login.lock().await = Some(login.clone());
         let ticket = match mint_ticket(&client, &login).await {
             Ok(ticket) => ticket,
             Err(error) if error.starts_with("unauthorized|") => {
@@ -118,24 +127,11 @@ impl Gateway {
                         None
                     },
                 )
-                .await
-                .map_err(|retry| {
-                    let _ = app.emit("gateway://state", format!("error:{retry}"));
-                    retry
-                })?;
-                let fresh = self.signed_in().await.map_err(|retry| {
-                    let _ = app.emit("gateway://state", format!("error:{retry}"));
-                    retry
-                })?;
-                mint_ticket(&client, &fresh).await.map_err(|retry| {
-                    let _ = app.emit("gateway://state", format!("error:{retry}"));
-                    retry
-                })?
+                .await?;
+                let fresh = self.signed_in().await?;
+                mint_ticket(&client, &fresh).await?
             }
-            Err(error) => {
-                let _ = app.emit("gateway://state", format!("error:{error}"));
-                return Err(error);
-            }
+            Err(error) => return Err(error),
         };
 
         let login = self.signed_in().await.unwrap_or(login);
@@ -169,10 +165,7 @@ impl Gateway {
                         .unwrap_or_else(|| format!("network|{}", redact(&error.to_string(), &refs)))
                 })
         };
-        let (stream, response) = in_time(upgrade).await.map_err(|message| {
-            let _ = app.emit("gateway://state", format!("error:{message}"));
-            message
-        })?;
+        let (stream, response) = in_time(upgrade).await?;
         let selected = response
             .headers()
             .get("sec-websocket-protocol")
@@ -182,14 +175,20 @@ impl Gateway {
         // that admits a query ticket may choose none.
         let relayed_plain = !login.relay.is_empty() && selected.is_empty();
         if selected != GATEWAY_PROTOCOL && !relayed_plain {
-            let message = "protocol|server did not select hermes-gateway-v1";
-            let _ = app.emit("gateway://state", format!("error:{message}"));
-            return Err(message.into());
+            return Err("protocol|server did not select hermes-gateway-v1".into());
         }
 
         let (mut write, mut read) = stream.split();
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-        *self.outbound.lock().await = Some(tx);
+        {
+            // Signing out, or a newer dial, may have come while this one was on
+            // its way. Its socket is dropped here instead of staying open.
+            let mut outbound = self.outbound.lock().await;
+            if self.generation.load(Ordering::SeqCst) != generation {
+                return Err("cancelled|The connection was given up".into());
+            }
+            *outbound = Some(tx);
+        }
 
         let app_task = app.clone();
         let generation_slot = Arc::clone(&self.generation);

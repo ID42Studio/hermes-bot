@@ -4,7 +4,7 @@ import { startMock } from "../../mock/gateway.mjs";
 import { gatewayWebSocketUrl, mintGatewayTicket, passwordLogin, websocketProtocols } from "./auth";
 import { HermesClient } from "./client";
 import type { GatewayEvent } from "./frames";
-import { adaptSocket, type FrameSocket } from "./socket";
+import { adaptSocket, type FrameHandlers, type FrameSocket } from "./socket";
 
 function dial(url: string, protocols: string[], origin?: string): FrameSocket {
   const ws = new WS(url, protocols, origin ? { origin } : undefined);
@@ -326,5 +326,35 @@ describe("gateway client", () => {
     expect(gaps).toContain("s-welcome");
     expect(client.cursor("s-welcome")).toBeUndefined();
     client.close();
+  });
+
+  it("fails the attach when the socket drops before the handshake ends", async () => {
+    const handlers: FrameHandlers[] = [];
+    const socket: FrameSocket = {
+      send: () => handlers[0]?.onClose({ code: 1006 }),
+      close: () => undefined,
+      subscribe(next) {
+        handlers.push(next);
+        next.onFrame(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "event",
+            params: { type: "gateway.ready", payload: {} },
+          }),
+        );
+      },
+    };
+    await expect(new HermesClient().attach(socket)).rejects.toThrow("socket closed");
+  });
+
+  it("ends an attach that waits for ready when the client closes", async () => {
+    const client = new HermesClient();
+    const attaching = client.attach({
+      send: () => undefined,
+      close: () => undefined,
+      subscribe: () => undefined,
+    });
+    client.close();
+    await expect(attaching).rejects.toThrow("socket closed");
   });
 });
