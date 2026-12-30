@@ -135,7 +135,7 @@ fn checked(slot: Slot<'_>) -> Result<Slot<'_>, String> {
     }
 }
 
-fn file_path(dir: &Path, slot: Slot<'_>) -> PathBuf {
+pub(crate) fn file_path(dir: &Path, slot: Slot<'_>) -> PathBuf {
     match slot {
         Slot::Legacy => dir.join("credentials.json"),
         Slot::Connection(id) => dir.join("credentials").join(format!("{id}.json")),
