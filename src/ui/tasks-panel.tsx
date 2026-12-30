@@ -8,7 +8,7 @@ import {
   PendingNote,
   usePendingAction,
 } from "./pending-action";
-import type { MessageKey } from "../i18n";
+import type { Locale, MessageKey } from "../i18n";
 import { agentsWebappUrl, cronWebappUrl, sessionWebappUrl } from "../tasks/links";
 import {
   groupDelegations,
@@ -63,7 +63,7 @@ function elapsedLabel(startedAt: number | null, now: number): string {
 
 export function TasksPanel(props: {
   t: (key: MessageKey) => string;
-  locale: "pt-BR" | "en";
+  locale: Locale;
   open: boolean;
   serverUrl: string;
   profile: string;
@@ -105,7 +105,7 @@ export function TasksPanel(props: {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [moreAgents, setMoreAgents] = useState(false);
   const [moreJobs, setMoreJobs] = useState(false);
-  const locale = props.locale === "en" ? "en" : "pt-BR";
+  const locale = props.locale;
   const owned = new Set(props.profileSessions);
   const byRecency = (left: { status: string }, right: { status: string }) =>
     Number(!isLiveStatus(left.status)) - Number(!isLiveStatus(right.status));

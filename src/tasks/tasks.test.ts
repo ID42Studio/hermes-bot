@@ -56,6 +56,8 @@ describe("schedule phrases", () => {
     expect(humanizeSchedule("when the shop opens")).toBe("when the shop opens");
     expect(humanizeSchedule("0 9 * * 1-5", "pt-BR")).toBe("De segunda a sexta às 09:00");
     expect(humanizeSchedule("0 9 * * 1", "en")).toBe("Every Monday at 09:00");
+    expect(humanizeSchedule("0 9 * * 1-5", "zh-CN")).toBe("工作日 09:00");
+    expect(humanizeSchedule("0 9 1 * *", "zh-CN")).toBe("每月 1 日 09:00");
   });
 });
 
@@ -325,6 +327,8 @@ describe("task board", () => {
     expect(nextRunPhrase("2026-12-11T09:00:00-03:00", "en", base, zone)).toBe("Fri 09:00");
     expect(nextRunPhrase("2026-12-24T09:00:00-03:00", "pt-BR", base, zone)).toBe("24/12 09:00");
     expect(nextRunPhrase("2027-01-04T09:00:00-03:00", "pt-BR", base, zone)).toContain("2027");
+    expect(nextRunPhrase("2026-12-11T09:00:00-03:00", "zh-CN", base, zone)).toBe("周五 09:00");
+    expect(nextRunPhrase("2026-12-08T13:00:00-03:00", "zh-CN", base, zone)).toBe("今天 13:00");
 
     const unscoped = selectCronJobs(
       { jobs: [{ job_id: "other", name: "Launch", schedule: "0 9 * * *" }] },

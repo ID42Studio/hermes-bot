@@ -10,6 +10,22 @@ describe("locale detection", () => {
     expect(detectLocale(["es-ES", "en"])).toBe("en");
   });
 
+  it("uses Simplified Chinese for zh device languages", () => {
+    expect(detectLocale(["zh-CN"])).toBe("zh-CN");
+    expect(detectLocale(["zh"])).toBe("zh-CN");
+    expect(detectLocale(["zh-Hans-CN", "en"])).toBe("zh-CN");
+    expect(detectLocale(["zh-TW", "en"])).toBe("zh-CN");
+    expect(detectLocale(["en-US", "zh-CN"])).toBe("en");
+    expect(detectLocale(["en-US", "pt-BR"])).toBe("pt-BR");
+  });
+
+  it("translates the catalog into Simplified Chinese", () => {
+    expect(translate("zh-CN", "nav.cancel")).toBe("取消");
+    expect(translate("zh-CN", "settings.langZh")).toBe("简体中文");
+    expect(translate("zh-CN", "onboarding.title")).toBe("登录 Hermes");
+    expect(translate("zh-CN", "about.title")).toBe("关于 Hermes Bot");
+  });
+
   it("falls back to English when a catalog entry is missing", () => {
     expect(translate("en", "app.name")).toBe("Hermes Bot");
     expect(translate("pt-BR", "nav.cancel")).toBe("Cancelar");

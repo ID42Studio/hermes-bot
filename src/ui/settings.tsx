@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { EXAMPLE_SERVER_URL } from "../config";
-import type { MessageKey } from "../i18n";
+import type { Locale, MessageKey } from "../i18n";
 import { Modal } from "./modal";
 import { ProviderConnection } from "./provider-connection";
 import {
@@ -37,8 +37,8 @@ import {
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
-  locale: string;
-  setLocale: (locale: "pt-BR" | "en") => void;
+  locale: Locale;
+  setLocale: (locale: Locale) => void;
   serverUrl: string;
   profile: string;
   username: string;
@@ -136,7 +136,12 @@ export function Settings(props: {
     shortcuts: t("shortcuts.title"),
   };
   const update = updateNote(t, props.updater?.phase);
-  const languageLabel = props.locale === "pt-BR" ? t("settings.langPt") : t("settings.langEn");
+  const languageLabel =
+    props.locale === "pt-BR"
+      ? t("settings.langPt")
+      : props.locale === "zh-CN"
+        ? t("settings.langZh")
+        : t("settings.langEn");
   const themeLabel =
     theme === "light"
       ? t("settings.themeLight")
@@ -218,8 +223,9 @@ export function Settings(props: {
             options={[
               { value: "pt-BR", label: t("settings.langPt") },
               { value: "en", label: t("settings.langEn") },
+              { value: "zh-CN", label: t("settings.langZh") },
             ]}
-            onChange={(value) => props.setLocale(value as "pt-BR" | "en")}
+            onChange={(value) => props.setLocale(value as Locale)}
           />
         </div>
         <div className="field">
