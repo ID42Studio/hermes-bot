@@ -7,6 +7,7 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 ### Fixed
 
 - Signing out, or signing in with another account after a session expires, clears the chats, previews and prompts the app held in memory. Before, the next account could see the last one's conversation for a moment while its own loaded.
+- Queued messages stay with the conversation they were typed in. Before, there was one queue for the whole app, so switching bots could send a queued message to the wrong bot. A turn that ends while another chat is open, or while the link is down, sends its queue when you come back to that chat. Signing out drops the queue.
 
 ## [0.18.3] - 2026-12-23
 

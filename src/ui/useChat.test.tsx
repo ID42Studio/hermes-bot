@@ -384,6 +384,132 @@ describe("useChat against the mock gateway", () => {
     expect(chat().sessionId).toBe(session);
   });
 
+  async function submitted(): Promise<Array<{ session: string; text: string }>> {
+    const calls = (await (await fetch(`${ORIGIN}/mock/calls`)).json()) as Array<{
+      method: string;
+      params: { session_id: string; text: string };
+    }>;
+    return calls
+      .filter((call) => call.method === "prompt.submit")
+      .map((call) => ({ session: call.params.session_id, text: call.params.text }));
+  }
+
+  const queued = (chat: Chat) => chat.queue.map((item) => item.text);
+
+  it("sends queued prompts in order when the turn ends", async () => {
+    await signIn();
+    await run((chat) => chat.send("STATUS first"));
+    await run((chat) => chat.send("second", [], "queue"));
+    await run((chat) => chat.send("third", [], "queue"));
+    expect(queued(chat())).toEqual(["second", "third"]);
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: third") && !chat.streaming,
+      "the last queued reply",
+      8000,
+    );
+    expect((await submitted()).map((row) => row.text)).toEqual(["STATUS first", "second", "third"]);
+    expect(chat().queue).toEqual([]);
+  });
+
+  it("keeps a queued prompt with its bot and sends it on the way back", async () => {
+    await signIn();
+    const home = chat().sessionId!;
+    await run((chat) => chat.send("STATUS report"));
+    await run((chat) => chat.send("only for default", [], "queue"));
+
+    await run((chat) => chat.selectProfile("pesquisa"));
+    const other = chat().sessionId!;
+    expect(chat().queue).toEqual([]);
+    await run((chat) => chat.send("STATUS elsewhere"));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: STATUS elsewhere") && !chat.streaming,
+      "the other bot's reply",
+      6000,
+    );
+    expect(await submitted()).toEqual([
+      { session: home, text: "STATUS report" },
+      { session: other, text: "STATUS elsewhere" },
+    ]);
+
+    await run((chat) => chat.selectProfile("default"));
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: only for default"),
+      "the queued reply",
+    );
+    expect((await submitted()).at(-1)).toEqual({ session: home, text: "only for default" });
+    expect(chat().queue).toEqual([]);
+  });
+
+  it("does not send a queue that a stop paused when its chat is opened again", async () => {
+    await signIn();
+    await run((chat) => chat.send("STATUS report"));
+    await run((chat) => chat.send("later", [], "queue"));
+    await run((chat) => chat.interrupt());
+    await waitFor((chat) => messages(chat, "assistant").includes("Interrompido."), "the stop");
+    await run((chat) => chat.selectProfile("pesquisa"));
+    expect(chat().queue).toEqual([]);
+    await run((chat) => chat.selectProfile("default"));
+    expect(queued(chat())).toEqual(["later"]);
+    expect((await submitted()).map((row) => row.text)).toEqual(["STATUS report"]);
+  });
+
+  it("keeps the queues of a bot's conversations apart", async () => {
+    await signIn();
+    const home = chat().sessionId!;
+    await run((chat) => chat.send("STATUS report"));
+    await run((chat) => chat.send("for the bot chat", [], "queue"));
+    await run((chat) => chat.startConversation("Side topic"));
+    expect(chat().sessionId).not.toBe(home);
+    expect(chat().queue).toEqual([]);
+    await run((chat) => chat.send("side note", [], "queue"));
+    await run((chat) => chat.backToBotChat());
+    expect(chat().sessionId).toBe(home);
+    expect(queued(chat())).toEqual(["for the bot chat"]);
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: for the bot chat"),
+      "the queued reply",
+    );
+    expect((await submitted()).every((row) => row.session === home)).toBe(true);
+  });
+
+  it("sends the queue after a reconnect when the turn ended offline", async () => {
+    await signIn();
+    const home = chat().sessionId!;
+    await run((chat) => chat.send("STATUS report"));
+    await run((chat) => chat.send("after the drop", [], "queue"));
+    await act(async () => {
+      await fetch(`${ORIGIN}/mock/drop`, { method: "POST" });
+    });
+    await waitFor(
+      (chat) => messages(chat, "assistant").includes("Got it: after the drop"),
+      "the queued reply",
+      9000,
+    );
+    expect((await submitted()).at(-1)).toEqual({ session: home, text: "after the drop" });
+    expect((await submitted()).length).toBe(2);
+    expect(chat().queue).toEqual([]);
+  });
+
+  it("keeps the queue of a bot that is renamed", async () => {
+    await signIn();
+    await run((chat) => chat.selectProfile("pesquisa"));
+    await run((chat) => chat.send("keep me", [], "queue"));
+    await run((chat) =>
+      chat.updateBot("pesquisa", { name: "estudos", description: "", color: "" }),
+    );
+    expect(chat().profile).toBe("estudos");
+    expect(queued(chat())).toEqual(["keep me"]);
+  });
+
+  it("drops the queue on sign-out", async () => {
+    await signIn();
+    await run((chat) => chat.send("private note", [], "queue"));
+    await run((chat) => chat.logout());
+    expect(chat().queue).toEqual([]);
+    await signIn();
+    expect(chat().queue).toEqual([]);
+  });
+
   it("signs out and clears the chat state", async () => {
     await signIn();
     await run((chat) => chat.setTasksOpen(true));
