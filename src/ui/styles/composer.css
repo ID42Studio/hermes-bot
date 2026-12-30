@@ -83,6 +83,10 @@ html.android .composer {
 .prompt p {
   margin: 0;
 }
+.prompt ul {
+  margin: 0;
+  padding-left: 20px;
+}
 .prompt form {
   display: grid;
   gap: 16px;

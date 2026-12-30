@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { ServerRequest } from "../protocol/frames";
 import {
   cancelRequestId,
+  clarifyAnswer,
   clarifyCancel,
-  clarifyLockParams,
   clarifyQuestions,
   clarifySubmit,
+  clarifyText,
   expirePrompt,
   lockedAnswers,
+  promptsOnScreen,
   settlePrompt,
   unsupportedRequestError,
   upsertPrompt,
@@ -36,8 +38,8 @@ function clarifyRequest(id: string, extra: Record<string, unknown> = {}): Server
 
 describe("clarify replies", () => {
   it("builds a submitted result and a cancel-all result without answers", () => {
-    expect(clarifySubmit({ tone: "Warm", sections: "Services, Process", deadline: null })).toEqual({
-      answers: { tone: "Warm", sections: "Services, Process", deadline: null },
+    expect(clarifySubmit({ tone: "Warm", sections: '["Services"]', deadline: null })).toEqual({
+      answers: { tone: "Warm", sections: '["Services"]', deadline: null },
       outcome: "submitted",
     });
     expect(clarifyCancel()).toEqual({ outcome: "cancelled" });
@@ -68,13 +70,39 @@ describe("clarify replies", () => {
     expect(answered[0]?.locked.tone).toBe("Warm");
   });
 
-  it("locks one question with the gateway's clarify.lock params", () => {
-    expect(clarifyLockParams("c1", "tone", "Warm")).toEqual({
-      request_id: "c1",
-      question_id: "tone",
-      answer: "Warm",
-    });
-    expect(clarifyLockParams("c1", "deadline", null).answer).toBe("");
+  it("sends several picks as a JSON array and reads them back", () => {
+    const answer = clarifyAnswer(["Services, prices", "Team"], "", true);
+    expect(answer).toBe('["Services, prices","Team"]');
+    expect(clarifyText(answer, true)).toBe("Services, prices · Team");
+    expect(clarifyAnswer(["Team"], " Blog ", true)).toBe('["Team","Blog"]');
+    expect(clarifyAnswer(["Warm"], "", false)).toBe("Warm");
+    expect(clarifyAnswer([], " Friday ", false)).toBe("Friday");
+    expect(clarifyAnswer([], "", true)).toBeNull();
+    expect(clarifyAnswer([], "  ", false)).toBeNull();
+    expect(clarifyText("plain, text", true)).toBe("plain, text");
+    expect(clarifyText("[1]", false)).toBe("[1]");
+  });
+
+  it("drops a withdrawn approval and opens a question again when its answer failed", () => {
+    const approval: ServerRequest = { id: "a1", method: "approval", params: { session_id: "s1" } };
+    expect(expirePrompt(upsertPrompt([], approval), "a1")).toEqual([]);
+    const answered = settlePrompt(upsertPrompt([], clarifyRequest("c1")), "c1", clarifyCancel());
+    expect(upsertPrompt(answered, clarifyRequest("c1"))[0]?.status).toBe("answered");
+    const again = upsertPrompt(answered, { ...clarifyRequest("c1"), reopened: true });
+    expect(again.map((prompt) => prompt.status)).toEqual(["open"]);
+  });
+
+  it("shows a chat its own cards and a room those of no bot's chat", () => {
+    const list = ["s1", "s2", "member"].flatMap((id) =>
+      upsertPrompt([], { id, method: "approval", params: { session_id: id } }),
+    );
+    const ids = (surface: "bot" | "room", sessionId: string | null) =>
+      promptsOnScreen(list, { surface, sessionId, botSessions: ["s1", "s2"] }).map(
+        (prompt) => prompt.request.id,
+      );
+    expect(ids("bot", "s2")).toEqual(["s2"]);
+    expect(ids("bot", null)).toEqual([]);
+    expect(ids("room", null)).toEqual(["member"]);
   });
 
   it("replies to an unknown server request immediately", () => {

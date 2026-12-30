@@ -44,6 +44,8 @@ export interface ServerRequest {
   method: string;
   params: Record<string, unknown>;
   replayed?: boolean;
+  /** Shown again because the answer given to it did not get through. */
+  reopened?: boolean;
 }
 
 export type DecodedFrame =

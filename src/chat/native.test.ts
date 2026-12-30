@@ -3,6 +3,7 @@ import { redact } from "../debug";
 import {
   acceptsServerRequest,
   approvalChoices,
+  approvalJobs,
   classifySlash,
   declinedValue,
   followUp,
@@ -17,7 +18,7 @@ import {
 import { updateQueueText } from "./queue";
 
 describe("hermes native prompts", () => {
-  it("accepts approval, clarify, sudo and secret, and always offers the four choices", () => {
+  it("accepts approval, clarify, sudo and secret, and offers the choices the gateway takes", () => {
     expect(acceptsServerRequest("approval")).toBe(true);
     expect(acceptsServerRequest("clarify")).toBe(true);
     expect(acceptsServerRequest("sudo")).toBe(true);
@@ -26,7 +27,18 @@ describe("hermes native prompts", () => {
     expect(acceptsServerRequest("vault.unlock_prompt")).toBe(true);
     expect(acceptsServerRequest("vault.code")).toBe(true);
     expect(acceptsServerRequest("preview.open")).toBe(false);
-    expect(approvalChoices(["once", "deny"])).toEqual(["once", "deny", "session", "always"]);
+    expect(approvalChoices(undefined)).toEqual(["once", "session", "always", "deny"]);
+    expect(approvalChoices(["once", "deny", "session", "always"])).toEqual([
+      "once",
+      "session",
+      "always",
+      "deny",
+    ]);
+    expect(approvalChoices(["once", "deny"])).toEqual(["once", "deny"]);
+    expect(approvalChoices(["deny", "later"])).toEqual(["deny", "later"]);
+    expect(
+      approvalJobs([{ index: 1, name: "Backup", summary: "every Sunday" }, { index: 2 }, null]),
+    ).toEqual(["Backup: every Sunday"]);
   });
 
   it("follows a card with the named respond method and keeps secrets out of the log", () => {

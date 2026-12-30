@@ -431,6 +431,7 @@ function snapshot(row, todoState) {
     last_sequence: row.seq,
     revision: row.seq,
     open_requests: row.openRequest ? [row.openRequest] : [],
+    prompts: (row.prompts ?? []).map((entry) => entry.prompt),
     inflight: null,
     todo_state: todoState ?? { todos: [], revision: 0 },
   };
@@ -2730,6 +2731,63 @@ function ask(ws, state, answers, method, params) {
   });
 }
 
+/**
+ * Session authority publishes approvals and lone questions as events, lists the
+ * open ones as `prompts` in a snapshot, and takes the answer by `*.respond`.
+ */
+function publishPrompt(state, row, kind, payload) {
+  const prompt = {
+    kind,
+    prompt_id: randomUUID().replaceAll("-", ""),
+    execution_generation: row.generation,
+    ...payload,
+  };
+  return new Promise((resolve) => {
+    row.prompts = [...(row.prompts ?? []), { prompt, resolve }];
+    emit(state, row, `${kind}.request`, prompt);
+  });
+}
+
+function settlePrompts(state, row, match, answer) {
+  for (const entry of (row.prompts ?? []).filter(match)) {
+    row.prompts = row.prompts.filter((item) => item !== entry);
+    const { kind, prompt_id, execution_generation } = entry.prompt;
+    emit(state, row, `${kind}.settled`, { prompt_id, execution_generation });
+    entry.resolve(answer);
+  }
+}
+
+function respondPrompt(ws, id, method, params, state, profile) {
+  const kind = method.split(".")[0];
+  const field = kind === "approval" ? "choice" : "answer";
+  const wanted = ["session_id", "execution_generation", "prompt_id", field];
+  const given = Object.keys(params).filter((key) => key !== "profile" && key !== "include");
+  const row = findSession(state, profile, String(params.session_id ?? ""));
+  if (!row || given.length !== wanted.length || wanted.some((key) => !given.includes(key))) {
+    fail(ws, id, 4001, "invalid_params", { reason: "invalid_params" });
+    return;
+  }
+  const entry = (row.prompts ?? []).find((item) => item.prompt.prompt_id === params.prompt_id);
+  if (!entry) {
+    ok(ws, id, { status: "already_resolved", prompt_id: params.prompt_id });
+    return;
+  }
+  const { prompt } = entry;
+  const jobs = Boolean(prompt.jobs) && params.choice !== "deny";
+  if (
+    prompt.kind !== kind ||
+    prompt.execution_generation !== params.execution_generation ||
+    typeof params[field] !== "string" ||
+    (kind === "approval" && !prompt.choices.includes(params.choice)) ||
+    jobs !== Array.isArray(params.include)
+  ) {
+    fail(ws, id, 4001, "invalid_params", { reason: "invalid_params" });
+    return;
+  }
+  ok(ws, id, { status: "resolved", prompt_id: prompt.prompt_id });
+  settlePrompts(state, row, (item) => item === entry, params);
+}
+
 function handleProfileWrite(ws, id, method, params, state) {
   const name = canonicalName(params.name);
   if (method === "profiles.create") {
@@ -3602,6 +3660,7 @@ async function handleRpc(ws, frame, state, answers) {
         "vault.unlock_prompt",
         "vault.code",
       ],
+      canonical_clarify_batch: true,
     });
     return;
   }
@@ -3878,6 +3937,7 @@ async function handleRpc(ws, frame, state, answers) {
     }
     if (row?.cancel) row.cancel.cancelled = true;
     if (row) row.running = false;
+    if (row) settlePrompts(state, row, () => true, { closed: true });
     ok(ws, id, {
       status: row?.running ? "not_interrupted" : "interrupted",
       interrupted: !row?.running,
@@ -3942,6 +4002,10 @@ async function handleRpc(ws, frame, state, answers) {
   }
   if (method === "slash.exec" || method === "command.dispatch") {
     ok(ws, id, { ok: true, command: params.command || params.text || "" });
+    return;
+  }
+  if ((method === "approval.respond" || method === "clarify.respond") && !params.request_id) {
+    respondPrompt(ws, id, method, params, state, profile);
     return;
   }
   if (
@@ -4036,10 +4100,6 @@ async function handleRpc(ws, frame, state, answers) {
     ok(ws, id, { acknowledged: true });
     return;
   }
-  if (method === "clarify.lock") {
-    ok(ws, id, { status: "ok", remaining: [] });
-    return;
-  }
   if (method === "request.answer") {
     ok(ws, id, { status: "ok" });
     return;
@@ -4105,14 +4165,35 @@ async function runTurn(ws, state, answers, row, text) {
   }
 
   if (text.includes("NEEDS_APPROVAL")) {
-    const result = await ask(ws, state, answers, "approval", {
-      session_id: row.id,
-      profile: profileOf(state, row),
-      request_id: "approval-1",
+    // OLD_WIRE is a gateway without session authority: it asks by server request.
+    const command = {
       command: "echo approved",
       description: "The agent wants to run a command.",
-      choices: ["once", "session", "always", "deny"],
-    });
+      choices: ["once", "deny", "session", "always"],
+    };
+    const result = text.includes("OLD_WIRE")
+      ? await ask(ws, state, answers, "approval", {
+          session_id: row.id,
+          profile: profileOf(state, row),
+          request_id: "approval-1",
+          ...command,
+        })
+      : await publishPrompt(
+          state,
+          row,
+          "approval",
+          text.includes("JOBS")
+            ? {
+                command: "",
+                description: "The agent wants to schedule tasks.",
+                choices: ["once", "deny"],
+                jobs: [
+                  { index: 1, name: "Morning brief", summary: "every day at 8:00" },
+                  { index: 2, name: "Backup", summary: "every Sunday" },
+                ],
+              }
+            : command,
+        );
     row.openRequest = null;
     if (!result || result.choice === "deny" || result.closed) {
       const denial = "Step denied. Nothing ran.";
@@ -4121,6 +4202,20 @@ async function runTurn(ws, state, answers, row, text) {
       row.running = false;
       return;
     }
+  }
+
+  if (text.includes("NEEDS_ONE_QUESTION")) {
+    const result = await publishPrompt(state, row, "clarify", {
+      question: "Which sections should it include?",
+      choices: ["Services, prices", "Process", "Team"],
+      multi_select: true,
+    });
+    if (result.closed) return finishInterrupted(state, row);
+    const reply = `Answer: ${result.answer}`;
+    emit(state, row, "message.complete", { text: reply, status: "complete" });
+    row.messages.push({ role: "assistant", text: reply, row_id: row.messages.length + 1 });
+    row.running = false;
+    return;
   }
 
   if (

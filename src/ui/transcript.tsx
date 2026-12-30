@@ -46,7 +46,6 @@ export function RoomTranscript(props: {
   faces?: StatusFace[];
   face?: StatusFace;
   onAnswer: (id: string | number, result: unknown) => void;
-  onLock?: (id: string | number, qid: string, answer: string | null) => void;
   onAck?: (id: string | number) => void;
   onReply: (quote: QuoteDraft) => void;
   visuals?: Record<string, AvatarVisual>;
@@ -152,7 +151,6 @@ export function RoomTranscript(props: {
             t={props.t}
             prompt={prompt}
             onAnswer={props.onAnswer}
-            onLock={props.onLock}
             onAck={props.onAck}
           />
         ))}
@@ -355,7 +353,6 @@ export function Transcript(props: {
   items: ReturnType<typeof useChat>["items"];
   pending: boolean;
   prompts: ShownPrompt[];
-  onLock?: (id: string | number, qid: string, answer: string | null) => void;
   onAck?: (id: string | number) => void;
   slots: ReturnType<typeof useChat>["live"]["slots"];
   work: ReturnType<typeof useChat>["live"]["work"];
@@ -505,7 +502,6 @@ export function Transcript(props: {
             t={props.t}
             prompt={prompt}
             onAnswer={props.onAnswer}
-            onLock={props.onLock}
             onAck={props.onAck}
           />
         ))}
