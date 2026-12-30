@@ -41,6 +41,7 @@ export const en = {
   "onboarding.language": "Language",
   "settings.langEn": "English",
   "settings.langPt": "Português (Brasil)",
+  "settings.langZh": "简体中文",
   "chat.placeholder": "Give {name} a task",
   "chat.send": "Send",
   "chat.stop": "Stop",

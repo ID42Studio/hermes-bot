@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { translate } from "../i18n";
 import { Composer } from "./composer";
+import { installImeGuard } from "./ime";
 import { resetOverlayState } from "./overlays";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -81,6 +82,22 @@ describe("typing while a message is on its way", () => {
     await type("second");
     await act(async () => answer(true));
     expect(box().value).toBe("second");
+  });
+
+  it("does not send on the Enter that accepts an input method word", async () => {
+    installImeGuard();
+    const enter = (init: KeyboardEventInit) =>
+      act(async () => {
+        box().dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
+        );
+      });
+    await type("你好");
+    await enter({ isComposing: true });
+    await enter({ keyCode: 229 });
+    expect(sent).toEqual([]);
+    await enter({});
+    expect(sent).toEqual(["你好"]);
   });
 
   it("gives the text back when the send fails", async () => {

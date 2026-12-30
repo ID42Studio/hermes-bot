@@ -139,6 +139,14 @@ describe("App against the mock gateway", () => {
     expect(document.documentElement.lang).toBe("pt-BR");
   });
 
+  it("switches the sign-in form to Simplified Chinese", async () => {
+    const select = host.querySelector<HTMLSelectElement>("details.advanced select");
+    if (!select) throw new Error("missing language select");
+    await type(select, "zh-CN");
+    expect(text()).toContain("登录 Hermes");
+    expect(document.documentElement.lang).toBe("zh-CN");
+  });
+
   it("offers Hermes Cloud on the sign-in card and keeps that path in the installed app", async () => {
     await click(get("cloud-mode"));
     expect(find("onboarding-server")).toBeNull();

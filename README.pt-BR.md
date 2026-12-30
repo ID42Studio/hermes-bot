@@ -89,7 +89,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 - Previews de PDF, HTML e outros arquivos que o bot produz. O HTML sai da própria origem, para os scripts dele rodarem.
 - Busca na conversa aberta, uma folha de arquivos e a lista Precisa de você, com aprovações, perguntas, segredos e agendas que falharam.
 - Notificações do sistema. O interruptor fica em Ajustes.
-- Claro, escuro, ou seguir o sistema. Inglês e português do Brasil.
+- Claro, escuro, ou seguir o sistema. Inglês, português do Brasil e chinês simplificado.
 - Um ícone na bandeja (desktop) que mostra o avatar do bot mais ocupado enquanto ele trabalha, e um menu de Bots recentes com o estado de cada um.
 - Sobre o Hermes Bot, uma seção dos Ajustes, com a versão do app, a plataforma, a versão do gateway e um relatório "Copiar detalhes" para abrir issues. A linha Sobre nos Ajustes avisa quando há versão nova esperando.
 - Atalhos de teclado: Ctrl+K para ir a um bot, sala ou gateway, Ctrl+N para nova conversa, Ctrl+F para buscar na conversa, Ctrl+Shift+T para a Atividade. Ctrl+/ (ou Ajustes > Geral > Atalhos de teclado) mostra todos; no macOS, Cmd faz o papel do Ctrl.
@@ -245,7 +245,7 @@ Para ver a interface sozinha, use o preview do navegador em [Desenvolvimento](#d
 | Chave e modelo principal | Ajustes > Provedor do modelo. Ficam salvos no gateway, não no aparelho.                                                                                                                                                                                                                  |
 | Conectores, logins, MCP  | Editar bot > Acessos, por bot. Ficam no gateway. Contas, senhas e tokens nunca voltam para o app.                                                                                                                                                                                        |
 | Tokens do Hermes Cloud   | O mesmo item do chaveiro da senha. Em Ajustes aparecem o endereço do painel e Entrar de novo.                                                                                                                                                                                            |
-| Idioma                   | Inglês, ou português do Brasil quando o idioma do aparelho começa com `pt`. Dá para trocar em Ajustes. A escolha fica no aparelho.                                                                                                                                                       |
+| Idioma                   | Inglês, português do Brasil quando o idioma do aparelho é `pt`, ou chinês simplificado quando é `zh`. Dá para trocar em Ajustes. A escolha fica no aparelho.                                                                                                                             |
 | Aparência                | Seguir o sistema, claro ou escuro.                                                                                                                                                                                                                                                       |
 | Notificações             | Ajustes. Aprovações, perguntas e agendas que falharam, com outro bot aberto ou a janela em segundo plano.                                                                                                                                                                                |
 | Diagnóstico              | Ajustes, ou `HERMES_BOT_DEBUG=1`. O arquivo guarda nomes de método e códigos de erro. O caminho aparece em Ajustes.                                                                                                                                                                      |
@@ -376,20 +376,20 @@ No preview do navegador não há shell. O Vite encaminha a página ao gateway de
 
 ## Estrutura do projeto
 
-| Caminho             | O que é                                                         |
-| ------------------- | --------------------------------------------------------------- |
-| `src/`              | Interface React, cliente do protocolo e catálogos de i18n       |
-| `src/i18n/`         | Catálogo fonte em inglês e português do Brasil                  |
-| `src-tauri/`        | Shell Tauri, chaveiro, conexão com o gateway, origem do preview |
-| `mock/`             | Gateway local usado pelos testes e pelo preview no navegador    |
-| `scripts/`          | Builds de Linux e Android, capturas de tela, empacotamento      |
-| `docs/readme/`      | Capturas deste README                                           |
-| `docs/screenshots/` | Outras capturas da interface                                    |
-| `docs/RELEASING.md` | Como uma tag de versão vira uma versão no GitHub                |
+| Caminho             | O que é                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| `src/`              | Interface React, cliente do protocolo e catálogos de i18n           |
+| `src/i18n/`         | Catálogo fonte em inglês, português do Brasil e chinês simplificado |
+| `src-tauri/`        | Shell Tauri, chaveiro, conexão com o gateway, origem do preview     |
+| `mock/`             | Gateway local usado pelos testes e pelo preview no navegador        |
+| `scripts/`          | Builds de Linux e Android, capturas de tela, empacotamento          |
+| `docs/readme/`      | Capturas deste README                                               |
+| `docs/screenshots/` | Outras capturas da interface                                        |
+| `docs/RELEASING.md` | Como uma tag de versão vira uma versão no GitHub                    |
 
 ## Idiomas
 
-As strings ficam em `src/i18n/en.ts`. As mesmas chaves existem em `src/i18n/pt-BR.ts`. O inglês é o catálogo fonte e o recurso de reserva. O app começa em português do Brasil quando o idioma do aparelho é `pt`, e qualquer um dos dois pode ser escolhido em Ajustes. Este README tem uma [edição em inglês](README.md).
+As strings ficam em `src/i18n/en.ts`. As mesmas chaves existem em `src/i18n/pt-BR.ts` e `src/i18n/zh-CN.ts`. O inglês é o catálogo fonte e o recurso de reserva. O app começa em português do Brasil quando o idioma do aparelho é `pt` e em chinês simplificado quando é `zh`, e qualquer um dos três pode ser escolhido em Ajustes. Este README tem uma [edição em inglês](README.md).
 
 ## Como contribuir
 

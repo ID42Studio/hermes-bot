@@ -4,8 +4,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Simplified Chinese. The app starts in it when the device language is Chinese, and Settings and the sign-in form offer it. The translation comes from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
+
 ### Fixed
 
+- Pressing Enter to accept a word in a Chinese, Japanese or Korean input method no longer sends the message or saves the field.
 - Signing out of a Hermes Cloud connection stays signed out. Before, a sign-in renewal that ended just after it saved the sign-in on the device again.
 - The app dials again when the link drops a second time while it is reconnecting. Before, it could show "connected" with no connection behind it, and nothing was sent until the app was restarted.
 - Signing out while the app is reconnecting stays signed out. Before, the connection on its way finished and brought the chat back. The next sign-in also no longer waits for that connection.

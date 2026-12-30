@@ -1,35 +1,41 @@
 const PT_DAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const ZH_DAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 function clock(hour: string, minute: string): string {
   return `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`;
 }
 
-function weekday(token: string, locale: "pt-BR" | "en"): string | null {
+function weekday(token: string, locale: "pt-BR" | "en" | "zh-CN"): string | null {
   if (!/^\d$/.test(token)) return null;
   const index = Number(token);
   if (index < 0 || index > 6) return null;
-  return (locale === "pt-BR" ? PT_DAYS : EN_DAYS)[index] ?? null;
+  return (locale === "pt-BR" ? PT_DAYS : locale === "zh-CN" ? ZH_DAYS : EN_DAYS)[index] ?? null;
 }
 
 /**
- * Turn a Hermes cron expression into a short pt-BR or English phrase.
+ * Turn a Hermes cron expression into a short pt-BR, zh-CN or English phrase.
  * Strings that are already prose, or expressions this does not recognize, are returned unchanged.
  */
-export function humanizeSchedule(schedule: string, locale: "pt-BR" | "en" = "en"): string {
+export function humanizeSchedule(
+  schedule: string,
+  locale: "pt-BR" | "en" | "zh-CN" = "en",
+): string {
   const text = schedule.trim();
   const every = text.match(/^every\s+(\d+)\s*(m|min|mins|h|hr|hrs|d|day|days)$/i);
   if (every) {
     const count = every[1] ?? "1";
     const unit = (every[2] ?? "m").toLowerCase();
     const pt = locale === "pt-BR";
-    if (unit.startsWith("m")) return pt ? `A cada ${count} minutos` : `Every ${count} minutes`;
+    const zh = locale === "zh-CN";
+    if (unit.startsWith("m"))
+      return pt ? `A cada ${count} minutos` : zh ? `每 ${count} 分钟` : `Every ${count} minutes`;
     if (unit.startsWith("h")) {
-      if (count === "1") return pt ? "A cada hora" : "Every hour";
-      return pt ? `A cada ${count} horas` : `Every ${count} hours`;
+      if (count === "1") return pt ? "A cada hora" : zh ? "每小时" : "Every hour";
+      return pt ? `A cada ${count} horas` : zh ? `每 ${count} 小时` : `Every ${count} hours`;
     }
-    if (count === "1") return pt ? "Todo dia" : "Every day";
-    return pt ? `A cada ${count} dias` : `Every ${count} days`;
+    if (count === "1") return pt ? "Todo dia" : zh ? "每天" : "Every day";
+    return pt ? `A cada ${count} dias` : zh ? `每 ${count} 天` : `Every ${count} days`;
   }
 
   const parts = text.split(/\s+/);
@@ -37,27 +43,35 @@ export function humanizeSchedule(schedule: string, locale: "pt-BR" | "en" = "en"
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
   if (!minute || !hour || !dayOfMonth || month !== "*" || !dayOfWeek) return text;
   const pt = locale === "pt-BR";
+  const zh = locale === "zh-CN";
 
   if (minute.startsWith("*/") && hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") {
     const count = minute.slice(2);
-    if (/^\d+$/.test(count)) return pt ? `A cada ${count} minutos` : `Every ${count} minutes`;
+    if (/^\d+$/.test(count))
+      return pt ? `A cada ${count} minutos` : zh ? `每 ${count} 分钟` : `Every ${count} minutes`;
   }
   if (minute === "*" && hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") {
-    return pt ? "A cada minuto" : "Every minute";
+    return pt ? "A cada minuto" : zh ? "每分钟" : "Every minute";
   }
   if (minute === "0" && hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") {
-    return pt ? "A cada hora" : "Every hour";
+    return pt ? "A cada hora" : zh ? "每小时" : "Every hour";
   }
   if (/^\d+$/.test(minute) && /^\d+$/.test(hour) && dayOfMonth === "*") {
     const at = clock(hour, minute);
-    if (dayOfWeek === "*") return pt ? `Todo dia às ${at}` : `Every day at ${at}`;
-    if (dayOfWeek === "1-5") return pt ? `De segunda a sexta às ${at}` : `Weekdays at ${at}`;
+    if (dayOfWeek === "*")
+      return pt ? `Todo dia às ${at}` : zh ? `每天 ${at}` : `Every day at ${at}`;
+    if (dayOfWeek === "1-5")
+      return pt ? `De segunda a sexta às ${at}` : zh ? `工作日 ${at}` : `Weekdays at ${at}`;
     const day = weekday(dayOfWeek, locale);
-    if (day) return pt ? `Toda ${day} às ${at}` : `Every ${day} at ${at}`;
+    if (day) return pt ? `Toda ${day} às ${at}` : zh ? `每${day} ${at}` : `Every ${day} at ${at}`;
   }
   if (/^\d+$/.test(minute) && /^\d+$/.test(hour) && /^\d+$/.test(dayOfMonth) && dayOfWeek === "*") {
     const at = clock(hour, minute);
-    return pt ? `Todo dia ${dayOfMonth} às ${at}` : `Day ${dayOfMonth} of each month at ${at}`;
+    return pt
+      ? `Todo dia ${dayOfMonth} às ${at}`
+      : zh
+        ? `每月 ${dayOfMonth} 日 ${at}`
+        : `Day ${dayOfMonth} of each month at ${at}`;
   }
   return text;
 }
@@ -73,7 +87,7 @@ export function formatWhen(value: string | number | null | undefined, locale: st
 /** "hoje 13:00" / "amanhã 13:00", then "qua. 13:00" within a week, then "24/12 13:00". Another year keeps the full date. */
 export function nextRunPhrase(
   value: string | number | null | undefined,
-  locale: "pt-BR" | "en",
+  locale: "pt-BR" | "en" | "zh-CN",
   now = new Date(),
   timeZone?: string,
 ): string {
@@ -95,9 +109,19 @@ export function nextRunPhrase(
     timeZone,
   }).format(date);
   const day = dayKey(date);
-  if (day === dayKey(now)) return locale === "pt-BR" ? `hoje ${time}` : `today ${time}`;
+  if (day === dayKey(now))
+    return locale === "pt-BR"
+      ? `hoje ${time}`
+      : locale === "zh-CN"
+        ? `今天 ${time}`
+        : `today ${time}`;
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  if (day === dayKey(tomorrow)) return locale === "pt-BR" ? `amanhã ${time}` : `tomorrow ${time}`;
+  if (day === dayKey(tomorrow))
+    return locale === "pt-BR"
+      ? `amanhã ${time}`
+      : locale === "zh-CN"
+        ? `明天 ${time}`
+        : `tomorrow ${time}`;
   const ahead = date.getTime() - now.getTime();
   if (ahead > 0 && ahead < 7 * 24 * 60 * 60 * 1000) {
     const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone }).format(date);

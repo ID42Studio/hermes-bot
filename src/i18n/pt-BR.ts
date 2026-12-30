@@ -43,6 +43,7 @@ export const ptBR = {
   "onboarding.language": "Idioma",
   "settings.langEn": "English",
   "settings.langPt": "Português (Brasil)",
+  "settings.langZh": "简体中文",
   "chat.placeholder": "Dê uma tarefa para {name}",
   "chat.send": "Enviar",
   "chat.stop": "Interromper",
