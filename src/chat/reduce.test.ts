@@ -8,6 +8,47 @@ import {
 } from "./reduce";
 
 describe("timeline", () => {
+  const retry =
+    "\u26a0\ufe0f  deepseek-v4.1-flash-1214 rejected replayed reasoning — retrying without it for this model.";
+
+  it.each(["agent.print", "status.update"])("hides only exact retry lines in %s", (type) => {
+    const items = timelineFromTranscript([{ role: "user", text: retry }]);
+    for (const text of [
+      retry,
+      retry.replace("reasoning", "reasoning_content"),
+      "  org/model:1\trejected replayed reasoning, reasoning_content, reasoning_details — retrying without it for this model.  ",
+      "\u26a0  model rejected replayed reasoning_details — retrying without it for this model.",
+    ]) {
+      expect(applyEvent(items, { type, seq: 2, payload: { text } })).toEqual(items);
+    }
+    for (const text of [
+      "Out of quota",
+      "Failure: " + retry,
+      retry + " Retry failed.",
+      retry + "\nGateway disconnected.",
+      retry.replace("replayed ", "replayed\n"),
+      retry.replace("reasoning", "reasoning_other"),
+      retry.replace("reasoning", "reasoning, reasoning"),
+      retry.replace("reasoning", "reasoning, failure"),
+    ]) {
+      expect(applyEvent(items, { type, seq: 3, payload: { text } })).toEqual([
+        ...items,
+        { kind: "status", id: "status-3", text },
+      ]);
+    }
+  });
+
+  it("preserves the same retry text in chat and error events", () => {
+    let items = timelineFromTranscript([{ role: "user", text: retry }]);
+    items = applyEvent(items, { type: "message.complete", seq: 4, payload: { text: retry } });
+    items = applyEvent(items, { type: "error", seq: 5, payload: { message: retry } });
+    expect(items).toMatchObject([
+      { kind: "message", role: "user", text: retry },
+      { kind: "message", role: "assistant", text: retry },
+      { kind: "error", id: "error-5", text: retry },
+    ]);
+  });
+
   it("keeps only user and assistant text from history and from a live turn", () => {
     let items = timelineFromTranscript([
       { role: "user", text: "Oi", row_id: 1 },

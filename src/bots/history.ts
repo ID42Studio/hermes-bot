@@ -8,6 +8,7 @@ export interface StoredSession {
   pinned: boolean;
   archived: boolean;
   botChat: boolean;
+  source?: string;
   /** Recency in milliseconds, when the gateway sent a timestamp. */
   updatedAt?: number;
 }
@@ -94,7 +95,8 @@ export function parseSessions(payload: unknown): StoredSession[] {
         preview: String(row.preview ?? row.last_message ?? ""),
         pinned: row.pinned === true,
         archived: row.archived === true,
-        botChat: title === BOT_CHAT,
+        botChat: row.source !== "cron" && title === BOT_CHAT,
+        ...(typeof row.source === "string" ? { source: row.source } : {}),
         ...(updatedAt != null ? { updatedAt } : {}),
       },
     ];
@@ -229,7 +231,7 @@ function blankTitle(title: string): boolean {
   return !title.trim() || title === "Conversa";
 }
 
-/** Keep one row per id. A later page fills a blank title or preview and never clears a flag. */
+/** Keep one row per id. An explicit cron source takes precedence over the Bot Chat title. */
 export function mergeSessions(pages: StoredSession[][]): StoredSession[] {
   const byId = new Map<string, StoredSession>();
   for (const page of pages) {
@@ -240,6 +242,7 @@ export function mergeSessions(pages: StoredSession[][]): StoredSession[] {
         continue;
       }
       const title = blankTitle(row.title) ? prev.title : row.title;
+      const source = prev.source === "cron" ? prev.source : (row.source ?? prev.source);
       const updatedAt = laterStamp(prev.updatedAt, row.updatedAt);
       byId.set(row.id, {
         id: row.id,
@@ -247,7 +250,8 @@ export function mergeSessions(pages: StoredSession[][]): StoredSession[] {
         preview: row.preview || prev.preview,
         pinned: prev.pinned || row.pinned,
         archived: prev.archived || row.archived,
-        botChat: prev.botChat || row.botChat,
+        botChat: source !== "cron" && (prev.botChat || row.botChat),
+        ...(source ? { source } : {}),
         ...(updatedAt != null ? { updatedAt } : {}),
       });
     }

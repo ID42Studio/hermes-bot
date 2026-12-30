@@ -23,6 +23,12 @@ describe("conversation card", () => {
   let host: HTMLDivElement;
   let root: Root;
   const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const scheduled = () => host.querySelector("details");
+  const ids = (root: Element = find("history-list")!) =>
+    [...root.querySelectorAll<HTMLElement>("[data-testid^='session-']")].map(
+      (node) => node.dataset.testid,
+    );
+  const click = (element: HTMLElement) => act(() => element.click());
 
   beforeEach(() => {
     host = document.createElement("div");
@@ -84,7 +90,7 @@ describe("conversation card", () => {
     expect(onLoad).toHaveBeenCalledTimes(2);
   });
 
-  it("drops a stale list when the bot changes before the first request returns", async () => {
+  it.each(["north", "south"])("drops stale rows after reloading %s", async (profile) => {
     let releaseNorth: (rows: StoredSession[]) => void = () => undefined;
     const onLoad = vi.fn(
       () =>
@@ -94,15 +100,93 @@ describe("conversation card", () => {
         }),
     );
     await render({ profile: "north", onLoad });
-    await render({ profile: "south", onLoad });
+    await render({ profile, listEpoch: 1, onLoad });
     expect(find("session-s1")).not.toBeNull();
 
     await act(async () => {
-      releaseNorth(north);
+      releaseNorth([...north, { ...row("late", "Late run"), source: "cron" }]);
     });
     expect(find("session-s1")).not.toBeNull();
     expect(find("session-n1")).toBeNull();
+    expect(scheduled()).toBeNull();
     expect(onLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps scheduled runs out of the preview, more chats and ordinary archive", async () => {
+    const run = { ...row("run", "monitor 2026-12-30"), source: "cron", pinned: true };
+    const past = { ...row("past", "Past run"), source: "cron", archived: true };
+    const chats = [
+      run,
+      past,
+      ...north,
+      row("extra", "Tide chart"),
+      { ...row("saved", "Archived chat"), archived: true },
+      { ...row("manual", run.title), pinned: true, source: "gui" },
+      { ...row("bot", "Bot Chat"), botChat: true },
+    ];
+    const onOpen = vi.fn();
+    const onLoad = vi.fn(async () => chats);
+    await render({ onLoad, onOpen });
+    const preview = ["session-bot", "session-manual", "session-n1", "session-n2"];
+    expect(ids()).toEqual(preview);
+    expect(find("session-bot")?.textContent).toBe("Continuous chat");
+    expect(find("session-manual")?.textContent).toBe(run.title);
+    const group = scheduled()!;
+    const toggle = group.querySelector("summary")!;
+    expect(toggle.textContent).toBe("Scheduled task history (2)");
+    expect(group.open).toBe(false);
+    const more = [...host.querySelectorAll("button")].find((b) => b.textContent === "Show more")!;
+    click(more);
+    expect(ids()).toEqual([...preview, "session-extra"]);
+    expect(group.open).toBe(false);
+    click(toggle);
+    expect(group.open).toBe(true);
+    expect(ids(group)).toEqual(["session-run", "session-past"]);
+    expect(find("session-past")?.textContent).toContain("Archived");
+    expect(ids(host).sort()).toEqual(chats.map((chat) => `session-${chat.id}`).sort());
+    click(find("session-past")!.querySelector("button")!);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(past);
+    await render({ activeId: "past", listEpoch: 1, onLoad, onOpen });
+    expect(scheduled()?.open).toBe(true);
+    expect(find("session-past")?.querySelector("button")?.className).toContain("selected");
+    click(more);
+    expect(ids()).toEqual(preview);
+    expect(scheduled()?.open).toBe(true);
+    click(toggle);
+    await render({ activeId: "past", listEpoch: 2, onLoad, onOpen });
+    expect(scheduled()?.open).toBe(false);
+    expect(onLoad).toHaveBeenCalledTimes(3);
+  });
+
+  it("resets both expansions when switching bots, even while disconnected", async () => {
+    const run = { ...row("only", "Scheduled run"), source: "cron", archived: true };
+    const onLoad = async () => [run, ...north, ...south, row("four", "4"), row("five", "5")];
+    await render({ onLoad });
+    click(scheduled()!.querySelector("summary")!);
+    click([...host.querySelectorAll("button")].find((b) => b.textContent === "Show more")!);
+    expect(find("session-five")).not.toBeNull();
+    await render({ profile: "south", connected: false, onLoad });
+    expect(ids(host)).toEqual([]);
+    expect(scheduled()).toBeNull();
+    await render({ profile: "south", onLoad });
+    expect(scheduled()?.open).toBe(false);
+    expect(find("session-five")).toBeNull();
+  });
+
+  it("shows every run when only scheduled chats exist, without a show-more button", async () => {
+    const runs = Array.from({ length: 6 }, (_, i) => ({
+      ...row(String(i), "Run"),
+      source: "cron",
+    }));
+    await render({ onLoad: async () => runs });
+    expect(find("history-empty")).toBeNull();
+    expect(ids()).toEqual([]);
+    expect(host.textContent).not.toContain("Show more");
+    const group = scheduled()!;
+    expect(group.querySelector("summary")?.textContent).toBe("Scheduled task history (6)");
+    click(group.querySelector("summary")!);
+    expect(group.open).toBe(true);
+    expect(ids(group)).toHaveLength(6);
   });
 
   it("reloads when the session list epoch changes and once when the open chat is missing", async () => {
@@ -157,12 +241,6 @@ describe("conversation card", () => {
     const onOpen = (session: StoredSession) => {
       activeId = session.id;
     };
-    const ids = () =>
-      [
-        ...host.querySelectorAll<HTMLElement>(
-          "[data-testid='history-list'] [data-testid^='session-']",
-        ),
-      ].map((node) => node.dataset.testid);
 
     await render({ profile: "north", activeId, onLoad, onOpen });
     expect(ids()).toEqual(["session-n1", "session-n2", "session-n3", "session-n4"]);

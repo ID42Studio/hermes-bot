@@ -643,6 +643,7 @@ export const ptBR = {
   "history.search": "Buscar conversas",
   "history.empty": "Nenhuma conversa neste bot.",
   "history.archived": "Arquivadas",
+  "history.scheduled": "Histórico de tarefas programadas",
   "history.pin": "Fixar",
   "history.unpin": "Desafixar",
   "history.archive": "Arquivar",

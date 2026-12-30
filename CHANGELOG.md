@@ -4,8 +4,13 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The runs of scheduled tasks sit in one closed group in the list of chats, "Scheduled task history", instead of among your conversations. The idea and the code come from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
+
 ### Fixed
 
+- The technical notice that a model "rejected replayed reasoning" no longer shows in the chat. The gateway already tries again on its own. Also from [zerorone](https://github.com/zerorone/hermes-bot)'s fork.
 - Approvals and questions of a bot show up on a current Hermes gateway, and your answer reaches it. Before, the bot waited until its time ran out and the app showed nothing. A card also comes back after a reconnect, or when its answer did not get through.
 - An approval or a question stays with the chat that asked. Before, it could show in another bot's chat, and it was gone when you came back to its own.
 - An approval offers only the choices the gateway accepts, and one for scheduled tasks lists them.

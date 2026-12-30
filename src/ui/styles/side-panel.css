@@ -217,6 +217,22 @@
 .history-open-row.selected {
   background: var(--bg-2);
 }
+.info-card .history-list li,
+.info-card .history-open-row {
+  min-width: 0;
+}
+.info-card .history-open-row strong {
+  overflow-wrap: anywhere;
+}
+.history-scheduled summary {
+  cursor: pointer;
+  padding: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.history-scheduled .history-list {
+  max-height: min(40vh, 20rem);
+  overflow-y: auto;
+}
 .side-body > .info-card {
   margin: 12px 12px 0;
 }

@@ -68,6 +68,21 @@ export function isRunDraft(item: TimelineItem): boolean {
   );
 }
 
+// Hermes emits a sorted set of rejected fields without a diagnostic code.
+function isReasoningRetry(text: string): boolean {
+  if (/[\r\n\u2028\u2029]/.test(text)) return false;
+  const line = text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/^\u26a0\ufe0f? ?/, "");
+  const match = /^\S+ rejected replayed (.+) — retrying without it for this model\.$/.exec(line);
+  if (!match) return false;
+  const fields = match[1].split(", ");
+  return fields.every(
+    (key, i) => /^reasoning(?:_content|_details)?$/.test(key) && (i === 0 || fields[i - 1] < key),
+  );
+}
+
 export function applyEvent(items: TimelineItem[], event: GatewayEvent): TimelineItem[] {
   const next = items.map((item) => ({ ...item }));
   const payload = event.payload ?? {};
@@ -147,6 +162,7 @@ export function applyEvent(items: TimelineItem[], event: GatewayEvent): Timeline
 
   if (event.type === "status.update" || event.type === "agent.print") {
     const text = typeof payload.text === "string" ? payload.text : "";
+    if (isReasoningRetry(text)) return items;
     if (text) next.push({ kind: "status", id: `status-${event.seq ?? next.length}`, text });
     return next;
   }
