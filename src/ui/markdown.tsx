@@ -20,6 +20,36 @@ export function wrapTables(html: string): string {
   });
 }
 
+/** A message is text from a bot, and a bot repeats what it reads: no field in it may ask for anything. */
+const FORBIDDEN_TAGS = [
+  "form",
+  "button",
+  "textarea",
+  "select",
+  "option",
+  "optgroup",
+  "datalist",
+  "fieldset",
+  "legend",
+  "style",
+  "map",
+  "area",
+  "dialog",
+];
+
+/** Message HTML that is safe to put on the page. Task list checkboxes stay, disabled. */
+export function messageHtml(text: string): string {
+  const parsed = marked.parse(text, { async: false });
+  const holder = document.createElement("template");
+  holder.innerHTML = DOMPurify.sanitize(parsed, { FORBID_TAGS: FORBIDDEN_TAGS });
+  for (const input of holder.content.querySelectorAll("input")) {
+    if (input.getAttribute("type")?.toLowerCase() === "checkbox")
+      input.setAttribute("disabled", "");
+    else input.remove();
+  }
+  return wrapTables(holder.innerHTML);
+}
+
 /** Which horizontal edges of a table still have columns out of view. */
 export function tableOverflow(
   scrollLeft: number,
@@ -38,11 +68,7 @@ export function tableOverflow(
 
 export function Markdown({ text }: { text: string }) {
   const root = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => {
-    const parsed = marked.parse(text, { async: false });
-    const safe = DOMPurify.sanitize(typeof parsed === "string" ? parsed : "");
-    return wrapTables(safe);
-  }, [text]);
+  const html = useMemo(() => messageHtml(text), [text]);
 
   useEffect(() => {
     const node = root.current;
@@ -93,10 +119,11 @@ export function Markdown({ text }: { text: string }) {
       onClick={(event) => {
         const anchor = (event.target as HTMLElement).closest("a");
         if (!anchor) return;
-        const href = anchor.getAttribute("href");
-        if (!href || href.startsWith("#")) return;
+        // A link inside an SVG can carry its address in xlink:href.
+        const href = anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
+        if (href?.startsWith("#")) return;
         event.preventDefault();
-        void openExternal(href);
+        if (href) void openExternal(href);
       }}
     />
   );
