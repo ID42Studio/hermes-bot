@@ -180,6 +180,38 @@ export function roomEventsMatch(
   return Math.abs(leftAt - rightAt) <= USER_ECHO_MS;
 }
 
+interface RoomLogPage {
+  events?: RoomLogEvent[];
+  cursor?: number;
+  latest_seq?: number;
+  has_more?: boolean;
+}
+
+/**
+ * Every event after `since`. The gateway answers oldest first, one page at a
+ * time, so a single page of a long room would leave out its newest messages.
+ */
+export async function readRoomLog(
+  request: (params: Record<string, unknown>) => Promise<RoomLogPage>,
+  roomId: string,
+  since: number,
+  stopped: () => boolean = () => false,
+): Promise<{ events: RoomLogEvent[]; cursor: number }> {
+  const events: RoomLogEvent[] = [];
+  let cursor = since;
+  for (;;) {
+    const page = await request({ room_id: roomId, since_seq: cursor, limit: 200 });
+    const rows = page.events ?? [];
+    events.push(...rows);
+    const next = rows.at(-1)?.seq ?? cursor;
+    const latest = Math.max(next, page.latest_seq ?? next);
+    if (!(page.has_more ?? latest > next)) return { events, cursor: latest };
+    // A page that does not move forward would ask for itself again for good.
+    if (next <= cursor || stopped()) return { events, cursor: next };
+    cursor = next;
+  }
+}
+
 /**
  * Fold a groups.log page into the bubbles on screen.
  * The gateway rewrites the client event id to user:{sha256}, so the echo is
