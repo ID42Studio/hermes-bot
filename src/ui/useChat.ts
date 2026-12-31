@@ -7,33 +7,21 @@ import {
   mergeRoomEvents,
   readRoomLog,
   roomSupport,
-  roomSendParams,
   type RoomLogEvent,
   type RoomSummary,
 } from "../bots/rooms";
 import { isTauri } from "../bridge/link";
 import {
-  classifySlash,
   declinedValue,
   followUp,
   isVaultRequest,
   redactValue,
   rpcResult,
   sensitiveText,
-  slashCommands,
-  type SendMode,
-  type SlashCommand,
 } from "../chat/native";
 import { notePolicyEvent, notePolicySnapshot, type PolicyFences } from "../chat/session-policy";
-import {
-  lastAssistantPreview,
-  noteReply,
-  previewText,
-  roomPreview,
-  type PreviewEntry,
-  type RoomPreview,
-} from "../chat/preview";
-import { applyEvent, withSentMessage, type TimelineItem } from "../chat/reduce";
+import { lastAssistantPreview, noteReply } from "../chat/preview";
+import { applyEvent, type TimelineItem } from "../chat/reduce";
 import {
   INDICATOR_GRACE_MS,
   afterRequest,
@@ -43,67 +31,22 @@ import {
   classifyRunEvent,
   type IndicatorHold,
 } from "../chat/indicator";
+import { applyRequest, clearRequest, expireStopped } from "../chat/status";
+import { idleTurn, onGatewayEvent, onSnapshot, TURN_QUIET_MS, type TurnView } from "../chat/turn";
 import {
-  applyRequest,
-  clearRequest,
-  emptyWork,
-  errorActivity,
-  expireStopped,
-  stoppedActivity,
-  thinkingActivity,
-} from "../chat/status";
-import {
-  idleTurn,
-  interruptParams,
-  isStaleGeneration,
-  onGatewayEvent,
-  onSnapshot,
-  onUserSend,
-  onUserStop,
-  TURN_QUIET_MS,
-  type TurnView,
-} from "../chat/turn";
-import {
-  adoptListedSession,
-  applyRoster,
   applyWorkingEvent,
-  beginTurn,
   bindOwners,
   emptyWorking,
-  failSession,
   forceSessionIdle,
   noteSessionRunning,
   sessionOwners,
-  stopTurn,
   workingBotNames,
-  type ListedSession,
   type WorkingState,
 } from "../chat/working";
-import { stageBot, stageRoom, stageRoomMembers } from "../attach/stage";
-import { outgoingText, type ComposerDraft } from "../attach/model";
 import type { ChatFile } from "../files/refs";
-import { coalesce } from "../tasks/coalesce";
-import { fetchCronJobs, readTask, type TaskRead } from "../tasks/load";
-import {
-  applyTaskEvent,
-  assembleWorking,
-  cronResponseScoped,
-  emptyBoard,
-  mergeProcesses,
-  mergeSubagents,
-  parseProcesses,
-  parseRoster,
-  parseSubagents,
-  parseTodos,
-  sameRoster,
-  selectCronJobs,
-  sessionIdsOf,
-  PANEL_REFRESH_GAP_MS,
-  TASK_PANEL_POLL_MS,
-  type TaskBoard,
-} from "../tasks/model";
+import { applyTaskEvent, emptyBoard, parseTodos } from "../tasks/model";
 import { logRequestFailure } from "../debug";
-import { readLocale, storeLocale, translate, type Locale } from "../i18n";
+import { readLocale, storeLocale, type Locale } from "../i18n";
 import { useBotActions } from "./useBotActions";
 import { useBotSettings } from "./useBotSettings";
 import { useDebugLog } from "./useDebugLog";
@@ -114,15 +57,12 @@ import { useRoomActions } from "./useRoomActions";
 import { useSessionHistory, type OpenStoredRow } from "./useSessionHistory";
 import { useTaskActions } from "./useTaskActions";
 import { phoneApp } from "./phone-nav";
-import { readSidePanelOpen } from "./side-panel-state";
 import { HermesClient } from "../protocol/client";
 import { explainFailure, FeatureError, type Failure } from "../protocol/failure";
 import { shouldRedial, type LinkStatus } from "../chat/connection";
 import { shouldReleaseQueue } from "../chat/queue";
 import {
   indicatorAfterSnapshot,
-  interruptGeneration,
-  rosterWithout,
   snapshotGeneration,
   snapshotItems,
   snapshotRunning,
@@ -136,9 +76,12 @@ import {
   upsertPrompt,
   type ShownPrompt,
 } from "../chat/clarify";
-import { botMark, changedSince, roomMark } from "../gateway-news";
 import { openEventStore, sessionListAffects } from "../chat/store";
+import { useChatPreviews } from "./useChatPreviews";
+import { useCompletion } from "./useCompletion";
 import { useConnection } from "./useConnection";
+import { useSend, type SendMessage } from "./useSend";
+import { useTaskBoard } from "./useTaskBoard";
 
 export interface ProfileRow {
   name: string;
@@ -224,11 +167,6 @@ export function useChat() {
     ...connection
   } = link;
   const { phase, status, serverUrl } = connection;
-  /** Chats that moved while another gateway was open. */
-  const [gatewayNews, setGatewayNews] = useState<{ bots: string[]; rooms: string[] }>({
-    bots: [],
-    rooms: [],
-  });
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [avatarColors, setAvatarColors] = useState<ColorBook>(() => readAvatarColors());
   const [profile, setProfile] = useState("default");
@@ -245,10 +183,7 @@ export function useChat() {
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const settledRef = useRef<Map<string, ShownPrompt[]>>(new Map());
   const promptsRef = useRef(prompts);
-  const sendRef = useRef<
-    (text: string, drafts?: ComposerDraft[], mode?: SendMode) => Promise<boolean>
-  >(async () => false);
-  const interruptRef = useRef<() => Promise<void>>(async () => {});
+  const sendRef = useRef<SendMessage>(async () => false);
   const pending = usePromptQueue(sendRef, sendingRef);
   /** Open another conversation's queue. The one being left keeps its own. */
   const switchQueue = useCallback((key: string) => {
@@ -269,14 +204,7 @@ export function useChat() {
   const live = indicator.activity;
   /** The message a retry sends again, and the chat it failed in. */
   const lastPromptRef = useRef<{ sessionId: string; text: string } | null>(null);
-  const [tasksOpen, setTasksOpenState] = useState(readSidePanelOpen);
-  const tasksOpenRef = useRef(tasksOpen);
   const [sessionListEpoch, setSessionListEpoch] = useState(0);
-  const [ownedSessions, setOwnedSessions] = useState<string[]>([]);
-  const [taskProfile, setTaskProfileState] = useState<string | null>(null);
-  const taskProfileRef = useRef<string | null>(null);
-  const profileSessionsRef = useRef<Set<string>>(new Set());
-  const [board, setBoard] = useState<TaskBoard>(emptyBoard);
   const [chatLookupFailed, setChatLookupFailed] = useState(false);
   const [viewingStored, setViewingStored] = useState(false);
   const [storedTitle, setStoredTitle] = useState("");
@@ -285,10 +213,27 @@ export function useChat() {
   const reopenStoredRef = useRef<(client: HermesClient) => Promise<boolean>>(async () => false);
   const botChatIds = useRef<Record<string, string>>({});
   const [cards, setCards] = useState<Record<string, ChatFile[]>>({});
-  const busyRef = useRef(false);
-  const [botPreviews, setBotPreviews] = useState<Record<string, PreviewEntry>>({});
-  const previewsRef = useRef(botPreviews);
-  previewsRef.current = botPreviews;
+  const {
+    botPreviews,
+    setBotPreviews,
+    previewsRef,
+    roomPreviews,
+    setRoomPreviews,
+    gatewayNews,
+    dismissGatewayNews,
+    clearPreviews,
+    rememberRoomLine,
+    settleNews,
+    refreshBotPreviews,
+    refreshRoomPreviews,
+  } = useChatPreviews({
+    profileRef,
+    surfaceRef,
+    roomRef,
+    pendingNews,
+    liveMarks,
+    setWorking,
+  });
   const { shownPrompts, promptHere, promptKey, ackPrompt } = usePromptScope({
     clientRef,
     surfaceRef,
@@ -314,9 +259,6 @@ export function useChat() {
   useEffect(() => {
     setWorking((current) => bindOwners(current, owners));
   }, [owners]);
-  const [roomPreviews, setRoomPreviews] = useState<
-    Record<string, RoomPreview & { unread: boolean }>
-  >({});
   const profilesRef = useRef<ProfileRow[]>([]);
   const roomsRef = useRef<RoomSummary[]>([]);
   const historyCache = useRef(new Map<string, TimelineItem[]>());
@@ -460,392 +402,38 @@ export function useChat() {
     );
   }, []);
 
-  const loadCron = useCallback(
-    async (client: HermesClient, profileName: string) => {
-      let read = await readTask<unknown>(client, "cron.manage", {
-        action: "list",
-        profile: profileName,
-        include_disabled: true,
-      });
-      if (!read.ok && !read.hide) {
-        read = await readTask<unknown>(client, "cron.manage", {
-          action: "list",
-          profile: profileName,
-        });
-      }
-      const rest =
-        !read.ok || !cronResponseScoped(read.ok ? read.value : null)
-          ? await fetchCronJobs(credentialsRef.current?.serverUrl || serverUrl, profileName)
-          : null;
-      const selected = selectCronJobs(read.ok ? read.value : null, rest, profileName);
-      setBoard((current) => ({
-        ...current,
-        jobs: selected.trusted ? selected.jobs : current.jobs,
-        hidden: {
-          ...current.hidden,
-          cron: read.ok || selected.trusted ? false : read.hide ? true : current.hidden.cron,
-        },
-      }));
-    },
-    [serverUrl],
-  );
-
-  const loadRoster = useCallback(async (client: HermesClient) => {
-    const names = profilesRef.current.map((row) => row.name);
-    const targets = names.length > 0 ? names : [profileRef.current];
-    const pages = await Promise.all(
-      targets.map((name) => readTask<unknown>(client, "subagent.roster", { profile: name })),
-    );
-    if (pages.every((page) => !page.ok)) return;
-    const roster: TaskBoard["roster"] = {};
-    for (const page of pages) {
-      if (page.ok) Object.assign(roster, parseRoster(page.value));
-    }
-    busyRef.current = Object.values(roster).some((row) => row.subagents > 0 || row.background > 0);
-    setBoard((current) => (sameRoster(current.roster, roster) ? current : { ...current, roster }));
-    setWorking((current) => applyRoster(current, roster, ownersRef.current));
-  }, []);
-
-  const loadPanel = useCallback(
-    async (client: HermesClient, profileName: string, session: string | null) => {
-      let jobRead = await readTask<unknown>(client, "cron.manage", {
-        action: "list",
-        profile: profileName,
-        include_disabled: true,
-      });
-      if (!jobRead.ok && !jobRead.hide) {
-        jobRead = await readTask<unknown>(client, "cron.manage", {
-          action: "list",
-          profile: profileName,
-        });
-      }
-      const rest =
-        !jobRead.ok || !cronResponseScoped(jobRead.ok ? jobRead.value : null)
-          ? await fetchCronJobs(credentialsRef.current?.serverUrl || serverUrl, profileName)
-          : null;
-      const selected = selectCronJobs(jobRead.ok ? jobRead.value : null, rest, profileName);
-      const rosterRead = await readTask<unknown>(client, "subagent.roster", {
-        profile: profileName,
-      });
-      const roster = rosterRead.ok ? parseRoster(rosterRead.value) : {};
-      const listed = await readTask<unknown>(client, "session.list", {
-        profile: profileName,
-        scope: "stored",
-        include_hidden: true,
-        limit: 20,
-      });
-      const ids = new Set<string>();
-      if (session) ids.add(session);
-      for (const id of Object.keys(roster)) ids.add(id);
-      if (listed.ok) for (const id of sessionIdsOf(listed.value)) ids.add(id);
-      profileSessionsRef.current = ids;
-      const owned = [...ids].sort();
-      setOwnedSessions((current) =>
-        current.length === owned.length && current.every((value, index) => value === owned[index])
-          ? current
-          : owned,
-      );
-      const ordered = session ? [session, ...[...ids].filter((id) => id !== session)] : [...ids];
-      const targets = ordered.slice(0, 8);
-      const subPages = await Promise.all(
-        targets.map(async (id) => ({
-          id,
-          read: await readTask<unknown>(client, "subagent.list", {
-            session_id: id,
-            profile: profileName,
-          }),
-        })),
-      );
-      const procPages = await Promise.all(
-        targets.map(async (id) => ({
-          id,
-          read: await readTask<unknown>(client, "process.list", {
-            session_id: id,
-            profile: profileName,
-          }),
-        })),
-      );
-      const listedSubSessions = new Set(
-        subPages.filter((page) => page.read.ok).map((page) => page.id),
-      );
-      const listedProcSessions = new Set(
-        procPages.filter((page) => page.read.ok).map((page) => page.id),
-      );
-      const flag = (read: TaskRead<unknown>, previous: boolean) =>
-        read.ok ? false : read.hide ? true : previous;
-      const chatSub = subPages.find((page) => page.id === session)?.read;
-      const chatProc = procPages.find((page) => page.id === session)?.read;
-      setBoard((current) => {
-        const jobs = selected.trusted ? selected.jobs : current.jobs;
-        const parsed = subPages.flatMap((page) =>
-          page.read.ok
-            ? parseSubagents(page.read.value).map((row) => ({
-                ...row,
-                sessionId: row.sessionId || page.id,
-              }))
-            : [],
-        );
-        const subagents = assembleWorking(
-          mergeSubagents(parsed, current.subagents, listedSubSessions),
-          jobs,
-          roster,
-          listedSubSessions,
-        );
-        const parsedProcs = procPages.flatMap((page) =>
-          page.read.ok
-            ? parseProcesses(page.read.value).map((row) => ({
-                ...row,
-                sessionId: row.sessionId || page.id,
-              }))
-            : [],
-        );
-        return {
-          ...current,
-          jobs,
-          subagents,
-          processes: mergeProcesses(parsedProcs, current.processes, listedProcSessions),
-          hidden: {
-            subagents:
-              session && chatSub
-                ? flag(chatSub, current.hidden.subagents)
-                : current.hidden.subagents,
-            processes:
-              session && chatProc
-                ? flag(chatProc, current.hidden.processes)
-                : current.hidden.processes,
-            cron:
-              jobRead.ok || selected.trusted ? false : jobRead.hide ? true : current.hidden.cron,
-          },
-        };
-      });
-    },
-    [serverUrl],
-  );
-
-  useEffect(() => {
-    if (phase !== "chat") return;
-    let timer = 0;
-    let stopped = false;
-    const loop = async () => {
-      const client = clientRef.current;
-      if (!client || stopped) return;
-      await loadRoster(client);
-      if (tasksOpenRef.current) {
-        const name = taskProfileRef.current || profileRef.current;
-        await loadPanel(client, name, sessionForProfile(name));
-      }
-      if (stopped) return;
-      if (tasksOpenRef.current || busyRef.current) {
-        timer = window.setTimeout(
-          () => void loop(),
-          tasksOpenRef.current ? TASK_PANEL_POLL_MS : 10_000,
-        );
-      }
-    };
-    void loop();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [phase, tasksOpen, taskProfile, profiles.length, loadPanel, loadRoster, sessionForProfile]);
-
-  /**
-   * Reload the open Activity panel after an event. A reload takes many requests
-   * and a working subagent sends events all the time, so a burst shares one. A
-   * closed panel loads nothing: it loads when it opens.
-   */
-  const panelRefresh = useMemo(
-    () =>
-      coalesce(async () => {
-        const client = clientRef.current;
-        if (!client || !tasksOpenRef.current) return;
-        const name = taskProfileRef.current || profileRef.current;
-        await loadPanel(client, name, sessionForProfile(name));
-      }, PANEL_REFRESH_GAP_MS),
-    [loadPanel, sessionForProfile],
-  );
-  useEffect(() => () => panelRefresh.cancel(), [panelRefresh]);
-  const refreshPanel = useCallback(() => {
-    if (tasksOpenRef.current) panelRefresh.request();
-  }, [panelRefresh]);
-
-  const rememberRoomLine = useCallback((id: string, events: RoomLogEvent[]) => {
-    liveMarks.current.rooms[id] = roomMark(events.at(-1)?.seq);
-    const line = roomPreview(events);
-    if (!line) return;
-    const viewing = surfaceRef.current === "room" && roomRef.current === id;
-    setRoomPreviews((current) => {
-      const prev = current[id];
-      const changed = !prev || prev.speaker !== line.speaker || prev.text !== line.text;
-      const unread = !prev || viewing ? false : changed ? true : prev.unread;
-      if (prev && !changed && prev.unread === unread) return current;
-      return { ...current, [id]: { ...line, unread } };
-    });
-  }, []);
-
-  /** Compare the first previews after a switch with the marks left behind. */
-  const settleNews = useCallback((kind: "bots" | "rooms") => {
-    const before = pendingNews.current?.[kind];
-    if (!pendingNews.current || !before) return;
-    delete pendingNews.current[kind];
-    const ids = changedSince(before, liveMarks.current[kind]);
-    if (ids.length === 0) return;
-    setGatewayNews((current) => ({ ...current, [kind]: ids }));
-    if (kind === "bots") {
-      setBotPreviews((current) => {
-        const next = { ...current };
-        for (const id of ids) {
-          const viewing = surfaceRef.current === "bot" && profileRef.current === id;
-          if (next[id] && !viewing) next[id] = { ...next[id], unread: true };
-        }
-        return next;
-      });
-    } else {
-      setRoomPreviews((current) => {
-        const next = { ...current };
-        for (const id of ids) {
-          const viewing = surfaceRef.current === "room" && roomRef.current === id;
-          if (next[id] && !viewing) next[id] = { ...next[id], unread: true };
-        }
-        return next;
-      });
-    }
-  }, []);
-
-  const refreshBotPreviews = useCallback(async (client: HermesClient, rows: ProfileRow[]) => {
-    await Promise.all(
-      rows.map(async (row) => {
-        try {
-          const canonical = row.canonical_session;
-          let sessionId = String(canonical?.session_id || canonical?.id || "");
-          let incoming = previewText(canonical?.preview);
-          let listed: ListedSession = {
-            running: typeof canonical?.running === "boolean" ? canonical.running : null,
-            status: typeof canonical?.status === "string" ? canonical.status : null,
-            messageCount:
-              typeof canonical?.message_count === "number" ? canonical.message_count : null,
-            hasDialogue: Boolean(incoming),
-          };
-          if (!incoming) {
-            const params = { profile: row.name, title: "Bot Chat", include_hidden: true, limit: 5 };
-            const page = await client.request<{
-              sessions?: {
-                id?: string;
-                session_id?: string;
-                title?: string;
-                running?: boolean;
-                status?: string | null;
-                message_count?: number | null;
-                last_reply?: string | null;
-                last_message?: string | null;
-                snippet?: string | null;
-                preview?: string | null;
-              }[];
-            }>("session.list", params);
-            const match =
-              (page.sessions ?? []).find((session) => session.title === "Bot Chat") ??
-              page.sessions?.[0];
-            if (match) {
-              sessionId = String(match.session_id || match.id || sessionId);
-              incoming = previewText(
-                match.last_reply,
-                match.last_message,
-                match.snippet,
-                match.preview,
-              );
-              listed = {
-                running: typeof match.running === "boolean" ? match.running : listed.running,
-                status: typeof match.status === "string" ? match.status : listed.status,
-                messageCount:
-                  typeof match.message_count === "number"
-                    ? match.message_count
-                    : listed.messageCount,
-                hasDialogue: Boolean(incoming),
-              };
-            }
-          }
-          if (!incoming && sessionId) {
-            const transcript = await client.request<{
-              messages?: { role?: string; text?: string | null }[];
-            }>("session.transcript", {
-              session_id: sessionId,
-              profile: row.name,
-              order: "latest",
-              limit: 8,
-            });
-            incoming = lastAssistantPreview(transcript.messages ?? []);
-            if (!incoming) {
-              listed = {
-                ...listed,
-                hasDialogue: false,
-                messageCount: listed.messageCount ?? 0,
-              };
-            }
-          }
-          if (!sessionId && !incoming) return;
-          liveMarks.current.bots[row.name] = botMark(listed.messageCount ?? null, incoming || "");
-          setBotPreviews((current) => {
-            const prev = current[row.name];
-            const viewing = surfaceRef.current === "bot" && profileRef.current === row.name;
-            const text = viewing && prev?.text ? prev.text : incoming || prev?.text || "";
-            const unread = viewing ? false : (prev?.unread ?? false);
-            if (
-              prev &&
-              prev.text === text &&
-              prev.sessionId === sessionId &&
-              prev.unread === unread
-            )
-              return current;
-            return { ...current, [row.name]: { text, sessionId, unread } };
-          });
-          if (sessionId) {
-            const rowForBook: ListedSession = {
-              ...listed,
-              hasDialogue: Boolean(incoming),
-            };
-            setWorking((current) => adoptListedSession(current, sessionId, row.name, rowForBook));
-          }
-        } catch (error) {
-          logRequestFailure("session.list", error);
-        }
-      }),
-    );
-  }, []);
-
-  const refreshRoomPreviews = useCallback(
-    async (client: HermesClient, listed: RoomSummary[]) => {
-      await Promise.all(
-        listed.map(async (room) => {
-          try {
-            const page = await client.request<{
-              events?: RoomLogEvent[];
-              latest_seq?: number;
-              has_more?: boolean;
-            }>("groups.log", {
-              room_id: room.room_id,
-              since_seq: 0,
-              limit: 50,
-            });
-            let events = page.events ?? [];
-            const lastSeq = events.at(-1)?.seq ?? 0;
-            const latest = typeof page.latest_seq === "number" ? page.latest_seq : lastSeq;
-            if (page.has_more || latest > lastSeq) {
-              const tail = await client.request<{ events?: RoomLogEvent[] }>("groups.log", {
-                room_id: room.room_id,
-                since_seq: Math.max(0, latest - 40),
-                limit: 50,
-              });
-              if (tail.events?.length) events = tail.events;
-            }
-            rememberRoomLine(room.room_id, events);
-          } catch (error) {
-            logRequestFailure("groups.log", error);
-          }
-        }),
-      );
-    },
-    [rememberRoomLine],
-  );
+  const {
+    board,
+    setBoard,
+    ownedSessions,
+    setOwnedSessions,
+    tasksOpen,
+    setTasksOpen,
+    closeTasks,
+    taskProfile,
+    taskProfileRef,
+    followProfile,
+    focusTaskProfile,
+    profileSessionsRef,
+    busyRef,
+    loadCron,
+    loadRoster,
+    refreshPanel,
+  } = useTaskBoard({
+    clientRef,
+    credentialsRef,
+    profileRef,
+    profilesRef,
+    surfaceRef,
+    roomRef,
+    roomsRef,
+    ownersRef,
+    phase,
+    profileCount: profiles.length,
+    serverUrl,
+    setWorking,
+    sessionForProfile,
+  });
 
   const openProfileChat = useCallback(
     async (client: HermesClient, name: string) => {
@@ -864,10 +452,7 @@ export function useChat() {
       setIndicator(freshIndicator());
       setBoard((current) => ({ ...current, jobs: [], subagents: [], processes: [] }));
       setOwnedSessions([]);
-      if (tasksOpenRef.current) {
-        taskProfileRef.current = name;
-        setTaskProfileState(name);
-      }
+      followProfile(name);
       const known = previewsRef.current[name]?.sessionId ?? null;
       sessionRef.current = known;
       setSessionId(known);
@@ -1288,261 +873,32 @@ export function useChat() {
     selectRoom,
   });
 
-  const send = useCallback(
-    async (
-      text: string,
-      drafts: ComposerDraft[] = [],
-      mode: SendMode = "send",
-    ): Promise<boolean> => {
-      const client = clientRef.current;
-      const trimmed = text.trim();
-      const routed = mode === "send" ? classifySlash(trimmed) : { mode, text: trimmed };
-      // Only a plain send carries attachments. The composer gets them back.
-      if (
-        surfaceRef.current === "bot" &&
-        drafts.length > 0 &&
-        routed.mode !== "send" &&
-        routed.mode !== "stop-send"
-      ) {
-        setActionError(translate(locale, "attach.sendOnly"));
-        return false;
-      }
-      // A room has no single turn to wait for, so the message goes out at once.
-      if (routed.mode === "queue" && surfaceRef.current === "bot") {
-        if (!routed.text) return false;
-        pending.enqueue(routed.text);
-        return true;
-      }
-      if (routed.mode === "stop-send") {
-        const from = sessionRef.current;
-        await interruptRef.current();
-        // Another chat opened meanwhile: the message is not for that one.
-        if (sessionRef.current !== from) return false;
-        return sendRef.current(routed.text, drafts, "send");
-      }
-      if (!client || sendingRef.current) return false;
-      if (!trimmed && drafts.length === 0 && routed.mode === "send") return false;
-      sendingRef.current = true;
-      try {
-        if (surfaceRef.current === "bot" && routed.mode !== "send") {
-          const id = sessionRef.current;
-          if (!id || !routed.text) return false;
-          const params = {
-            session_id: id,
-            profile: profileRef.current,
-            text: routed.text,
-            command: routed.text,
-          };
-          const method =
-            routed.mode === "steer"
-              ? "session.steer"
-              : routed.mode === "btw"
-                ? "prompt.btw"
-                : routed.mode === "background"
-                  ? "prompt.background"
-                  : "slash.exec";
-          try {
-            await client.request(method, params);
-            setActionError("");
-            return true;
-          } catch (error) {
-            if (method === "slash.exec") {
-              try {
-                await client.request("command.dispatch", params);
-                setActionError("");
-                return true;
-              } catch (retryError) {
-                noteAction("command.dispatch", retryError);
-                return false;
-              }
-            }
-            noteAction(method, error);
-            return false;
-          }
-        }
-        if (surfaceRef.current === "room") {
-          const id = roomRef.current;
-          if (!id) return false;
-          const eventId = crypto.randomUUID();
-          try {
-            const staged = await stageRoom(
-              (method, params) => client.request(method, params),
-              id,
-              drafts,
-            );
-            const body =
-              outgoingText(trimmed, staged.notes) ||
-              drafts[0]?.name ||
-              translate(locale, "attach.untitled");
-            setCards((current) => ({ ...current, [eventId]: staged.files }));
-            // Another chat may have opened while the files went up.
-            const here = () => surfaceRef.current === "room" && roomRef.current === id;
-            const pendingLine = (current: RoomLogEvent[]): RoomLogEvent[] => [
-              ...current,
-              {
-                seq: (current.at(-1)?.seq ?? 0) + 1,
-                event_id: eventId,
-                kind: "message.user",
-                actor: { kind: "user", id: "local" },
-                payload: { text: body, thread_id: eventId },
-                created_at: Date.now() / 1000,
-                pending: true,
-              },
-            ];
-            if (here()) setRoomEvents(pendingLine);
-            const room = roomsRef.current.find((item) => item.room_id === id);
-            void stageRoomMembers(
-              (method, params) => client.request(method, params),
-              (room?.members ?? []).map((member) => ({
-                profile: member.profile,
-                sessionId: sessionForProfile(member.profile),
-              })),
-              drafts,
-            );
-            const sent = await client.request<{ event?: RoomLogEvent }>(
-              "groups.send",
-              roomSendParams(id, body, eventId, staged.manifest),
-            );
-            if (sent.event && here())
-              setRoomEvents((current) => mergeRoomEvents(current, [sent.event as RoomLogEvent]));
-            setActionError("");
-            return true;
-          } catch (error) {
-            noteAction("groups.send", error);
-            return false;
-          }
-        }
-        const id = sessionRef.current;
-        if (!id) return false;
-        const owner = profileRef.current;
-        // Another chat can open while this one's message is still on its way.
-        // The message goes on to its own chat and leaves the open one alone.
-        const here = () =>
-          surfaceRef.current === "bot" && sessionRef.current === id && profileRef.current === owner;
-        lastPromptRef.current = null;
-        try {
-          const staged = await stageBot(
-            (method, params) => client.request(method, params),
-            owner,
-            id,
-            drafts,
-          );
-          const body = outgoingText(trimmed, staged.notes);
-          if (!body) return false;
-          setWorking((current) => beginTurn(current, id, owner));
-          if (here()) {
-            lastPromptRef.current = { sessionId: id, text: body };
-            setItems((current) => withSentMessage(current, body, staged.files));
-            turnRef.current = onUserSend(turnRef.current);
-            lastEventAtRef.current = Date.now();
-            setStreaming(true);
-            setIndicator((state) =>
-              reduceIndicator(state, {
-                type: "working",
-                activity: thinkingActivity(Date.now(), state.activity.work),
-                now: Date.now(),
-              }),
-            );
-          }
-          await client.submitPrompt({ profile: owner, session_id: id, text: body });
-          setActionError("");
-          return true;
-        } catch (error) {
-          setWorking((current) => failSession(current, id, owner));
-          if (here()) {
-            setStreaming(false);
-            // Nothing to send again when an attachment failed before the message.
-            const retry = lastPromptRef.current !== null;
-            setIndicator((state) =>
-              reduceIndicator(state, {
-                type: "terminal",
-                end: "error",
-                activity: errorActivity(Date.now(), emptyWork(), retry),
-                now: Date.now(),
-              }),
-            );
-          }
-          noteAction("prompt.submit", error);
-          return false;
-        }
-      } finally {
-        sendingRef.current = false;
-        pending.sendSettled(turnRef.current.streaming);
-      }
-    },
-    [locale, noteAction, sessionForProfile],
-  );
-  sendRef.current = send;
-
-  const releaseTurn = useCallback((sessionId: string) => {
-    turnRef.current = onUserStop(turnRef.current, sessionId);
-    setStreaming(false);
-    setWorking((current) => stopTurn(current, sessionId));
-    setIndicator((state) =>
-      reduceIndicator(state, {
-        type: "terminal",
-        end: "cancel",
-        activity: stoppedActivity(Date.now(), state.activity.work),
-        now: Date.now(),
-      }),
-    );
-    setBoard((current) => {
-      const next = rosterWithout(current, sessionId);
-      if (next.busy != null) busyRef.current = next.busy;
-      return next.board;
-    });
-  }, []);
-
-  const readGeneration = useCallback(
-    async (client: HermesClient, sessionId: string): Promise<number | null> => {
-      const snapshot = await client.request<SessionSnapshot>("session.resume", {
-        profile: profileRef.current,
-        session_id: sessionId,
-      });
-      const generation = interruptGeneration(snapshot);
-      if (generation) turnRef.current = { ...turnRef.current, generation };
-      return generation;
-    },
-    [],
-  );
-
-  const interrupt = useCallback(async () => {
-    const client = clientRef.current;
-    const id = sessionRef.current;
-    if (!client || !id || surfaceRef.current !== "bot") return;
-    releaseTurn(id);
-    let generation = turnRef.current.generation;
-    try {
-      if (!generation) generation = await readGeneration(client, id);
-      await client.request(
-        "session.interrupt",
-        interruptParams(id, profileRef.current, generation),
-      );
-      setActionError("");
-    } catch (error) {
-      if (!isStaleGeneration(error)) {
-        noteAction("session.interrupt", error);
-        return;
-      }
-      try {
-        generation = await readGeneration(client, id);
-        await client.request(
-          "session.interrupt",
-          interruptParams(id, profileRef.current, generation),
-        );
-        setActionError("");
-      } catch (retryError) {
-        noteAction("session.interrupt", retryError);
-      }
-    }
-  }, [noteAction, readGeneration, releaseTurn]);
-  interruptRef.current = interrupt;
-
-  const retryLive = useCallback(async () => {
-    const prompt = lastPromptRef.current;
-    if (!prompt || prompt.sessionId !== sessionRef.current) return false;
-    return sendRef.current(prompt.text, [], "send");
-  }, []);
+  const { send, interrupt, retryLive } = useSend({
+    clientRef,
+    profileRef,
+    surfaceRef,
+    sessionRef,
+    roomRef,
+    roomsRef,
+    turnRef,
+    lastEventAtRef,
+    lastPromptRef,
+    sendingRef,
+    sendRef,
+    busyRef,
+    pending,
+    locale,
+    setItems,
+    setRoomEvents,
+    setCards,
+    setBoard,
+    setStreaming,
+    setWorking,
+    setIndicator,
+    setActionError,
+    noteAction,
+    sessionForProfile,
+  });
 
   const answer = useCallback(
     (id: string | number, result: unknown) => {
@@ -1609,8 +965,7 @@ export function useChat() {
     setOwnedSessions([]);
     setWorking(emptyWorking());
     setStreaming(false);
-    tasksOpenRef.current = false;
-    setTasksOpenState(false);
+    closeTasks();
     sessionRef.current = null;
     setSessionId(null);
     roomRef.current = null;
@@ -1630,9 +985,7 @@ export function useChat() {
     setHistoryPending(false);
     setActionError("");
     setCards({});
-    setBotPreviews({});
-    setRoomPreviews({});
-    setGatewayNews({ bots: [], rooms: [] });
+    clearPreviews();
     lastPromptRef.current = null;
     botChatIds.current = {};
     historyCache.current.clear();
@@ -1642,28 +995,6 @@ export function useChat() {
   }, []);
 
   const activeRoom = rooms.find((room) => room.room_id === roomId) ?? null;
-
-  const setTasksOpen = useCallback((open: boolean) => {
-    tasksOpenRef.current = open;
-    if (open) {
-      const next =
-        surfaceRef.current === "room"
-          ? (roomsRef.current.find((room) => room.room_id === roomRef.current)?.members[0]
-              ?.profile ?? profileRef.current)
-          : profileRef.current;
-      if (taskProfileRef.current !== next) setOwnedSessions([]);
-      taskProfileRef.current = next;
-      setTaskProfileState(next);
-    }
-    setTasksOpenState(open);
-  }, []);
-
-  const focusTaskProfile = useCallback((name: string) => {
-    const changed = taskProfileRef.current !== name;
-    taskProfileRef.current = name;
-    setTaskProfileState(name);
-    if (changed) setOwnedSessions([]);
-  }, []);
 
   const gatewayBase = useCallback(
     () => credentialsRef.current?.serverUrl || serverUrl,
@@ -1706,27 +1037,7 @@ export function useChat() {
       noteAction,
     });
 
-  const completeSlash = useCallback(async (query: string): Promise<SlashCommand[]> => {
-    const client = clientRef.current;
-    if (!client) return [];
-    try {
-      const result = await client.request("complete.slash", {
-        query,
-        prefix: query,
-        session_id: sessionRef.current ?? "",
-        profile: profileRef.current,
-      });
-      return slashCommands(result);
-    } catch {
-      try {
-        const result = await client.request("commands.catalog", { profile: profileRef.current });
-        return slashCommands(result).filter((command) => command.name.slice(1).startsWith(query));
-      } catch (error) {
-        logRequestFailure("complete.slash", error);
-        return [];
-      }
-    }
-  }, []);
+  const { completeSlash, completePath } = useCompletion({ clientRef, profileRef, sessionRef });
 
   const {
     retryChat,
@@ -1866,32 +1177,11 @@ export function useChat() {
     stopSubagent,
     stopProcess,
     toggleJob,
-    completePath: useCallback(async (word: string) => {
-      const client = clientRef.current;
-      if (!client || !word) return [];
-      try {
-        const result = await client.request<{ items?: { text?: string; display?: string }[] }>(
-          "complete.path",
-          {
-            word,
-            session_id: sessionRef.current ?? "",
-            profile: profileRef.current,
-          },
-        );
-        return (result.items ?? []).flatMap((item) =>
-          typeof item.text === "string" && item.text
-            ? [{ text: item.text, display: item.display || item.text }]
-            : [],
-        );
-      } catch (error) {
-        logRequestFailure("complete.path", error);
-        return [];
-      }
-    }, []),
+    completePath,
     botPreviews,
     roomPreviews,
     gatewayNews,
-    dismissGatewayNews: () => setGatewayNews({ bots: [], rooms: [] }),
+    dismissGatewayNews,
     tauri: isTauri(),
   };
 }
