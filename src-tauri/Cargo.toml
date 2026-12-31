@@ -21,8 +21,8 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
-sha2 = "0.10"
-getrandom = "0.2"
+sha2 = "0.11"
+getrandom = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 futures-util = "0.3"
@@ -49,9 +49,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 
 # The private-file fallback for sign-ins sets its own access list on Windows.
-# Same windows-sys release keyring already pulls in.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
 
 # Voice input: WebKitGTK keeps media capture off until the app turns it on (src/voice.rs).
 # The same crate and features wry already links.

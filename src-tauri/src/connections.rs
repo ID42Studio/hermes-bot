@@ -143,7 +143,7 @@ fn now() -> i64 {
 
 fn new_id() -> Result<String, String> {
     let mut raw = [0u8; 6];
-    getrandom::getrandom(&mut raw).map_err(|error| format!("locked|{error}"))?;
+    getrandom::fill(&mut raw).map_err(|error| format!("locked|{error}"))?;
     let hex: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
     Ok(format!("c_{hex}"))
 }
