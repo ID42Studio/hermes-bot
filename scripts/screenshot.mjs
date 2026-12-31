@@ -1,22 +1,18 @@
 /**
  * Drive the Vite preview against the mock gateway and save desktop and
  * phone screenshots. Uses the system Chrome DevTools protocol.
+ *
+ * HERMES_SHOTS picks another set: readme, readme-access, access, keys,
+ * right-panel, rounded-frame or file-viewer. Only the two readme sets write to
+ * docs/readme.
  */
 import { spawn } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { inflateSync } from "node:zlib";
 import WebSocket from "ws";
-
-async function copyShot(from, targets) {
-  for (const target of targets) {
-    const dest = new URL(target, import.meta.url);
-    await mkdir(new URL("./", dest), { recursive: true });
-    await copyFile(from, dest);
-  }
-}
 
 const chromeBin = process.env.CHROME ?? "/usr/bin/google-chrome-stable";
 const root = new URL("..", import.meta.url);
@@ -384,6 +380,11 @@ async function closePanel(cdp, sessionId) {
   await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=side-panel]')");
 }
 
+async function closeSettings(cdp, sessionId) {
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-close]').click()");
+  await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=settings-close]')");
+}
+
 async function shotRoundedFrame(cdp, sessionId) {
   await mkdir(new URL("../docs/screenshots/rounded-frame/", import.meta.url), { recursive: true });
   await waitFor(
@@ -398,16 +399,11 @@ async function shotRoundedFrame(cdp, sessionId) {
         && style.overflow === "hidden"
         && !!document.querySelector("[data-testid=window-controls]")
         && !!document.querySelector("[data-testid=resize-handles]")
-        && !!document.querySelector("[data-testid=bot-pesquisa]")
-        && document.body.innerText.includes("127.0.0.1");
+        && !!document.querySelector("[data-testid=bot-pesquisa]");
     })()`,
   );
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=bot-pesquisa]').click()");
-  await waitFor(
-    cdp,
-    sessionId,
-    "document.body.innerText.includes('The trip notes are ready.') && document.body.innerText.includes('127.0.0.1')",
-  );
+  await waitFor(cdp, sessionId, "document.body.innerText.includes('The trip notes are ready.')");
   await delay(250);
   const paint = async (theme, backdrop) => {
     await evaluate(
@@ -473,8 +469,7 @@ async function shotRoundedFrame(cdp, sessionId) {
       const edge = root.getBoundingClientRect().right - close.getBoundingClientRect().right;
       const text = document.body.innerText;
       return edge >= 0 && edge < 48
-        && text.includes('fictional')
-        && text.includes('127.0.0.1');
+        && text.includes('fictional');
     })()`,
   );
   await delay(300);
@@ -487,11 +482,7 @@ async function shotRoundedFrame(cdp, sessionId) {
 
 async function shotFileViewers(cdp, sessionId) {
   await mkdir(new URL("../docs/screenshots/file-viewer/", import.meta.url), { recursive: true });
-  await waitFor(
-    cdp,
-    sessionId,
-    "!!document.querySelector('[data-testid=panel-toggle]') && document.body.innerText.includes('127.0.0.1')",
-  );
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=panel-toggle]')");
   await openPanel(cdp, sessionId, "history");
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=session-s-files] button')");
   await evaluate(
@@ -586,7 +577,7 @@ async function shotRightPanel(cdp, sessionId) {
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Conectado') && document.body.innerText.includes('127.0.0.1') && !!document.querySelector('[data-testid=panel-toggle]')",
+    "document.body.innerText.includes('Conectado') && !!document.querySelector('[data-testid=panel-toggle]')",
   );
   await openPanel(cdp, sessionId, "history");
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=session-s-files] button')");
@@ -595,11 +586,7 @@ async function shotRightPanel(cdp, sessionId) {
     sessionId,
     "document.querySelector('[data-testid=session-s-files] button').click()",
   );
-  await waitFor(
-    cdp,
-    sessionId,
-    "document.body.innerText.includes('fictional') && document.body.innerText.includes('127.0.0.1')",
-  );
+  await waitFor(cdp, sessionId, "document.body.innerText.includes('fictional')");
   await closePanel(cdp, sessionId);
   const paint = async (theme, backdrop) => {
     await evaluate(
@@ -815,6 +802,67 @@ async function shotReadmeAccess(cdp, sessionId) {
   );
 }
 
+/** The images that README.md shows, except access.png, cloud-signin.png and working.gif. */
+async function shotReadme(cdp, sessionId) {
+  const file = (name) => new URL(`../docs/readme/${name}.png`, import.meta.url);
+  const click = (selector) =>
+    evaluate(cdp, sessionId, `document.querySelector(${JSON.stringify(selector)}).click()`);
+  const size = async (width, height, mobile) => {
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile },
+      sessionId,
+    );
+    await delay(300);
+  };
+  // The answer with the table, the code and the document card, from its first line.
+  const showAnswer = async () => {
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const list = document.querySelector('.transcript');
+        const bubble = list.querySelector('.table-scroll').closest('.bubble');
+        list.scrollTop += bubble.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
+      })()`,
+    );
+    await delay(300);
+  };
+  await size(1280, 900, false);
+  await shot(cdp, sessionId, file("signin"));
+  await click("[data-testid=demo-login]");
+  await size(1280, 800, false);
+  await waitFor(
+    cdp,
+    sessionId,
+    "!!document.querySelector('.transcript .table-scroll') && document.body.innerText.includes('Connected')",
+  );
+  // The first load scrolls to the newest message once the files settle.
+  await delay(800);
+  await showAnswer();
+  await shot(cdp, sessionId, file("hero"));
+  await click('[aria-label="Settings"]');
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=settings-open-general]')");
+  await delay(200);
+  await shot(cdp, sessionId, file("settings"));
+  await closeSettings(cdp, sessionId);
+  await size(390, 844, true);
+  await showAnswer();
+  await shot(cdp, sessionId, file("mobile-light"));
+  await evaluate(cdp, sessionId, "document.documentElement.dataset.theme = 'dark'");
+  await delay(300);
+  await shot(cdp, sessionId, file("mobile-dark"));
+  await evaluate(cdp, sessionId, "delete document.documentElement.dataset.theme");
+  await click("[data-testid=menu]");
+  await waitFor(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=sidebar]').classList.contains('open')",
+  );
+  await delay(400);
+  await shot(cdp, sessionId, file("mobile-drawer"));
+}
+
 /** Edit bot: Actions with a missing key, their providers and keys, then Access > Keys. */
 async function shotKeys(cdp, sessionId) {
   const dir =
@@ -1014,14 +1062,11 @@ try {
     sessionId,
   );
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=demo-login]')");
-  if (
-    shotMode !== "rounded-frame" &&
-    shotMode !== "right-panel" &&
-    shotMode !== "access" &&
-    shotMode !== "keys" &&
-    shotMode !== "readme-access"
-  ) {
-    await shot(cdp, sessionId, new URL("../docs/readme/signin.png", import.meta.url));
+  if (shotMode === "readme") {
+    await shotReadme(cdp, sessionId);
+    cdp.close();
+    console.log("README screenshots written");
+    throw Object.assign(new Error("SHOTS_DONE"), { shotsDone: true });
   }
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=demo-login]').click()");
   if (shotMode === "rounded-frame") {
@@ -1099,14 +1144,6 @@ try {
   await mkdir(new URL("../docs/screenshots/", import.meta.url), { recursive: true });
   const desktopShot = new URL("../docs/screenshots/desktop.png", import.meta.url);
   await shot(cdp, sessionId, desktopShot);
-  await copyShot(desktopShot, [
-    "../docs/readme/hero.png",
-    "../docs/screenshots/sidebar-before.png",
-    "../docs/screenshots/sidebar-compare.png",
-    "../docs/screenshots/sidebar-webkit.png",
-    "../docs/screenshots/chat-rich-layout/before-desktop.png",
-    "../docs/screenshots/chat-rich-layout/after-desktop.png",
-  ]);
   await evaluate(
     cdp,
     sessionId,
@@ -1157,17 +1194,22 @@ try {
   await evaluate(
     cdp,
     sessionId,
-    "(async () => { document.querySelector('[data-testid=edit-bot-form] .choices button[type=button]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
+    "(async () => { document.querySelector('[data-testid=edit-bot-close]').click(); await new Promise((done) => setTimeout(done, 80)); document.querySelector('[data-testid=discard-changes]')?.click(); })()",
   );
   await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
   await evaluate(cdp, sessionId, "document.querySelector('[aria-label=\"Settings\"]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=settings-open-general]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=settings-open-general]').click()",
+  );
   await waitFor(
     cdp,
     sessionId,
-    "document.body.innerText.includes('Settings') && document.body.innerText.includes('Language') && !document.body.innerText.includes('Mostrar detalhes das ferramentas') && !document.body.innerText.includes('Mostrar raciocínio')",
+    "!!document.querySelector('[data-testid=settings-general]') && document.body.innerText.includes('Language')",
   );
-  await evaluate(cdp, sessionId, "document.querySelector('.modal button[type=button]').click()");
-  await waitFor(cdp, sessionId, "!document.body.innerText.includes('Save and reconnect')");
+  await closeSettings(cdp, sessionId);
   await evaluate(
     cdp,
     sessionId,
@@ -1214,10 +1256,6 @@ try {
   await delay(300);
   const tasksShot = new URL("../docs/screenshots/desktop-tasks.png", import.meta.url);
   await shot(cdp, sessionId, tasksShot);
-  await copyShot(tasksShot, [
-    "../docs/screenshots/tasks-before.png",
-    "../docs/screenshots/tasks-after.png",
-  ]);
   await closePanel(cdp, sessionId);
 
   await cdp.send(
@@ -1256,11 +1294,6 @@ try {
   );
   const mobileShot = new URL("../docs/screenshots/mobile.png", import.meta.url);
   await shot(cdp, sessionId, mobileShot);
-  await copyShot(mobileShot, [
-    "../docs/readme/mobile-light.png",
-    "../docs/screenshots/chat-rich-layout/before-phone.png",
-    "../docs/screenshots/chat-rich-layout/after-phone.png",
-  ]);
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=menu]').click()");
   await waitFor(
     cdp,
@@ -1270,7 +1303,6 @@ try {
   await delay(400);
   const drawerShot = new URL("../docs/screenshots/mobile-drawer.png", import.meta.url);
   await shot(cdp, sessionId, drawerShot);
-  await copyShot(drawerShot, ["../docs/readme/mobile-drawer.png"]);
   await evaluate(cdp, sessionId, "document.querySelector('.scrim')?.click()");
   await openPanel(cdp, sessionId, "tasks");
   await waitFor(
@@ -1281,7 +1313,6 @@ try {
   await delay(300);
   const mobileTasksShot = new URL("../docs/screenshots/mobile-tasks.png", import.meta.url);
   await shot(cdp, sessionId, mobileTasksShot);
-  await copyShot(mobileTasksShot, ["../docs/screenshots/tasks-after-mobile.png"]);
   await closePanel(cdp, sessionId);
   await cdp.send(
     "Emulation.setDeviceMetricsOverride",
@@ -1331,7 +1362,6 @@ try {
   );
   const statusShot = new URL("../docs/screenshots/desktop-status.png", import.meta.url);
   await shot(cdp, sessionId, statusShot);
-  await copyShot(statusShot, ["../docs/readme/working.png"]);
   await evaluate(
     cdp,
     sessionId,
@@ -1402,10 +1432,6 @@ try {
   await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=quote-bar]')");
   const replyShot = new URL("../docs/screenshots/desktop-reply.png", import.meta.url);
   await shot(cdp, sessionId, replyShot);
-  await copyShot(replyShot, [
-    "../docs/screenshots/0.5.1-desktop-reply-before.png",
-    "../docs/screenshots/0.5.1-desktop-reply-after.png",
-  ]);
   await cdp.send(
     "Emulation.setDeviceMetricsOverride",
     { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
@@ -1414,7 +1440,6 @@ try {
   await delay(250);
   const mobileReply = new URL("../docs/screenshots/0.5.1-mobile-reply-after.png", import.meta.url);
   await shot(cdp, sessionId, mobileReply);
-  await copyShot(mobileReply, ["../docs/screenshots/0.5.1-mobile-reply-before.png"]);
   await cdp.send(
     "Emulation.setDeviceMetricsOverride",
     { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
@@ -1510,7 +1535,6 @@ try {
   );
   const modelShot = new URL("../docs/screenshots/desktop-model.png", import.meta.url);
   await shot(cdp, sessionId, modelShot);
-  await copyShot(modelShot, ["../docs/screenshots/model-picker/desktop-after.png"]);
   await evaluate(
     cdp,
     sessionId,
@@ -1710,14 +1734,8 @@ try {
   );
   await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-edit-bot.png", import.meta.url));
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-tools]').click()");
-  await waitFor(
-    cdp,
-    sessionId,
-    "!!document.querySelector('[data-testid=skill-pesquisa]') && document.body.innerText.includes('MCP servers')",
-  );
-  const settingsShot = new URL("../docs/screenshots/desktop-settings.png", import.meta.url);
-  await shot(cdp, sessionId, settingsShot);
-  await copyShot(settingsShot, ["../docs/readme/settings.png"]);
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=skill-pesquisa]')");
+  await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-settings.png", import.meta.url));
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=settings-soul]').click()");
   await waitFor(
     cdp,
@@ -1802,9 +1820,9 @@ try {
     cdp,
     sessionId,
     `(() => {
-    const form = document.querySelector('[data-testid=edit-bot-form]');
-    if (!form || !document.querySelector('[data-testid=edit-bot-name]')) return false;
-    const box = form.getBoundingClientRect();
+    const panel = document.querySelector('[data-testid=side-panel]');
+    if (!panel || !document.querySelector('[data-testid=edit-bot-name]')) return false;
+    const box = panel.getBoundingClientRect();
     return box.height > window.innerHeight * 0.9 && box.width > window.innerWidth * 0.95
       && !document.querySelector('[data-testid=slash-list]');
   })()`,
@@ -1907,6 +1925,12 @@ try {
     })()`,
   );
   await evaluate(cdp, sessionId, "document.querySelector('[aria-label=\"Settings\"]').click()");
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=settings-open-general]')");
+  await evaluate(
+    cdp,
+    sessionId,
+    "document.querySelector('[data-testid=settings-open-general]').click()",
+  );
   await waitFor(cdp, sessionId, "document.body.innerText.includes('Language')");
   await evaluate(
     cdp,
@@ -1918,8 +1942,7 @@ try {
     sessionId,
     "document.body.innerText.includes('Idioma') && document.documentElement.lang === 'pt-BR'",
   );
-  await evaluate(cdp, sessionId, "document.querySelector('.modal button[type=button]').click()");
-  await waitFor(cdp, sessionId, "!document.body.innerText.includes('Salvar e reconectar')");
+  await closeSettings(cdp, sessionId);
   await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-pt-chat.png", import.meta.url));
   await openPanel(cdp, sessionId, "bot");
   await waitFor(
@@ -1939,20 +1962,6 @@ try {
   await evaluate(cdp, sessionId, "document.querySelector('[data-testid=edit-bot-close]').click()");
   await waitFor(cdp, sessionId, "!document.querySelector('[data-testid=edit-bot-dialog]')");
   await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-dark.png", import.meta.url));
-  await cdp.send(
-    "Emulation.setDeviceMetricsOverride",
-    { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
-    sessionId,
-  );
-  await delay(250);
-  const mobileDark = new URL("../docs/readme/mobile-dark.png", import.meta.url);
-  await shot(cdp, sessionId, mobileDark);
-  await cdp.send(
-    "Emulation.setDeviceMetricsOverride",
-    { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
-    sessionId,
-  );
-  await delay(200);
   await evaluate(cdp, sessionId, "delete document.documentElement.dataset.theme");
   await evaluate(
     cdp,
@@ -1994,6 +2003,9 @@ try {
   await shot(cdp, sessionId, new URL("../docs/screenshots/desktop-pt-files.png", import.meta.url));
   await closePanel(cdp, sessionId);
   await openPanel(cdp, sessionId, "history");
+  // The list starts short. The rest is behind its "Show more" button.
+  await waitFor(cdp, sessionId, "!!document.querySelector('[data-testid=history-more]')");
+  await evaluate(cdp, sessionId, "document.querySelector('[data-testid=history-more]').click()");
   await waitFor(
     cdp,
     sessionId,
@@ -2023,10 +2035,6 @@ try {
   await delay(600);
   const panelDesktop = new URL("../docs/screenshots/document-panel/desktop.png", import.meta.url);
   await shot(cdp, sessionId, panelDesktop);
-  await copyShot(panelDesktop, [
-    "../docs/screenshots/document-preview/after-desktop.png",
-    "../docs/screenshots/document-preview/before-desktop.png",
-  ]);
   await cdp.send(
     "Emulation.setDeviceMetricsOverride",
     { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
@@ -2040,10 +2048,6 @@ try {
   );
   const panelPhone = new URL("../docs/screenshots/document-panel/phone.png", import.meta.url);
   await shot(cdp, sessionId, panelPhone);
-  await copyShot(panelPhone, [
-    "../docs/screenshots/document-preview/after-phone.png",
-    "../docs/screenshots/document-preview/before-phone.png",
-  ]);
   cdp.close();
   console.log("screenshots written to docs/screenshots/");
 } catch (error) {
