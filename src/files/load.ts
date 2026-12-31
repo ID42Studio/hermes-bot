@@ -65,17 +65,14 @@ export async function fetchGatewayFile(
   };
 }
 
-export async function saveLoadedFile(file: LoadedFile): Promise<void> {
+/** Save the file and return where, or "" in the browser, which shows its own downloads. */
+export async function saveLoadedFile(file: LoadedFile): Promise<string> {
   if (isTauri()) {
     const { invoke } = await import("@tauri-apps/api/core");
-    const saved = await invoke<string>("save_download", {
+    return invoke<string>("save_download", {
       name: file.name,
       dataBase64: bytesToBase64(file.bytes),
     });
-    if (!saved) return;
-    const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(saved);
-    return;
   }
   const copy = new Uint8Array(file.bytes.byteLength);
   copy.set(file.bytes);
@@ -86,4 +83,5 @@ export async function saveLoadedFile(file: LoadedFile): Promise<void> {
   link.download = file.name;
   link.click();
   URL.revokeObjectURL(url);
+  return "";
 }

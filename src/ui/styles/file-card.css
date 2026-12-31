@@ -124,6 +124,45 @@
 .file-menu {
   position: relative;
 }
+/* What became of a download: under its card, or under the viewer's bar. */
+.download-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  margin: 4px 0 0;
+  padding: 4px 4px 4px 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.download-note > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.download-note > button {
+  flex: none;
+}
+.download-note.failed {
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.download-note.failed .download-note-close {
+  color: inherit;
+}
+.document-panel > .download-note {
+  flex: none;
+  max-width: none;
+  margin: 0;
+  padding: 6px 12px 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.document-panel > .download-note.failed {
+  border-radius: 0;
+  background: var(--danger-soft);
+}
 .segment {
   display: flex;
   gap: 2px;

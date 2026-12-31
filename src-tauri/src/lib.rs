@@ -441,12 +441,19 @@ async fn pick_folder() -> Result<String, String> {
     }
 }
 
+/// Save a downloaded file and return where it is. Desktop asks where; Android
+/// uses the phone's Downloads folder. Nothing opens it: the file came from a bot,
+/// and some systems would run it.
 #[tauri::command]
-async fn save_download(name: String, data_base64: String) -> Result<String, String> {
+async fn save_download(
+    app: AppHandle,
+    name: String,
+    data_base64: String,
+) -> Result<String, String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.trim())
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| format!("save|{error}"))?;
     let safe = std::path::Path::new(&name)
         .file_name()
         .and_then(|value| value.to_str())
@@ -454,28 +461,56 @@ async fn save_download(name: String, data_base64: String) -> Result<String, Stri
         .unwrap_or("hermes-file");
     #[cfg(not(target_os = "android"))]
     {
-        let downloads = std::env::var_os("HOME")
-            .map(|home| std::path::PathBuf::from(home).join("Downloads"))
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-        let picked = rfd::AsyncFileDialog::new()
-            .set_file_name(safe)
-            .set_directory(&downloads)
+        let mut dialog = rfd::AsyncFileDialog::new().set_file_name(safe);
+        if let Ok(downloads) = app.path().download_dir() {
+            dialog = dialog.set_directory(downloads);
+        }
+        let picked = dialog
             .save_file()
             .await
-            .ok_or_else(|| "cancelled".to_string())?;
-        std::fs::write(picked.path(), &bytes).map_err(|error| error.to_string())?;
+            .ok_or_else(|| "cancelled|No place was chosen".to_string())?;
+        std::fs::write(picked.path(), &bytes).map_err(|error| format!("save|{error}"))?;
         Ok(picked.path().display().to_string())
     }
     #[cfg(target_os = "android")]
     {
-        let mut target = std::path::PathBuf::from("/storage/emulated/0/Download").join(safe);
-        if std::fs::write(&target, &bytes).is_err() {
-            let fallback = std::env::temp_dir().join(safe);
-            std::fs::write(&fallback, &bytes).map_err(|error| error.to_string())?;
-            target = fallback;
-        }
+        let _ = app;
+        let downloads = std::path::Path::new("/storage/emulated/0/Download");
+        let target =
+            save_as_new(downloads, safe, &bytes).map_err(|error| format!("save|{error}"))?;
         Ok(target.display().to_string())
     }
+}
+
+/// Write `bytes` to a new file in `folder`: `report.pdf`, or `report (1).pdf` when
+/// that name is taken. On Android a taken name may belong to another app, or to
+/// this one before it was reinstalled, and then it can be neither read nor replaced.
+#[cfg(any(target_os = "android", test))]
+fn save_as_new(folder: &std::path::Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::{ErrorKind, Write};
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name, String::new()),
+    };
+    for copy in 0..1000 {
+        let target = folder.join(if copy == 0 {
+            name.to_string()
+        } else {
+            format!("{stem} ({copy}){ext}")
+        });
+        let mut file = match std::fs::File::create_new(&target) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        if let Err(error) = file.write_all(bytes) {
+            drop(file);
+            let _ = std::fs::remove_file(&target);
+            return Err(error);
+        }
+        return Ok(target);
+    }
+    Err(ErrorKind::AlreadyExists.into())
 }
 
 /// Store a preview page and return the id it is served under on `hermes-preview:`.
@@ -671,6 +706,27 @@ fn install_crypto() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_download_never_replaces_a_file_and_fails_without_its_folder() {
+        let folder =
+            std::env::temp_dir().join(format!("hermes-bot-downloads-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let save = |name: &str, text: &str| {
+            let path = super::save_as_new(&folder, name, text.as_bytes()).unwrap();
+            path.file_name().unwrap().to_str().unwrap().to_string()
+        };
+        assert_eq!(save("report.pdf", "one"), "report.pdf");
+        assert_eq!(save("report.pdf", "two"), "report (1).pdf");
+        assert_eq!(save("notes", "one"), "notes");
+        assert_eq!(save("notes", "two"), "notes (1)");
+        assert_eq!(
+            std::fs::read_to_string(folder.join("report.pdf")).unwrap(),
+            "one"
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(super::save_as_new(&folder, "report.pdf", b"x").is_err());
+    }
+
     #[test]
     fn move_task_to_back_is_a_noop_off_android() {
         assert!(super::move_task_to_back().is_ok());

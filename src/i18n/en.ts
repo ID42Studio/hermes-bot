@@ -92,6 +92,19 @@ export const en = {
   "file.code": "Code",
   "file.previewLocal": "This file does not open in this preview.",
   "file.previewForm": "This form is not submitted in this preview.",
+  "file.downloading": "Downloading…",
+  "file.saved": "Saved: {name}",
+  "file.savedAndroid": "Saved in Downloads: {name}",
+  "file.reveal": "Show in folder",
+  "file.revealFailed": "The folder could not be opened.",
+  "file.dismissNote": "Dismiss",
+  "file.tooLarge": "The file is larger than 20 MB, the most the app downloads.",
+  "file.saveFailed":
+    "The file could not be saved. Check the free space and the folder, and try again.",
+  "file.saveFailedAndroid":
+    "The file could not be saved in Downloads. Check the free space on the phone and try again.",
+  "file.downloadFailed":
+    "The file could not be downloaded. Check the connection and that the file still exists.",
   "bot.nameEmpty": "Enter a name.",
   "bot.nameInvalid":
     "That name is not valid. Use lowercase letters, numbers, hyphen or underscore.",

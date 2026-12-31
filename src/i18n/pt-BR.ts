@@ -95,6 +95,19 @@ export const ptBR = {
   "file.code": "Código",
   "file.previewLocal": "Este arquivo não abre nesta prévia.",
   "file.previewForm": "O formulário não é enviado nesta prévia.",
+  "file.downloading": "Baixando…",
+  "file.saved": "Salvo: {name}",
+  "file.savedAndroid": "Salvo em Downloads: {name}",
+  "file.reveal": "Mostrar na pasta",
+  "file.revealFailed": "Não foi possível abrir a pasta.",
+  "file.dismissNote": "Dispensar",
+  "file.tooLarge": "O arquivo passa de 20 MB, o máximo que o app baixa.",
+  "file.saveFailed":
+    "Não foi possível salvar o arquivo. Confira o espaço livre e a pasta e tente de novo.",
+  "file.saveFailedAndroid":
+    "Não foi possível salvar o arquivo em Downloads. Confira o espaço livre no telefone e tente de novo.",
+  "file.downloadFailed":
+    "Não foi possível baixar o arquivo. Confira a conexão e se o arquivo ainda existe.",
   "bot.nameEmpty": "Informe um nome.",
   "bot.nameInvalid": "Esse nome não serve. Use letras minúsculas, números, hífen ou sublinhado.",
   "bot.nameReserved": "Esse nome é reservado. Escolha outro.",
