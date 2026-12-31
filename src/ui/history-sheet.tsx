@@ -339,6 +339,7 @@ function ProfileHistory(props: HistorySheetProps) {
           <button
             type="button"
             className="text-more"
+            data-testid="history-more"
             onClick={() => setMoreChats((value) => !value)}
           >
             {moreChats ? t("panel.showLess") : t("panel.showMore")}
