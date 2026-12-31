@@ -1,9 +1,10 @@
-import { useId, useRef } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import type { PreviewNotices } from "../files/html-preview";
-import { fetchGatewayFile, saveLoadedFile } from "../files/load";
+import { fetchGatewayFile } from "../files/load";
 import { fileKind, type ChatFile } from "../files/refs";
 import type { MessageKey } from "../i18n";
 import { useDocumentPanel } from "./document-panel-view";
+import { DownloadNote, useDownload } from "./download-note";
 import { ExpandIcon, FileIcon, ImageIcon } from "./icons";
 import { Menu } from "./menu";
 import { failedDocument, loadOpenDocument, loadingDocument } from "./open-document";
@@ -18,6 +19,8 @@ export function FileCards(props: {
   const panel = useDocumentPanel();
   const token = useId();
   const ticket = useRef(0);
+  const download = useDownload();
+  const [downloaded, setDownloaded] = useState("");
   const tRef = useRef(props.t);
   tRef.current = props.t;
 
@@ -75,48 +78,54 @@ export function FileCards(props: {
           </>
         );
         return (
-          <article key={file.path} className="file-card" data-kind={kind} data-testid="file-card">
-            <button
-              type="button"
-              className="file-face"
-              title={props.t("file.preview")}
-              onClick={() => open(file)}
-            >
-              {face}
-            </button>
-            <span className="file-actions">
+          <Fragment key={file.path}>
+            <article className="file-card" data-kind={kind} data-testid="file-card">
               <button
                 type="button"
-                className="ghost icon-btn"
-                data-testid="file-preview"
+                className="file-face"
                 title={props.t("file.preview")}
-                aria-label={props.t("file.preview")}
                 onClick={() => open(file)}
               >
-                <ExpandIcon />
+                {face}
               </button>
-              <span className="file-menu">
-                <Menu
-                  label={props.t("file.more")}
-                  items={[
-                    { label: props.t("file.preview"), onSelect: () => open(file) },
-                    {
-                      label: props.t("file.download"),
-                      testId: "file-download",
-                      onSelect: () => void download(props.serverUrl, props.profile, file),
-                    },
-                  ]}
-                />
+              <span className="file-actions">
+                <button
+                  type="button"
+                  className="ghost icon-btn"
+                  data-testid="file-preview"
+                  title={props.t("file.preview")}
+                  aria-label={props.t("file.preview")}
+                  onClick={() => open(file)}
+                >
+                  <ExpandIcon />
+                </button>
+                <span className="file-menu">
+                  <Menu
+                    label={props.t("file.more")}
+                    items={[
+                      { label: props.t("file.preview"), onSelect: () => open(file) },
+                      {
+                        label: props.t("file.download"),
+                        testId: "file-download",
+                        onSelect: () => {
+                          if (download.state?.kind === "busy") return;
+                          setDownloaded(file.path);
+                          void download.start(() =>
+                            fetchGatewayFile(props.serverUrl, file.path, props.profile),
+                          );
+                        },
+                      },
+                    ]}
+                  />
+                </span>
               </span>
-            </span>
-          </article>
+            </article>
+            {downloaded === file.path ? (
+              <DownloadNote t={props.t} state={download.state} onClose={download.clear} />
+            ) : null}
+          </Fragment>
         );
       })}
     </>
   );
-}
-
-async function download(serverUrl: string, profile: string, file: ChatFile) {
-  const loaded = await fetchGatewayFile(serverUrl, file.path, profile);
-  await saveLoadedFile(loaded);
 }

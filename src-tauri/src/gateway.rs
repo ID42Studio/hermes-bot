@@ -46,6 +46,39 @@ async fn in_time<T>(step: impl Future<Output = Result<T, String>>) -> Result<T, 
         .unwrap_or_else(|_| Err("network|The gateway did not answer in time".into()))
 }
 
+/// The largest file the app downloads, in the preview or to disk.
+const DOWNLOAD_LIMIT: usize = 20 * 1024 * 1024;
+/// How much of a refused download's answer is read for its reason.
+const FAILURE_LIMIT: usize = 64 * 1024;
+
+/// Read a body of at most `limit` bytes. A larger one is refused by the size it
+/// announces, before any of it is read, or as soon as it passes the limit.
+/// The time limit is for each piece, so a slow link still finishes a large file.
+async fn read_capped(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+    let too_large = || "too_large|File is larger than 20 MB".to_string();
+    let announced = response.content_length().unwrap_or(0);
+    if announced > limit as u64 {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::with_capacity(announced as usize);
+    loop {
+        let piece = in_time(async {
+            response
+                .chunk()
+                .await
+                .map_err(|error| format!("network|{error}"))
+        })
+        .await?;
+        let Some(piece) = piece else {
+            return Ok(bytes);
+        };
+        if bytes.len() + piece.len() > limit {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&piece);
+    }
+}
+
 pub struct Gateway {
     /// `(oauth, client)`. OAuth uses a jar with no cookies so a leftover
     /// password session is not sent beside the bearer token.
@@ -327,17 +360,14 @@ impl Gateway {
                     .unwrap_or("file")
                     .to_string()
             });
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| format!("network|{error}"))?;
         if !(200..300).contains(&status) {
-            let detail = String::from_utf8_lossy(&bytes);
+            let detail = read_capped(response, FAILURE_LIMIT)
+                .await
+                .unwrap_or_default();
+            let detail = String::from_utf8_lossy(&detail);
             return Err(format!("http|HTTP {status}: {detail}"));
         }
-        if bytes.len() > 20 * 1024 * 1024 {
-            return Err("too_large|File is larger than 20 MB".into());
-        }
+        let bytes = read_capped(response, DOWNLOAD_LIMIT).await?;
         Ok(serde_json::json!({
             "name": name,
             "mime": mime,
@@ -1670,6 +1700,57 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(10), steps)
             .await
             .expect("each step ends on its own");
+    }
+
+    /// Answers one request with `head`, then `body` as many times as asked.
+    async fn serve_once(head: String, body: Vec<u8>, times: usize) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 4096];
+            let _ = socket.read(&mut request).await;
+            let _ = socket.write_all(head.as_bytes()).await;
+            for _ in 0..times {
+                if socket.write_all(&body).await.is_err() {
+                    return;
+                }
+            }
+            // Keep the socket open, so only the limit can end the read.
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        });
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn a_large_download_is_refused_before_it_is_read() {
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: 5000\r\n\r\n".to_string();
+        let url = serve_once(head, Vec::new(), 0).await;
+        let response = reqwest::get(url).await.unwrap();
+        let error = read_capped(response, 1000).await.unwrap_err();
+        assert!(error.starts_with("too_large|"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_download_of_unknown_size_stops_at_the_limit() {
+        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_string();
+        let mut piece = b"190\r\n".to_vec();
+        piece.extend([b'x'; 400]);
+        piece.extend(b"\r\n");
+        let url = serve_once(head, piece, 10).await;
+        let response = reqwest::get(url).await.unwrap();
+        let error = read_capped(response, 1000).await.unwrap_err();
+        assert!(error.starts_with("too_large|"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_download_that_stops_midway_ends_with_an_error() {
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n".to_string();
+        let url = serve_once(head, vec![b'x'; 100], 1).await;
+        let response = reqwest::get(url).await.unwrap();
+        let error = read_capped(response, 1000).await.unwrap_err();
+        assert_eq!(error, "network|The gateway did not answer in time");
     }
 
     #[tokio::test]

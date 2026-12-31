@@ -10,12 +10,12 @@ import {
 } from "react";
 import { highlightKindFor, highlightLines, highlightSource } from "../files/highlight";
 import { HTML_SANDBOX, previewExternalUrl } from "../files/html-preview";
-import { saveLoadedFile } from "../files/load";
 import { usePreviewFrame } from "../files/preview-frame";
 import { formatBytes } from "../files/refs";
 import { viewerControls } from "../files/viewer-select";
 import type { MessageKey } from "../i18n";
 import { fileTypeLabel, reduceDocumentPanel, stepZoom, type OpenDocument } from "./document-panel";
+import { DownloadNote, useDownload } from "./download-note";
 import { DownloadIcon, FileIcon } from "./icons";
 import { Markdown } from "./markdown";
 import { openExternal } from "./open-external";
@@ -73,6 +73,8 @@ export function DocumentPanel(props: { t: (key: MessageKey) => string }) {
   const panel = useDocumentPanel();
   const doc = panel?.doc ?? null;
   useOverlay("document", doc !== null, () => panel?.close());
+  const saving = useDownload();
+  const clearSaving = saving.clear;
   const [zoom, setZoom] = useState(1);
   const [mode, setMode] = useState<"view" | "code">("view");
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -80,7 +82,8 @@ export function DocumentPanel(props: { t: (key: MessageKey) => string }) {
   useEffect(() => {
     setZoom(1);
     setMode("view");
-  }, [doc?.key]);
+    clearSaving();
+  }, [doc?.key, clearSaving]);
   const showHtml = doc?.kind === "html" && doc.status === "ready" && mode === "view";
   const frame = usePreviewFrame(showHtml && doc ? doc.srcdoc : "");
   const highlighted = useMemo(
@@ -119,7 +122,7 @@ export function DocumentPanel(props: { t: (key: MessageKey) => string }) {
   const typeName = fileTypeLabel(doc.name, doc.kind === "unknown" ? "file" : "html");
   const meta = [typeName, ready ? formatBytes(doc.size) : ""].filter(Boolean).join(" · ");
   const download = () => {
-    if (ready) void saveLoadedFile(doc.loaded);
+    if (ready) void saving.start(() => doc.loaded);
   };
   return (
     <div
@@ -212,6 +215,7 @@ export function DocumentPanel(props: { t: (key: MessageKey) => string }) {
           ×
         </button>
       </header>
+      <DownloadNote t={props.t} state={saving.state} onClose={saving.clear} />
       <div className="document-stage" data-kind={doc.kind}>
         {doc.status === "loading" ? (
           <p className="document-status" data-testid="document-loading">
