@@ -784,6 +784,7 @@ export function EditBotDialog(props: {
                               className={skill.enabled ? "switch on" : "switch"}
                               role="switch"
                               aria-checked={skill.enabled}
+                              aria-label={skill.name}
                               data-testid={`skill-${skill.name}`}
                               onClick={() => {
                                 const enabled = !skill.enabled;
