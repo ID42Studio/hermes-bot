@@ -1,4 +1,4 @@
-[English](README.md) · [Português (Brasil)](README.pt-BR.md)
+[English](README.md) · [Português (Brasil)](README.pt-BR.md) · [简体中文](README.zh-CN.md)
 
 <p align="center">
   <img src="src-tauri/icons/icon.png" alt="Hermes Bot" width="88">
@@ -373,7 +373,7 @@ In the browser preview there is no shell. Vite proxies the page at the mock gate
 
 ## Languages
 
-Strings live in `src/i18n/en.ts`. The same keys exist in `src/i18n/pt-BR.ts` and `src/i18n/zh-CN.ts`. English is the source catalog and the fallback. The app starts in Brazilian Portuguese when the device language is `pt` and in Simplified Chinese when it is `zh`, and any of the three can be chosen in Settings. This README has a [Portuguese edition](README.pt-BR.md).
+Strings live in `src/i18n/en.ts`. The same keys exist in `src/i18n/pt-BR.ts` and `src/i18n/zh-CN.ts`. English is the source catalog and the fallback. The app starts in Brazilian Portuguese when the device language is `pt` and in Simplified Chinese when it is `zh`, and any of the three can be chosen in Settings. This README also has [Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md) editions.
 
 ## Contributing
 
