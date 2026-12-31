@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { EXAMPLE_SERVER_URL } from "../config";
-import type { Locale, MessageKey } from "../i18n";
+import { LANGUAGES, languageName, type Locale, type MessageKey } from "../i18n";
 import { Modal } from "./modal";
 import { ProviderConnection } from "./provider-connection";
 import {
@@ -136,12 +136,7 @@ export function Settings(props: {
     shortcuts: t("shortcuts.title"),
   };
   const update = updateNote(t, props.updater?.phase);
-  const languageLabel =
-    props.locale === "pt-BR"
-      ? t("settings.langPt")
-      : props.locale === "zh-CN"
-        ? t("settings.langZh")
-        : t("settings.langEn");
+  const languageLabel = languageName(props.locale);
   const themeLabel =
     theme === "light"
       ? t("settings.themeLight")
@@ -215,19 +210,20 @@ export function Settings(props: {
   } else if (section === "general") {
     content = (
       <div className="settings-page" data-testid="settings-general">
-        <div className="field">
-          <span id="settings-language">{t("onboarding.language")}</span>
-          <Segmented
-            labelledBy="settings-language"
+        <label>
+          {t("onboarding.language")}
+          <select
+            data-testid="settings-language"
             value={props.locale}
-            options={[
-              { value: "pt-BR", label: t("settings.langPt") },
-              { value: "en", label: t("settings.langEn") },
-              { value: "zh-CN", label: t("settings.langZh") },
-            ]}
-            onChange={(value) => props.setLocale(value as Locale)}
-          />
-        </div>
+            onChange={(event) => props.setLocale(event.target.value as Locale)}
+          >
+            {LANGUAGES.map(({ locale, name }) => (
+              <option key={locale} value={locale} lang={locale}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="field">
           <span id="settings-theme-label">{t("settings.theme")}</span>
           <Segmented

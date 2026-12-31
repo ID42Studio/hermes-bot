@@ -1935,7 +1935,7 @@ try {
   await evaluate(
     cdp,
     sessionId,
-    "document.querySelector('.modal .segmented button[data-value=\"pt-BR\"]').click()",
+    "(() => { const select = document.querySelector('[data-testid=settings-language]'); select.value = 'pt-BR'; select.dispatchEvent(new Event('change', { bubbles: true })); })()",
   );
   await waitFor(
     cdp,

@@ -7,7 +7,7 @@
 - [ ] `npm test`
 - [ ] `npm run typecheck`
 - [ ] `npm run lint`
-- [ ] UI strings went through `src/i18n` (English, pt-BR and zh-CN)
+- [ ] UI strings went through `src/i18n` (English and every other catalog)
 
 ## Screenshots
 

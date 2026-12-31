@@ -21,7 +21,7 @@ import {
   strongerVisual,
   type AvatarVisual,
 } from "../bots/avatar-state";
-import type { MessageKey } from "../i18n";
+import { inSentence, type MessageKey } from "../i18n";
 import { LIVE_STATUS_MS, prefersReducedMotion } from "./avatar-motion";
 import { BotAvatar } from "./bot-avatar";
 
@@ -172,7 +172,7 @@ function lastStateLine(
   locale: string,
   visual: AvatarVisual,
 ): string {
-  const label = t(AVATAR_LABEL_KEY[visual]).toLocaleLowerCase(locale);
+  const label = inSentence(t(AVATAR_LABEL_KEY[visual]), locale);
   return t("avatar.lastState").replace("{state}", label);
 }
 

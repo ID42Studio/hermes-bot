@@ -4,7 +4,7 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startMock } from "../../mock/gateway.mjs";
 import { App } from "./App";
 import { installOverlayEscape, resetOverlayState } from "./overlays";
@@ -145,6 +145,17 @@ describe("App against the mock gateway", () => {
     await type(select, "zh-CN");
     expect(text()).toContain("登录 Hermes");
     expect(document.documentElement.lang).toBe("zh-CN");
+  });
+
+  it("loads a language on demand and keeps the last one picked", async () => {
+    const select = host.querySelector<HTMLSelectElement>("details.advanced select");
+    if (!select) throw new Error("missing language select");
+    await type(select, "de");
+    await type(select, "ja");
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe("ja"));
+    expect(text()).toContain("Hermes にサインイン");
+    await type(select, "en");
+    expect(document.documentElement.lang).toBe("en");
   });
 
   it("offers Hermes Cloud on the sign-in card and keeps that path in the installed app", async () => {

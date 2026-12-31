@@ -8,6 +8,7 @@ import { installRotationBlur, markAndroidDevice } from "./ui/pointer";
 import "./ui/styles.css";
 import { applyTheme, readTheme, watchSystemBars } from "./ui/theme";
 import { installWindowFrame } from "./ui/window-frame";
+import { loadLocale, localeReady, readLocale } from "./i18n";
 import { runSmokeIfRequested } from "./smoke";
 
 installWindowFrame();
@@ -19,13 +20,20 @@ installRotationBlur();
 applyTheme(readTheme());
 watchSystemBars();
 
-const root = document.getElementById("root");
-if (root) {
+function render(): void {
+  const root = document.getElementById("root");
+  if (!root) return;
   createRoot(root).render(
     <StrictMode>
       <Root />
     </StrictMode>,
   );
 }
+
+// A language outside the main bundle is loaded first, so the app does not open
+// in English and then change. If it cannot load, English is what shows.
+const locale = readLocale();
+if (localeReady(locale)) render();
+else void loadLocale(locale).then(render, render);
 
 void runSmokeIfRequested();

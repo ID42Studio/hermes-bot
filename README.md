@@ -89,7 +89,7 @@ The account footer names the open connection or gateway. The account menu lists 
 - Previews for PDF, HTML, and other files the bot produces. HTML is served from its own origin so its scripts can run.
 - Search in the open chat, and a Needs you list for approvals, questions, secrets, and failed schedules.
 - System notifications, which Settings can turn off.
-- Light, dark, or match the system. English, Brazilian Portuguese and Simplified Chinese.
+- Light, dark, or match the system. English, Brazilian Portuguese, Spanish, French, German, Russian, Japanese, and Simplified and Traditional Chinese.
 - A tray icon (desktop) that shows the busiest bot's avatar while it works, and a Recent bots menu with each bot's state.
 - About Hermes Bot, a section of Settings, with the app version, the platform, the gateway version and a "Copy details" report for issues. The About row in Settings says when a new version is waiting.
 - Automatic updates on the desktop. A card in the sidebar offers a new version, and Settings > About Hermes Bot has Check for updates. On Android the same card downloads the new APK, and you confirm the install.
@@ -251,7 +251,7 @@ To try the interface on its own, use the browser preview in [Development](#devel
 | Provider key, main model | Settings > Model and gateways. Saved on the gateway, not on the device.                                                                                                                                                                                                                                     |
 | Connectors, logins, MCP  | Edit bot > Access, per bot. Saved on the gateway. Accounts, passwords and tokens never come back to the app.                                                                                                                                                                                                |
 | Hermes Cloud tokens      | The same keychain entry as the password. Settings shows the dashboard address and Sign in again.                                                                                                                                                                                                            |
-| Language                 | English, Brazilian Portuguese when the device language is `pt`, or Simplified Chinese when it is `zh`. Settings overrides it. The choice stays on the device.                                                                                                                                               |
+| Language                 | The first device language the app has, or English. Settings overrides it. The choice stays on the device.                                                                                                                                                                                                   |
 | Appearance               | Match system, light, or dark.                                                                                                                                                                                                                                                                               |
 | Notifications            | Settings. Approvals, questions, and failed schedules, when another bot is open or the window is in the background.                                                                                                                                                                                          |
 | Diagnostic log           | Settings, or `HERMES_BOT_DEBUG=1`. The file records method names and error codes, and Settings shows its path.                                                                                                                                                                                              |
@@ -360,20 +360,20 @@ In the browser preview there is no shell. Vite proxies the page at the mock gate
 
 ## Project structure
 
-| Path                | What it is                                                          |
-| ------------------- | ------------------------------------------------------------------- |
-| `src/`              | React UI, protocol client, and i18n catalogs                        |
-| `src/i18n/`         | English source catalog, Brazilian Portuguese and Simplified Chinese |
-| `src-tauri/`        | Tauri shell, keychain, gateway connection, HTML preview origin      |
-| `mock/`             | Local gateway used by tests and the browser preview                 |
-| `scripts/`          | Linux and Android builds, screenshot driver, release packaging      |
-| `docs/readme/`      | Screenshots in this README                                          |
-| `docs/screenshots/` | Further UI captures                                                 |
-| `docs/RELEASING.md` | How a version tag becomes a GitHub Release                          |
+| Path                | What it is                                                     |
+| ------------------- | -------------------------------------------------------------- |
+| `src/`              | React UI, protocol client, and i18n catalogs                   |
+| `src/i18n/`         | English source catalog and the eight translations              |
+| `src-tauri/`        | Tauri shell, keychain, gateway connection, HTML preview origin |
+| `mock/`             | Local gateway used by tests and the browser preview            |
+| `scripts/`          | Linux and Android builds, screenshot driver, release packaging |
+| `docs/readme/`      | Screenshots in this README                                     |
+| `docs/screenshots/` | Further UI captures                                            |
+| `docs/RELEASING.md` | How a version tag becomes a GitHub Release                     |
 
 ## Languages
 
-Strings live in `src/i18n/en.ts`. The same keys exist in `src/i18n/pt-BR.ts` and `src/i18n/zh-CN.ts`. English is the source catalog and the fallback. The app starts in Brazilian Portuguese when the device language is `pt` and in Simplified Chinese when it is `zh`, and any of the three can be chosen in Settings. This README also has [Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md) editions.
+Strings live in `src/i18n/en.ts`, the source catalog and the fallback. Each translation has the same keys in its own file: Brazilian Portuguese (`pt-BR.ts`), Spanish (`es.ts`), French (`fr.ts`), German (`de.ts`), Russian (`ru.ts`), Japanese (`ja.ts`), Simplified Chinese (`zh-CN.ts`) and Traditional Chinese (`zh-TW.ts`). The app starts in the first language of the device that it has, or in English, and any of them can be chosen in Settings. This README also has [Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md) editions.
 
 ## Contributing
 
