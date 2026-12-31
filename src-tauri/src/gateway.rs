@@ -79,6 +79,49 @@ async fn read_capped(mut response: reqwest::Response, limit: usize) -> Result<Ve
     }
 }
 
+/// How long the gateway may take to answer a read.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// A change may do slow work before it answers: test an MCP server, write a
+/// provider's keys, rename a bot.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(180);
+/// A transcript, a reply read aloud, or an attachment on a slow link.
+const LONG_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// "Run now" on a scheduled job answers only when the job ends.
+const JOB_TIMEOUT: Duration = Duration::from_secs(3600);
+
+/// The whole call, from the first byte sent to the last one read, has to end by
+/// then. Without it a gateway that stops answering leaves the screen waiting.
+fn api_timeout(method: &reqwest::Method, path: &str) -> Duration {
+    let bare = path.split('?').next().unwrap_or(path);
+    if bare.starts_with("/api/audio/") {
+        LONG_TIMEOUT
+    } else if bare.starts_with("/api/cron/jobs/") && bare.ends_with("/trigger") {
+        JOB_TIMEOUT
+    } else if *method == reqwest::Method::GET {
+        READ_TIMEOUT
+    } else {
+        WRITE_TIMEOUT
+    }
+}
+
+/// Tests wait for the short limit instead.
+fn deadline(limit: Duration) -> Duration {
+    if cfg!(test) {
+        STEP_TIMEOUT
+    } else {
+        limit
+    }
+}
+
+fn transport_failure(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        "network|The gateway did not answer in time".into()
+    } else {
+        format!("network|{error}")
+    }
+}
+
 pub struct Gateway {
     /// `(oauth, client)`. OAuth uses a jar with no cookies so a leftover
     /// password session is not sent beside the bearer token.
@@ -621,6 +664,7 @@ impl Gateway {
             let client = reqwest::Client::builder()
                 .cookie_store(!oauth)
                 .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(STEP_TIMEOUT)
                 .build()
                 .map_err(|error| format!("network|{error}"))?;
             *slot = Some((oauth, client));
@@ -847,9 +891,10 @@ async fn patch_profile(
         .request(method, url)
         .headers(session_headers(login))
         .json(&body)
+        .timeout(deadline(WRITE_TIMEOUT))
         .send()
         .await
-        .map_err(|error| format!("network|{error}"))
+        .map_err(transport_failure)
 }
 
 /// Percent-decode one path segment. `None` for a malformed escape or bytes
@@ -966,14 +1011,15 @@ async fn send_api(
 ) -> Result<reqwest::Response, String> {
     let url = reqwest::Url::parse(&format!("{}{}", login.api_base(), path))
         .map_err(|error| format!("invalid_url|{error}"))?;
-    let mut request = client.request(method, url).headers(session_headers(login));
+    let limit = api_timeout(&method, path);
+    let mut request = client
+        .request(method, url)
+        .headers(session_headers(login))
+        .timeout(deadline(limit));
     if let Some(body) = body {
         request = request.json(&body);
     }
-    request
-        .send()
-        .await
-        .map_err(|error| format!("network|{error}"))
+    request.send().await.map_err(transport_failure)
 }
 
 fn refuse_profile(profile: &str) -> Result<(), String> {
@@ -1008,10 +1054,7 @@ fn safe_filename(name: &str) -> String {
 
 async fn json_body(response: reqwest::Response) -> Result<serde_json::Value, String> {
     let status = response.status().as_u16();
-    let text = response
-        .text()
-        .await
-        .map_err(|error| format!("network|{error}"))?;
+    let text = response.text().await.map_err(transport_failure)?;
     let body: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
     if (200..300).contains(&status) {
         return Ok(body);
@@ -1114,9 +1157,10 @@ async fn get_cron(
     client
         .get(url)
         .headers(session_headers(login))
+        .timeout(deadline(READ_TIMEOUT))
         .send()
         .await
-        .map_err(|error| format!("network|{error}"))
+        .map_err(transport_failure)
 }
 
 async fn post_file(
@@ -1151,9 +1195,10 @@ async fn post_file(
         .post(url)
         .headers(headers)
         .body(body)
+        .timeout(deadline(LONG_TIMEOUT))
         .send()
         .await
-        .map_err(|error| format!("network|{error}"))
+        .map_err(transport_failure)
 }
 
 async fn post_image(
@@ -1172,9 +1217,10 @@ async fn post_image(
         .post(url)
         .headers(session_headers(login))
         .json(&serde_json::json!({ "data_url": data_url, "filename": safe_filename(filename) }))
+        .timeout(deadline(LONG_TIMEOUT))
         .send()
         .await
-        .map_err(|error| format!("network|{error}"))
+        .map_err(transport_failure)
 }
 
 fn uuid_boundary() -> String {
@@ -1201,12 +1247,13 @@ async fn download_file(
             query.append_pair("profile", profile);
         }
     }
-    client
-        .get(url)
-        .headers(session_headers(login))
-        .send()
-        .await
-        .map_err(|error| format!("network|{error}"))
+    // Only the answer's start: `read_capped` times the body piece by piece, so a
+    // slow link still finishes a large file.
+    let answer = client.get(url).headers(session_headers(login)).send();
+    match tokio::time::timeout(deadline(READ_TIMEOUT), answer).await {
+        Ok(answer) => answer.map_err(transport_failure),
+        Err(_) => Err("network|The gateway did not answer in time".into()),
+    }
 }
 
 fn session_headers(login: &Login) -> reqwest::header::HeaderMap {
@@ -1700,6 +1747,78 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(10), steps)
             .await
             .expect("each step ends on its own");
+    }
+
+    #[tokio::test]
+    async fn a_gateway_that_goes_silent_ends_every_call() {
+        // Accepts and reads, then says nothing.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                held.push(socket);
+            }
+        });
+        let client = reqwest::Client::new();
+        let login = Login {
+            server_url: format!("http://{address}"),
+            ..Login::default()
+        };
+        let get = reqwest::Method::GET;
+        let (api, cron, rename, file, image, download) = tokio::join!(
+            send_api(&client, &login, get, "/api/status", None),
+            get_cron(&client, &login, "default"),
+            patch_profile(&client, &login, "old", "new"),
+            post_file(&client, &login, "default", "a.txt", b"hi"),
+            post_image(&client, &login, "default", "a.png", "data:,"),
+            download_file(&client, &login, "/a.txt", "default"),
+        );
+        for (name, answer) in [
+            ("api", api),
+            ("cron", cron),
+            ("rename", rename),
+            ("file", file),
+            ("image", image),
+            ("download", download),
+        ] {
+            let error = answer.unwrap_err();
+            assert_eq!(
+                error, "network|The gateway did not answer in time",
+                "{name}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_stops_midway_ends_too() {
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n".to_string();
+        let login = Login {
+            server_url: serve_once(head, b"{".to_vec(), 1).await,
+            ..Login::default()
+        };
+        let client = reqwest::Client::new();
+        let get = reqwest::Method::GET;
+        let response = send_api(&client, &login, get, "/api/status", None)
+            .await
+            .unwrap();
+        let error = json_body(response).await.unwrap_err();
+        assert_eq!(error, "network|The gateway did not answer in time");
+    }
+
+    #[test]
+    fn slow_work_gets_more_time_than_a_read() {
+        let (get, post) = (reqwest::Method::GET, reqwest::Method::POST);
+        assert_eq!(api_timeout(&get, "/api/profiles"), READ_TIMEOUT);
+        assert_eq!(
+            api_timeout(&post, "/api/mcp/servers/files/test"),
+            WRITE_TIMEOUT
+        );
+        assert_eq!(api_timeout(&post, "/api/audio/transcribe"), LONG_TIMEOUT);
+        assert_eq!(
+            api_timeout(&post, "/api/cron/jobs/daily/trigger?profile=default"),
+            JOB_TIMEOUT
+        );
     }
 
     /// Answers one request with `head`, then `body` as many times as asked.
