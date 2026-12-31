@@ -925,7 +925,7 @@ export const en = {
   "connections.add": "New connection",
   "connections.title": "Connections",
   "connections.note":
-    "Each connection is a Hermes host with its own sign-in. The gateways of a host are listed in Settings › Gateway.",
+    "Each connection is a Hermes host with its own sign-in. The gateways of a host are listed in Settings › Model and gateways.",
   "connections.saved": "Saved connections",
   "connections.name": "Name",
   "connections.color": "Color",

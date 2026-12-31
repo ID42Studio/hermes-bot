@@ -932,7 +932,7 @@ export const ptBR = {
   "connections.add": "Nova conexão",
   "connections.title": "Conexões",
   "connections.note":
-    "Cada conexão é um host Hermes com login próprio. Os gateways de um host ficam em Ajustes › Gateway.",
+    "Cada conexão é um host Hermes com login próprio. Os gateways de um host ficam em Ajustes › Modelo e gateways.",
   "connections.saved": "Conexões salvas",
   "connections.name": "Nome",
   "connections.color": "Cor",

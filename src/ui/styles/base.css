@@ -82,6 +82,24 @@ button {
   margin: 0;
 }
 
+/* A window shorter than the card, such as the app's first size (1120×760): a
+   smaller mark and tighter spacing keep the sign-in button on screen. */
+@media (min-width: 801px) and (max-height: 880px) {
+  .onboarding {
+    padding-bottom: 16px;
+  }
+  .onboarding form {
+    --modal-pad: 20px;
+    gap: 10px;
+  }
+  .onboarding .wing {
+    width: 72px;
+  }
+  .onboarding h1 {
+    margin: 0;
+  }
+}
+
 .wing {
   width: 168px;
   height: auto;
