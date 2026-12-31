@@ -12,7 +12,7 @@ import { switchTargets, type SavedConnection } from "../connections";
 import { BotAvatar, SIDEBAR_AVATAR_PX } from "./bot-avatar";
 import { canFollowPointer, pointerFollow, prefersReducedMotion } from "./avatar-motion";
 import { GROUP_MAX_LENGTH, botGroup, groupRoster } from "../bots/groups";
-import type { MessageKey } from "../i18n";
+import { inSentence, type MessageKey } from "../i18n";
 import { GearIcon, PlusIcon } from "./icons";
 import { Modal, ModalHead } from "./modal";
 import {
@@ -45,7 +45,7 @@ function botStateText(
   const visual = props.visuals[profile.name] ?? "idle";
   const description = profile.description || profile.model || profile.name;
   const live = visual === "idle" ? description : props.t(AVATAR_ROW_KEY[visual]);
-  const label = props.t(AVATAR_LABEL_KEY[visual]).toLocaleLowerCase(props.locale);
+  const label = inSentence(props.t(AVATAR_LABEL_KEY[visual]), props.locale);
   return avatarRowText({
     connected: props.connected,
     visual,

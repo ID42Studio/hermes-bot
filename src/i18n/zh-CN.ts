@@ -41,9 +41,6 @@ export const zhCN = {
   "onboarding.insecureCloud":
     "此地址不是 https。登录过程和你的消息将以未加密方式传输，网络中的任何人都能读取。除非仪表盘运行在本设备或你信任的网络上，否则请使用 https。",
   "onboarding.language": "语言",
-  "settings.langEn": "English",
-  "settings.langPt": "Português (Brasil)",
-  "settings.langZh": "简体中文",
   "chat.placeholder": "给 {name} 一个任务",
   "chat.send": "发送",
   "chat.stop": "停止",

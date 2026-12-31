@@ -41,9 +41,6 @@ export const ptBR = {
   "onboarding.insecureCloud":
     "Este endereço não é https. O acesso e as mensagens vão sem criptografia, então qualquer pessoa na rede pode lê-los. Use https, a menos que o painel rode neste aparelho ou numa rede em que você confia.",
   "onboarding.language": "Idioma",
-  "settings.langEn": "English",
-  "settings.langPt": "Português (Brasil)",
-  "settings.langZh": "简体中文",
   "chat.placeholder": "Dê uma tarefa para {name}",
   "chat.send": "Enviar",
   "chat.stop": "Interromper",

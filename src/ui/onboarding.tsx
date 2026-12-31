@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { EXAMPLE_SERVER_URL } from "../config";
-import type { Locale, MessageKey } from "../i18n";
+import { LANGUAGES, type Locale, type MessageKey } from "../i18n";
 import { LockedFields, PendingButton, PendingNote, useSlowFlag } from "./pending-action";
 import { bannerText, Wing } from "./app-shared";
 import { InsecureServerNote } from "./insecure-server-note";
@@ -198,9 +198,11 @@ export function Onboarding(props: {
                 value={props.locale}
                 onChange={(event) => props.setLocale(event.target.value as Locale)}
               >
-                <option value="en">{props.t("settings.langEn")}</option>
-                <option value="pt-BR">{props.t("settings.langPt")}</option>
-                <option value="zh-CN">{props.t("settings.langZh")}</option>
+                {LANGUAGES.map(({ locale, name }) => (
+                  <option key={locale} value={locale} lang={locale}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="check">

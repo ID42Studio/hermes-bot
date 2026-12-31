@@ -39,9 +39,6 @@ export const en = {
   "onboarding.insecureCloud":
     "This address is not https. The sign-in and your messages will travel unencrypted, so anyone on the network can read them. Use https unless the dashboard runs on this device or on a network you trust.",
   "onboarding.language": "Language",
-  "settings.langEn": "English",
-  "settings.langPt": "Português (Brasil)",
-  "settings.langZh": "简体中文",
   "chat.placeholder": "Give {name} a task",
   "chat.send": "Send",
   "chat.stop": "Stop",

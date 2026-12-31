@@ -46,7 +46,7 @@ import {
 import type { ChatFile } from "../files/refs";
 import { applyTaskEvent, emptyBoard, parseTodos } from "../tasks/model";
 import { logRequestFailure } from "../debug";
-import { readLocale, storeLocale, type Locale } from "../i18n";
+import { loadLocale, localeReady, readLocale, storeLocale, type Locale } from "../i18n";
 import { useBotActions } from "./useBotActions";
 import { useBotSettings } from "./useBotSettings";
 import { useDebugLog } from "./useDebugLog";
@@ -324,9 +324,18 @@ export function useChat() {
     return () => window.clearInterval(timer);
   }, [status, streaming]);
 
+  /** The last language picked. A slower load of an earlier pick must not replace it. */
+  const pickedLocaleRef = useRef<Locale | null>(null);
   const setLocale = useCallback((next: Locale) => {
-    storeLocale(next);
-    setLocaleState(next);
+    pickedLocaleRef.current = next;
+    const apply = () => {
+      if (pickedLocaleRef.current !== next) return;
+      storeLocale(next);
+      setLocaleState(next);
+    };
+    if (localeReady(next)) apply();
+    // A catalog that cannot load leaves the app in the language it is in.
+    else void loadLocale(next).then(apply, () => undefined);
   }, []);
 
   const applySnapshot = useCallback((snapshot: SessionSnapshot) => {

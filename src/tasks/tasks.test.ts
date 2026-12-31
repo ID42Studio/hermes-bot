@@ -58,6 +58,14 @@ describe("schedule phrases", () => {
     expect(humanizeSchedule("0 9 * * 1", "en")).toBe("Every Monday at 09:00");
     expect(humanizeSchedule("0 9 * * 1-5", "zh-CN")).toBe("工作日 09:00");
     expect(humanizeSchedule("0 9 1 * *", "zh-CN")).toBe("每月 1 日 09:00");
+    expect(humanizeSchedule("0 9 * * 0", "pt-BR")).toBe("Todo domingo às 09:00");
+    expect(humanizeSchedule("0 9 * * 1", "es")).toBe("Todos los lunes a las 09:00");
+    expect(humanizeSchedule("every 2h", "fr")).toBe("Toutes les 2 heures");
+    expect(humanizeSchedule("0 9 1 * *", "de")).toBe("Am 1. jedes Monats um 09:00");
+    expect(humanizeSchedule("0 9 * * 3", "ru")).toBe("Каждую среду в 09:00");
+    expect(humanizeSchedule("0 9 * * 1-5", "ja")).toBe("平日 09:00");
+    expect(humanizeSchedule("0 9 * * 5", "zh-TW")).toBe("每週五 09:00");
+    expect(humanizeSchedule("0 9 * * 9", "es")).toBe("0 9 * * 9");
   });
 });
 

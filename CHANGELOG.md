@@ -7,9 +7,12 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 ### Added
 
 - On Android the app looks for a new version, as the desktop app does. The menu button gets a dot, and the bot list offers the download. You still confirm the install yourself.
+- The app speaks six more languages: Spanish, French, German, Russian, Japanese and Traditional Chinese. It starts in the first language of the device that it has, and Settings and the sign-in form list them all. No native speaker has reviewed the new texts yet.
 
 ### Changed
 
+- The language is a list in Settings, because nine names no longer fit side by side.
+- A device set to Traditional Chinese starts in it. Before, it started in Simplified Chinese.
 - The app loads less code when it opens: Settings, Edit bot and the room settings load right after.
 
 ## [0.18.8] - 2026-12-30

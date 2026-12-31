@@ -36,4 +36,4 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 The browser preview talks only to the mock gateway. Sign in with user `demo` and password `demo`.
 
-UI strings belong in `src/i18n/en.ts`. Add the same key to `src/i18n/pt-BR.ts` and `src/i18n/zh-CN.ts`. English is the source catalog and the fallback.
+UI strings belong in `src/i18n/en.ts`. Add the same key to every other catalog in `src/i18n/`: `pt-BR.ts`, `es.ts`, `fr.ts`, `de.ts`, `ru.ts`, `ja.ts`, `zh-CN.ts` and `zh-TW.ts`. The typecheck fails when one is missing. English is the source catalog and the fallback.
