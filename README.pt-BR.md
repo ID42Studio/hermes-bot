@@ -1,4 +1,4 @@
-[English](README.md) · [Português (Brasil)](README.pt-BR.md)
+[English](README.md) · [Português (Brasil)](README.pt-BR.md) · [简体中文](README.zh-CN.md)
 
 <p align="center">
   <img src="src-tauri/icons/icon.png" alt="Hermes Bot" width="88">
@@ -373,7 +373,7 @@ No preview do navegador não há shell. O Vite encaminha a página ao gateway de
 
 ## Idiomas
 
-As strings ficam em `src/i18n/en.ts`. As mesmas chaves existem em `src/i18n/pt-BR.ts` e `src/i18n/zh-CN.ts`. O inglês é o catálogo fonte e o recurso de reserva. O app começa em português do Brasil quando o idioma do aparelho é `pt` e em chinês simplificado quando é `zh`, e qualquer um dos três pode ser escolhido em Ajustes. Este README tem uma [edição em inglês](README.md).
+As strings ficam em `src/i18n/en.ts`. As mesmas chaves existem em `src/i18n/pt-BR.ts` e `src/i18n/zh-CN.ts`. O inglês é o catálogo fonte e o recurso de reserva. O app começa em português do Brasil quando o idioma do aparelho é `pt` e em chinês simplificado quando é `zh`, e qualquer um dos três pode ser escolhido em Ajustes. Este README também tem edições em [inglês](README.md) e em [chinês simplificado](README.zh-CN.md).
 
 ## Como contribuir
 

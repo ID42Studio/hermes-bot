@@ -84,7 +84,7 @@ Getting them needs a paid Apple Developer Program membership. Only the Account H
 3. In App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys, generate a key with the Developer role. Download the `.p8` (Apple lets you download it only once) and note the Key ID and the Issuer ID shown above the list.
 4. Add the five secrets in GitHub (Settings → Secrets and variables → Actions → New repository secret). Delete the local `.p12` and `.p8` copies once they are stored somewhere safe.
 
-The next tag is then signed. Check that run's macOS job: "Notarize the disk image" should end with `source=Notarized Developer ID`. After that, update the Gatekeeper steps under Install in both READMEs.
+The next tag is then signed. Check that run's macOS job: "Notarize the disk image" should end with `source=Notarized Developer ID`. After that, update the Gatekeeper steps under Install in all three READMEs.
 
 ## Automatic updates
 
