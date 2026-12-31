@@ -292,3 +292,13 @@ export function SpeakerIcon() {
     </Glyph>
   );
 }
+
+export function EyeIcon(props: { crossed: boolean }) {
+  return (
+    <Glyph>
+      <path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" />
+      <circle cx="12" cy="12" r="3" />
+      {props.crossed ? <path d="m3 3 18 18" /> : null}
+    </Glyph>
+  );
+}

@@ -213,6 +213,8 @@ export const ru: Record<MessageKey, string> = {
   "secret.send": "Отправить",
   "secret.decline": "Отказаться",
   "secret.failed": "Не удалось отправить.",
+  "secret.showField": "Показать: {field}",
+  "secret.hideField": "Скрыть: {field}",
   "vault.save.title": "Сохранить эти данные входа",
   "vault.save.lead":
     "Пароль попадёт в хранилище шлюза для этого сайта. В этот чат он не записывается.",
@@ -262,6 +264,8 @@ export const ru: Record<MessageKey, string> = {
   "passwords.site": "Сайт",
   "passwords.sitePlaceholder": "github.com",
   "passwords.siteNote": "Данные подставляются только на этом точном адресе.",
+  "passwords.siteSavedAs":
+    "Будет сохранено как {origin} и подставлено только на этом точном адресе.",
   "passwords.label": "Имя",
   "passwords.labelPlaceholder": "напр., рабочий аккаунт GitHub",
   "passwords.identifierType": "Способ входа",

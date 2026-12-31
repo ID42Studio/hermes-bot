@@ -217,6 +217,8 @@ export const fr: Record<MessageKey, string> = {
   "secret.send": "Envoyer",
   "secret.decline": "Refuser",
   "secret.failed": "L'envoi a échoué.",
+  "secret.showField": "Afficher : {field}",
+  "secret.hideField": "Masquer : {field}",
   "vault.save.title": "Enregistrer cet identifiant",
   "vault.save.lead":
     "Le mot de passe va dans le coffre du gateway pour ce site. Il n'est pas écrit dans cette discussion.",
@@ -267,6 +269,8 @@ export const fr: Record<MessageKey, string> = {
   "passwords.site": "Site",
   "passwords.sitePlaceholder": "github.com",
   "passwords.siteNote": "L'identifiant n'est rempli que sur cette adresse exacte.",
+  "passwords.siteSavedAs":
+    "L'identifiant sera enregistré pour {origin} et ne sera rempli que sur cette adresse exacte.",
   "passwords.label": "Nom",
   "passwords.labelPlaceholder": "p. ex. compte GitHub professionnel",
   "passwords.identifierType": "Se connecter avec",

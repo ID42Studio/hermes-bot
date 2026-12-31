@@ -5,6 +5,7 @@ import { ConfirmDialog } from "./dialogs";
 import { AccessSection, IntegrationRow, LetterMark, type StatusTone } from "./integration-row";
 import type { MenuItem } from "./menu";
 import { openExternal } from "./open-external";
+import { SecretInput } from "./secret-input";
 import {
   createBody,
   draftFromServer,
@@ -399,17 +400,18 @@ export function McpServers(props: {
                     })
                   }
                 />
-                <input
+                <SecretInput
+                  // Rows move up when one is removed: a shown value must not pass that on.
+                  key={`${index}-${row.key}`}
+                  t={t}
+                  name={t("mcp.envValue")}
                   value={row.value}
-                  type="password"
-                  aria-label={t("mcp.envValue")}
                   placeholder={
                     editing.original && editing.original.env[row.key] !== undefined
                       ? t("mcp.retype")
                       : t("mcp.envValue")
                   }
                   data-testid={`mcp-env-value-${index}`}
-                  autoComplete="off"
                   onChange={(event) =>
                     patch({
                       env: editing.draft.env.map((item, at) =>
@@ -472,11 +474,11 @@ export function McpServers(props: {
           {editing.draft.auth === "header" ? (
             <label>
               {t("mcp.token")}
-              <input
+              <SecretInput
+                t={t}
+                name={t("mcp.token")}
                 value={editing.draft.token}
-                type="password"
                 data-testid="mcp-token"
-                autoComplete="off"
                 placeholder={editing.original?.auth === "header" ? t("mcp.retype") : ""}
                 onChange={(event) => patch({ token: event.target.value })}
               />

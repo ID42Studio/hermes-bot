@@ -128,9 +128,25 @@ describe("Passwords & Logins", () => {
     await submit("passwords-form");
     expect(get("passwords-form-error").textContent).toContain("github.com");
 
+    await type("passwords-origin", "gitlab");
+    await submit("passwords-form");
+    expect(get("passwords-form-error").textContent).toContain("github.com");
+    expect(get("passwords-site-note").textContent).not.toContain("https://");
+
     await type("passwords-origin", "gitlab.com/users/sign_in");
+    expect(get("passwords-site-note").textContent).toContain("https://gitlab.com ");
     await type("passwords-identifier", "me@example.com");
     await type("passwords-password", "hunter2-secret");
+    const password = get("passwords-password") as HTMLInputElement;
+    const eye = () => password.parentElement!.querySelector("button")!;
+    expect(password.type).toBe("password");
+    expect(eye().getAttribute("aria-label")).toBe("Show Password");
+    await click(eye());
+    expect(password.type).toBe("text");
+    expect(password.value).toBe("hunter2-secret");
+    expect(eye().getAttribute("aria-label")).toBe("Hide Password");
+    await click(eye());
+    expect(password.type).toBe("password");
     await submit("passwords-form");
     await waitFor(() => listText().includes("me@example.com"), "the new login");
     const added = mock.state.vault.default.find((item) => item.origin === "https://gitlab.com");

@@ -127,6 +127,32 @@ select {
   padding: 10px 12px;
   background: var(--bg);
 }
+/* A password or key field, with the button that shows what was typed. */
+.secret-input {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+span.secret-input > input[type] {
+  padding-right: 44px;
+}
+.secret-input > button.ghost {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 42px;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  color: var(--text-muted);
+}
+.secret-input > button.ghost:hover {
+  background: transparent;
+  color: var(--text);
+}
+/* WebView2 draws its own button in password fields. */
+input::-ms-reveal {
+  display: none;
+}
 input::placeholder {
   color: var(--text-faint);
 }

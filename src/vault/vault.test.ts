@@ -95,6 +95,23 @@ describe("login form", () => {
     expect(normalizeOrigin("")).toBe("");
   });
 
+  it("refuses an address that no page can have", () => {
+    for (const typed of ["*.google.com", "https:///github.com", "github,com", "github.com."])
+      expect(normalizeOrigin(typed), typed).toBe("");
+  });
+
+  it("takes a single word only with a scheme or a port", () => {
+    expect(normalizeOrigin("gmail")).toBe("");
+    expect(normalizeOrigin("gmail/inbox.html")).toBe("");
+    expect(normalizeOrigin("localhost")).toBe("https://localhost");
+    expect(normalizeOrigin("http://nas/login")).toBe("http://nas");
+    expect(normalizeOrigin("nas:8123")).toBe("https://nas:8123");
+    expect(normalizeOrigin("192.168.0.10")).toBe("https://192.168.0.10");
+    expect(normalizeOrigin("http://[::1]:9000/")).toBe("http://[::1]:9000");
+    expect(normalizeOrigin("bücher.de")).toBe("https://xn--bcher-kva.de");
+    expect(normalizeOrigin("my_app.local")).toBe("https://my_app.local");
+  });
+
   it("asks for a password only when adding", () => {
     const form = { ...EMPTY_LOGIN, origin: "github.com", identifier: "me" };
     expect(loginProblem({ ...EMPTY_LOGIN }, false)).toBe("origin");

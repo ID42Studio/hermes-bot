@@ -8,6 +8,7 @@ import { isAuthFailure } from "../protocol/failure";
 import { named } from "./gateways-ui";
 import { SavedConnectionCards } from "./connections-ui";
 import type { SavedConnection } from "../connections";
+import { SecretInput } from "./secret-input";
 
 export function Onboarding(props: {
   t: (key: MessageKey) => string;
@@ -180,10 +181,11 @@ export function Onboarding(props: {
               </label>
               <label>
                 {props.t("onboarding.password")}
-                <input
+                <SecretInput
+                  t={props.t}
+                  name={props.t("onboarding.password")}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  type="password"
                   autoComplete="current-password"
                   required
                 />
