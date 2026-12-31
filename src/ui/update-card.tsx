@@ -3,6 +3,7 @@ import { releaseNotesUrl } from "../about/info";
 import type { MessageKey } from "../i18n";
 import {
   installAsksPassword,
+  installsByHand,
   progressPercent,
   type UpdateFailure,
   type UpdatePhase,
@@ -46,6 +47,7 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
   let body: ReactNode;
   let actions: ReactNode = null;
   let dismissable = false;
+  const byHand = installsByHand(updater.package);
   const passwordNote = installAsksPassword(updater.package) ? (
     <small className="update-card-note" data-testid="update-password-note">
       {t("update.passwordNote")}
@@ -55,7 +57,7 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
     title = withVersion(t("update.availableTitle"), phase.version);
     body = (
       <>
-        <span>{t("update.availableBody")}</span>
+        <span>{t(byHand ? "update.availableBodyApk" : "update.availableBody")}</span>
         {passwordNote}
       </>
     );
@@ -68,7 +70,7 @@ export function UpdateCard(props: { t: T; updater: Updater }) {
           data-testid="update-install"
           onClick={updater.install}
         >
-          {t("update.install")}
+          {t(byHand ? "update.download" : "update.install")}
         </button>
         <button
           type="button"
@@ -225,7 +227,9 @@ export function UpdateStatus(props: { t: T; updater: Updater }) {
         data-testid="about-update-install"
         onClick={updater.install}
       >
-        {phase.kind === "available" ? t("update.install") : t("update.retry")}
+        {phase.kind === "available"
+          ? t(installsByHand(updater.package) ? "update.download" : "update.install")
+          : t("update.retry")}
       </button>
     );
   } else if (phase.kind === "ready") {

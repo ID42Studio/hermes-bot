@@ -64,6 +64,16 @@
 }
 .menu-button {
   display: none;
+  position: relative;
+}
+.menu-notice {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .transcript-wrap {
   position: relative;

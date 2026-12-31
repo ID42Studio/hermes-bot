@@ -13,6 +13,7 @@ import {
   FIRST_CHECK_DELAY_MS,
   installClosesApp,
   installPackage,
+  installsByHand,
   readSnooze,
   showUpdateCard,
   SNOOZE_MS,
@@ -147,12 +148,16 @@ export function useUpdater(
     const update = found.current;
     if (!update || busy.current) return;
     busy.current = true;
-    setPhase({ kind: "downloading", version: update.version, received: 0, total: null });
+    // The browser downloads an APK, so there is no progress to show here, and
+    // the version stays on offer until the new app is installed.
+    const byHand = installsByHand(pkg);
+    if (!byHand)
+      setPhase({ kind: "downloading", version: update.version, received: 0, total: null });
     update
       .install((received, total) =>
         setPhase({ kind: "downloading", version: update.version, received, total }),
       )
-      .then(() => setPhase({ kind: "ready", version: update.version }))
+      .then(() => setPhase({ kind: byHand ? "available" : "ready", version: update.version }))
       .catch((error: unknown) => {
         const detail = errorDetail(error);
         console.warn(`[hermes-bot] update install failed: ${detail}`);
@@ -167,7 +172,7 @@ export function useUpdater(
       .finally(() => {
         busy.current = false;
       });
-  }, []);
+  }, [pkg]);
 
   const install = useCallback(() => {
     if (installClosesApp(pkg) && (isBusy.current?.() ?? false)) setConfirm("install");

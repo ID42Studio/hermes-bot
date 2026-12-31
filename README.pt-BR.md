@@ -92,7 +92,7 @@ O rodapé da conta mostra a conexão ou o gateway aberto. O menu da conta lista 
 - Claro, escuro, ou seguir o sistema. Inglês, português do Brasil e chinês simplificado.
 - Um ícone na bandeja (desktop) que mostra o avatar do bot mais ocupado enquanto ele trabalha, e um menu de Bots recentes com o estado de cada um.
 - Sobre o Hermes Bot, uma seção dos Ajustes, com a versão do app, a plataforma, a versão do gateway e um relatório "Copiar detalhes" para abrir issues. A linha Sobre nos Ajustes avisa quando há versão nova esperando.
-- Atualização automática no desktop. Um cartão na barra lateral oferece a versão nova, e Ajustes > Sobre o Hermes Bot tem o botão para procurar atualizações. No Android, cada APK novo é instalado à mão.
+- Atualização automática no desktop. Um cartão na barra lateral oferece a versão nova, e Ajustes > Sobre o Hermes Bot tem o botão para procurar atualizações. No Android, o mesmo cartão baixa o APK novo, e você confirma a instalação.
 - Ajustes > Abrir no Hermes abre as páginas do próprio gateway para plugins, mensageria, política de segurança, servidor e backup.
 
 **Gateways e conexões**
@@ -222,7 +222,7 @@ Se ele sair porque falta o FUSE 2 (`libfuse.so.2`), instale `libfuse2` (no Ubunt
 
 **macOS.** Abra a imagem de disco e arraste o Hermes Bot para Aplicativos. A imagem não é assinada nem notarizada, então o Gatekeeper bloqueia a primeira abertura. No macOS 15 ou mais novo, tente abrir uma vez e depois escolha Abrir Mesmo Assim em Ajustes do Sistema > Privacidade e Segurança. Num macOS anterior, clique com o botão direito no app, escolha Abrir e depois Abrir de novo.
 
-**Atualizações.** O app de desktop procura versões novas sozinho e as oferece na barra lateral. Uma instalação `.deb` ou `.rpm` pede a senha de administrador. As versões 0.16.1 e anteriores não conseguem se atualizar: instale uma atual à mão uma vez. No Android, instale cada APK novo à mão.
+**Atualizações.** O app de desktop procura versões novas sozinho e as oferece na barra lateral. Uma instalação `.deb` ou `.rpm` pede a senha de administrador. As versões 0.16.1 e anteriores não conseguem se atualizar: instale uma atual à mão uma vez. No Android, o mesmo cartão abre o download do APK novo, e você abre o arquivo para instalar. As versões 0.18.8 e anteriores não procuram atualização.
 
 ## Primeiros passos
 

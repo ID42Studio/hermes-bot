@@ -13,7 +13,7 @@ export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 export const SNOOZE_MS = 24 * 60 * 60 * 1000;
 
 export type UpdatePhase =
-  /** The browser preview, Android, or a build without the update key. */
+  /** The browser preview, or a desktop build without the update key. */
   | { kind: "unsupported" }
   | { kind: "idle" }
   | { kind: "checking" }
@@ -77,7 +77,7 @@ export function classifyFailure(detail: string): UpdateFailure {
  * updated from the same kind of package, and the kinds differ in what the
  * person sees while it happens.
  */
-export type InstallPackage = "nsis" | "msi" | "deb" | "rpm" | "appimage" | "app" | "other";
+export type InstallPackage = "nsis" | "msi" | "deb" | "rpm" | "appimage" | "app" | "apk" | "other";
 
 export function installPackage(bundle: string | null | undefined): InstallPackage {
   switch (bundle) {
@@ -87,6 +87,7 @@ export function installPackage(bundle: string | null | undefined): InstallPackag
     case "rpm":
     case "appimage":
     case "app":
+    case "apk":
       return bundle;
     default:
       return "other";
@@ -101,6 +102,24 @@ export function installClosesApp(pkg: InstallPackage): boolean {
 /** A `.deb` or `.rpm` is installed through pkexec, which asks for an admin password. */
 export function installAsksPassword(pkg: InstallPackage): boolean {
   return pkg === "deb" || pkg === "rpm";
+}
+
+/** Android: the app opens the download, and the person installs the APK. */
+export function installsByHand(pkg: InstallPackage): boolean {
+  return pkg === "apk";
+}
+
+/** Whether `version` is newer than `installed`. A prerelease is older than its release. */
+export function isNewer(version: string, installed: string): boolean {
+  const parse = (text: string) => {
+    const match = /^(\d+)\.(\d+)\.(\d+)(-)?/.exec(text);
+    return match ? [+match[1]!, +match[2]!, +match[3]!, match[4] ? 0 : 1] : null;
+  };
+  const left = parse(version);
+  const right = parse(installed);
+  if (!left || !right) return false;
+  const index = left.findIndex((part, at) => part !== right[at]);
+  return index >= 0 && left[index]! > right[index]!;
 }
 
 export interface Snooze {

@@ -5,7 +5,7 @@
 //! `tauri dev`, a local build and a push to `main` have no updater. A release
 //! build adds the key with `--config` (see `scripts/updater-signing.mjs` and
 //! docs/RELEASING.md, "Automatic updates"). Android installs come from the APK
-//! and are not updated here.
+//! and are not updated here; `latest_release.rs` tells that app about a new one.
 
 /// Whether this build can update itself. The frontend asks once before it
 /// shows any update control.

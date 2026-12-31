@@ -3,6 +3,7 @@ mod debug_log;
 mod gateway;
 mod headers;
 mod keep_alive;
+mod latest_release;
 mod native_oauth;
 mod preview_server;
 mod secrets;
@@ -605,7 +606,8 @@ macro_rules! hermes_handler {
             pick_folder,
             save_download,
             preview_put,
-            move_task_to_back
+            move_task_to_back,
+            latest_release::latest_release_version
             $(, $extra)*
         ])
     };

@@ -7,6 +7,8 @@ import {
   installAsksPassword,
   installClosesApp,
   installPackage,
+  installsByHand,
+  isNewer,
   progressPercent,
   readSnooze,
   showUpdateCard,
@@ -78,6 +80,24 @@ describe("update policy", () => {
     expect(installAsksPassword("rpm")).toBe(true);
     expect(installAsksPassword("appimage")).toBe(false);
     expect(installAsksPassword("nsis")).toBe(false);
+  });
+
+  it("leaves only the Android install to the person", () => {
+    expect(installPackage("apk")).toBe("apk");
+    expect(installsByHand("apk")).toBe(true);
+    expect(installsByHand("deb")).toBe(false);
+    expect(installsByHand("other")).toBe(false);
+  });
+
+  it("compares versions by number, with a prerelease before its release", () => {
+    expect(isNewer("0.18.10", "0.18.9")).toBe(true);
+    expect(isNewer("0.19.0", "0.18.12")).toBe(true);
+    expect(isNewer("1.0.0", "0.99.99")).toBe(true);
+    expect(isNewer("0.18.8", "0.18.8")).toBe(false);
+    expect(isNewer("0.18.8", "0.19.0")).toBe(false);
+    expect(isNewer("0.19.0", "0.19.0-rc.1")).toBe(true);
+    expect(isNewer("0.19.0-rc.1", "0.19.0")).toBe(false);
+    expect(isNewer("latest", "0.18.8")).toBe(false);
   });
 
   it("sorts updater errors by what the person can do", () => {

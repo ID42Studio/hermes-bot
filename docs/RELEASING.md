@@ -88,7 +88,7 @@ The next tag is then signed. Check that run's macOS job: "Notarize the disk imag
 
 ## Automatic updates
 
-The desktop app (Linux, Windows and macOS) looks for a new version 20 seconds after it opens and then every six hours. When there is one, a card in the sidebar offers **Update**, **What's new** and **Later** (hides that version for a day). **Update** downloads the file, checks its signature, installs it and offers **Restart now**. About Hermes Bot has an **Updates** row with a **Check for updates** button. A check that fails, for example offline, says so only in About. Android is not covered: the APK is still installed by hand.
+The desktop app (Linux, Windows and macOS) looks for a new version 20 seconds after it opens and then every six hours. When there is one, a card in the sidebar offers **Update**, **What's new** and **Later** (hides that version for a day). **Update** downloads the file, checks its signature, installs it and offers **Restart now**. About Hermes Bot has an **Updates** row with a **Check for updates** button. A check that fails, for example offline, says so only in About. The Android app checks at the same times. It reads the version from `latest.json` (`src-tauri/src/latest_release.rs`), and its **Download** opens the APK of that release in the browser, so the APK keeps the name in the table above. A release without `latest.json` is not announced on Android. The person installs the file, and Android checks that its signing key matches the installed app.
 
 The app reads `https://github.com/ID42Studio/hermes-bot/releases/latest/download/latest.json`. GitHub serves that file from the newest stable release, so a prerelease (`vX.Y.Z-rc.1`) is never offered. The app installs the same kind of package it was installed from:
 
