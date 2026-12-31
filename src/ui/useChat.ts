@@ -82,6 +82,7 @@ import {
 import { stageBot, stageRoom, stageRoomMembers } from "../attach/stage";
 import { outgoingText, type ComposerDraft } from "../attach/model";
 import type { ChatFile } from "../files/refs";
+import { coalesce } from "../tasks/coalesce";
 import { fetchCronJobs, readTask, type TaskRead } from "../tasks/load";
 import {
   applyTaskEvent,
@@ -97,6 +98,7 @@ import {
   sameRoster,
   selectCronJobs,
   sessionIdsOf,
+  PANEL_REFRESH_GAP_MS,
   TASK_PANEL_POLL_MS,
   type TaskBoard,
 } from "../tasks/model";
@@ -647,6 +649,26 @@ export function useChat() {
     };
   }, [phase, tasksOpen, taskProfile, profiles.length, loadPanel, loadRoster, sessionForProfile]);
 
+  /**
+   * Reload the open Activity panel after an event. A reload takes many requests
+   * and a working subagent sends events all the time, so a burst shares one. A
+   * closed panel loads nothing: it loads when it opens.
+   */
+  const panelRefresh = useMemo(
+    () =>
+      coalesce(async () => {
+        const client = clientRef.current;
+        if (!client || !tasksOpenRef.current) return;
+        const name = taskProfileRef.current || profileRef.current;
+        await loadPanel(client, name, sessionForProfile(name));
+      }, PANEL_REFRESH_GAP_MS),
+    [loadPanel, sessionForProfile],
+  );
+  useEffect(() => () => panelRefresh.cancel(), [panelRefresh]);
+  const refreshPanel = useCallback(() => {
+    if (tasksOpenRef.current) panelRefresh.request();
+  }, [panelRefresh]);
+
   const rememberRoomLine = useCallback((id: string, events: RoomLogEvent[]) => {
     liveMarks.current.rooms[id] = roomMark(events.at(-1)?.seq);
     const line = roomPreview(events);
@@ -964,11 +986,7 @@ export function useChat() {
       noteWork: (event) => {
         setWorking((current) => applyWorkingEvent(current, event, ownersRef.current));
       },
-      cronChanged: () => {
-        const active = clientRef.current;
-        const owner = taskProfileRef.current || profileRef.current;
-        if (active && tasksOpenRef.current) void loadPanel(active, owner, sessionForProfile(owner));
-      },
+      cronChanged: refreshPanel,
       sessionsChanged: (event) => {
         if (sessionListAffects(event, profileRef.current)) setSessionListEpoch((n) => n + 1);
       },
@@ -977,19 +995,7 @@ export function useChat() {
         setBoard((current) =>
           applyTaskEvent(current, event, sessionRef.current, profileSessionsRef.current),
         );
-        const active = clientRef.current;
-        if (
-          active &&
-          (tasksOpenRef.current ||
-            event.payload?.kind === "process" ||
-            event.type.startsWith("subagent."))
-        ) {
-          void loadPanel(
-            active,
-            taskProfileRef.current || profileRef.current,
-            sessionForProfile(taskProfileRef.current || profileRef.current),
-          );
-        }
+        refreshPanel();
       },
       roomsChanged: (_ids, relevant) => {
         const active = clientRef.current;
@@ -1071,7 +1077,7 @@ export function useChat() {
       );
     });
     return client;
-  }, [applySnapshot, loadPanel, loadRoomLog, refreshRoomList, refreshRoomPreviews]);
+  }, [applySnapshot, loadRoomLog, refreshPanel, refreshRoomList, refreshRoomPreviews]);
 
   const afterAttach = useCallback(
     async (client: HermesClient) => {

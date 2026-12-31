@@ -414,6 +414,39 @@ describe("useChat against the mock gateway", () => {
     expect(chat().tasksOpen).toBe(false);
   });
 
+  it("reloads the panel once or twice for a burst of subagent events, and never closed", async () => {
+    await signIn();
+    await waitFor((chat) => !chat.historyPending, "history");
+    const session = chat().sessionId;
+    const burst = async () => {
+      await fetch(`${ORIGIN}/mock/calls?clear=1`);
+      for (let index = 0; index < 20; index += 1) {
+        await fetch(`${ORIGIN}/mock/inject`, {
+          method: "POST",
+          body: JSON.stringify({
+            session_id: session,
+            type: "subagent.progress",
+            payload: { subagent_id: "sub-9", goal: "Compare prices", status: "running" },
+          }),
+        });
+      }
+      await waitFor((chat) => chat.board.subagents.some((row) => row.id === "sub-9"), "the row");
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      });
+      const calls = (await (await fetch(`${ORIGIN}/mock/calls`)).json()) as { method: string }[];
+      // One per panel load, whatever number of chats it then asks about.
+      return calls.filter((call) => call.method === "cron.manage").length;
+    };
+
+    await run((chat) => chat.setTasksOpen(false));
+    expect(await burst()).toBe(0);
+    await run((chat) => chat.setTasksOpen(true));
+    const open = await burst();
+    expect(open).toBeGreaterThan(0);
+    expect(open).toBeLessThanOrEqual(3);
+  });
+
   it("reconnects after the gateway drops the socket", async () => {
     await signIn();
     await waitFor((chat) => !chat.historyPending, "history");

@@ -64,6 +64,8 @@ export interface TaskBoard {
 const TODO_STATUSES: readonly TodoStatus[] = ["pending", "in_progress", "completed", "cancelled"];
 
 export const TASK_PANEL_POLL_MS = 15_000;
+/** Least time between two panel reloads asked by events. */
+export const PANEL_REFRESH_GAP_MS = 1500;
 
 export function emptyBoard(): TaskBoard {
   return {
