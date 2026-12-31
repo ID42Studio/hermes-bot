@@ -213,6 +213,8 @@ export const ptBR = {
   "secret.send": "Enviar",
   "secret.decline": "Recusar",
   "secret.failed": "Não foi possível enviar.",
+  "secret.showField": "Mostrar {field}",
+  "secret.hideField": "Ocultar {field}",
   "vault.save.title": "Salvar este acesso",
   "vault.save.lead":
     "A senha vai para o cofre do gateway deste site. Ela não entra nesta conversa.",
@@ -262,6 +264,7 @@ export const ptBR = {
   "passwords.site": "Site",
   "passwords.sitePlaceholder": "github.com",
   "passwords.siteNote": "O acesso só é preenchido neste endereço exato.",
+  "passwords.siteSavedAs": "Será salvo como {origin} e só será preenchido neste endereço exato.",
   "passwords.label": "Nome",
   "passwords.labelPlaceholder": "ex.: GitHub do trabalho",
   "passwords.identifierType": "Entrar com",

@@ -4,6 +4,7 @@ import type { ShownPrompt } from "../chat/clarify";
 import { declinedValue, isVaultRequest, saveLoginAnswer } from "../chat/native";
 import type { MessageKey } from "../i18n";
 import { Modal, ModalHead } from "./modal";
+import { SecretInput } from "./secret-input";
 
 /**
  * Secret and vault prompts are windows, not transcript cards. The typed value
@@ -152,12 +153,9 @@ function SaveLoginWindow(props: {
       </label>
       <label>
         {props.t("vault.save.password")}
-        <input
-          type="password"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+        <SecretInput
+          t={props.t}
+          name={props.t("vault.save.password")}
           data-testid="vault-save-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -207,12 +205,9 @@ function UnlockWindow(props: {
       <p className="note">{props.t("vault.unlock.lead")}</p>
       <label>
         {props.t("vault.unlock.password")}
-        <input
-          type="password"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+        <SecretInput
+          t={props.t}
+          name={props.t("vault.unlock.password")}
           data-testid="vault-unlock-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -262,13 +257,11 @@ function CodeWindow(props: {
       <p className="note">{props.t("vault.code.lead")}</p>
       <label>
         {props.t("vault.code.label")}
-        <input
-          type="password"
+        <SecretInput
+          t={props.t}
+          name={props.t("vault.code.label")}
           inputMode="numeric"
           autoComplete="one-time-code"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
           data-testid="vault-code-input"
           value={code}
           onChange={(event) => setCode(event.target.value)}
@@ -317,12 +310,9 @@ function SecretWindow(props: {
       {prompt ? <p className="note">{prompt}</p> : null}
       <label>
         {props.t("secret.placeholder")}
-        <input
-          type="password"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+        <SecretInput
+          t={props.t}
+          name={props.t("secret.placeholder")}
           data-testid="secret-input"
           value={text}
           onChange={(event) => setText(event.target.value)}

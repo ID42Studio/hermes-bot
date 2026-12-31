@@ -34,6 +34,7 @@ import {
   parentSection,
   type SettingsSection,
 } from "./settings-sections";
+import { SecretInput } from "./secret-input";
 
 export function Settings(props: {
   t: (key: MessageKey) => string;
@@ -402,11 +403,12 @@ export function Settings(props: {
             </label>
             <label>
               {t("onboarding.password")}
-              <input
+              <SecretInput
+                t={t}
+                name={t("onboarding.password")}
                 value={password}
                 data-testid="settings-password"
                 onChange={(event) => setPassword(event.target.value)}
-                type="password"
                 autoComplete="current-password"
               />
             </label>

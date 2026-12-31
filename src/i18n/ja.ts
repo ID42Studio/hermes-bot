@@ -214,6 +214,8 @@ export const ja: Record<MessageKey, string> = {
   "secret.send": "送信",
   "secret.decline": "拒否",
   "secret.failed": "送信できませんでした。",
+  "secret.showField": "{field}を表示",
+  "secret.hideField": "{field}を隠す",
   "vault.save.title": "このログイン情報を保存",
   "vault.save.lead":
     "パスワードはこのサイト用としてゲートウェイの保管庫に保存されます。このチャットには書き込まれません。",
@@ -264,6 +266,8 @@ export const ja: Record<MessageKey, string> = {
   "passwords.site": "サイト",
   "passwords.sitePlaceholder": "github.com",
   "passwords.siteNote": "ログイン情報は、このアドレスと完全に一致する場合にのみ入力されます。",
+  "passwords.siteSavedAs":
+    "{origin} として保存され、このアドレスと完全に一致する場合にのみ入力されます。",
   "passwords.label": "名前",
   "passwords.labelPlaceholder": "例：GitHub 仕事用アカウント",
   "passwords.identifierType": "サインイン方法",

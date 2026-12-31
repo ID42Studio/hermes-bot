@@ -8,6 +8,7 @@ import { AccessSection, IntegrationRow } from "./integration-row";
 import type { MenuItem } from "./menu";
 import { openExternal } from "./open-external";
 import { PendingButton } from "./pending-action";
+import { SecretInput } from "./secret-input";
 
 /** The gateway calls for one bot's keys. */
 export interface KeysApi {
@@ -179,19 +180,32 @@ export function KeysSection(props: {
       ) : null}
       <label>
         {t("keys.value")}
-        <input
-          value={value}
-          type={editing.password ? "password" : "text"}
-          data-testid="keys-value"
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          autoFocus={!editing.isNew}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setFormError("");
-          }}
-        />
+        {editing.password ? (
+          <SecretInput
+            t={t}
+            name={t("keys.value")}
+            value={value}
+            data-testid="keys-value"
+            autoFocus={!editing.isNew}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setFormError("");
+            }}
+          />
+        ) : (
+          <input
+            value={value}
+            data-testid="keys-value"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus={!editing.isNew}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setFormError("");
+            }}
+          />
+        )}
       </label>
       <p className="note">{t("keys.valueHint")}</p>
       {showProblem && (nameProblem || !value.trim()) ? (

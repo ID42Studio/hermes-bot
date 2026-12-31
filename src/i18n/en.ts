@@ -212,6 +212,8 @@ export const en = {
   "secret.send": "Send",
   "secret.decline": "Decline",
   "secret.failed": "That could not be sent.",
+  "secret.showField": "Show {field}",
+  "secret.hideField": "Hide {field}",
   "vault.save.title": "Save this login",
   "vault.save.lead":
     "The password goes to the gateway's vault for this site. It is not written into this chat.",
@@ -261,6 +263,7 @@ export const en = {
   "passwords.site": "Site",
   "passwords.sitePlaceholder": "github.com",
   "passwords.siteNote": "The login is only filled on this exact address.",
+  "passwords.siteSavedAs": "It will be saved as {origin} and only filled on this exact address.",
   "passwords.label": "Name",
   "passwords.labelPlaceholder": "e.g. GitHub work account",
   "passwords.identifierType": "Sign in with",

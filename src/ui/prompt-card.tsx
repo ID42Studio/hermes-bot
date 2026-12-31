@@ -10,6 +10,7 @@ import {
 import { approvalChoices, approvalJobs, declinedValue, isVaultRequest } from "../chat/native";
 import type { MessageKey } from "../i18n";
 import { SecurePrompt } from "./secure-prompt";
+import { SecretInput } from "./secret-input";
 
 export function PromptCard(props: {
   t: (key: MessageKey) => string;
@@ -90,11 +91,9 @@ function SudoCard(props: {
           props.onAnswer(request.id, { value: text });
         }}
       >
-        <input
-          type="password"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
+        <SecretInput
+          t={props.t}
+          name={props.t("sudo.placeholder")}
           data-testid="sudo-input"
           value={text}
           onChange={(event) => setText(event.target.value)}

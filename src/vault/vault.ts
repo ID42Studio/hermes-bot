@@ -154,16 +154,25 @@ export function siteOf(origin: string): string {
 /**
  * The origin a login is bound to. A bare host such as `github.com` becomes
  * `https://github.com`; a path, query or fragment is dropped. Returns "" when
- * the text is not an http(s) address.
+ * the text is not an http(s) address, or is one no page can have, such as
+ * `*.google.com`. A single word such as `gmail` is far more often a site's name
+ * than its host, so a local host like `nas` needs its scheme or its port.
  */
 export function normalizeOrigin(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return "";
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
+  const withScheme = hasScheme ? trimmed : `https://${trimmed}`;
+  // `https:///github.com` has no host, but URL would take the path for one.
+  if (/^[^:]+:\/\/[/\\]/.test(withScheme)) return "";
   try {
     const url = new URL(withScheme);
     if ((url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname) return "";
     if (url.username || url.password) return "";
+    const host = url.hostname;
+    if (!host.startsWith("[") && !/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(host)) return "";
+    const typedLocal = hasScheme || host === "localhost" || /^[^/?#]+:\d/.test(trimmed);
+    if (!typedLocal && !/^[^/?#]*[.\u3002\uff0e\uff61[]/.test(trimmed)) return "";
     return url.origin;
   } catch {
     return "";

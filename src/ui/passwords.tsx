@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { MessageKey } from "../i18n";
 import { isMethodNotFound } from "../protocol/frames";
 import { modalErrorText } from "../bots/edit-dialog";
@@ -11,6 +11,7 @@ import {
   managerSources,
   managerState,
   matchesQuery,
+  normalizeOrigin,
   siteOf,
   vaultApi,
   type IdentifierType,
@@ -36,6 +37,7 @@ import {
   PendingNote,
   usePendingAction,
 } from "./pending-action";
+import { SecretInput } from "./secret-input";
 
 type T = (key: MessageKey) => string;
 
@@ -474,6 +476,8 @@ function LoginEditor(props: {
     onBusy(action.pending);
     return () => onBusy(false);
   }, [action.pending, onBusy]);
+  const siteNoteId = useId();
+  const savedOrigin = normalizeOrigin(form.origin);
   const set = (patch: Partial<LoginForm>) => setForm((current) => ({ ...current, ...patch }));
   const cancel = () => {
     if (!action.pending) props.onCancel();
@@ -515,6 +519,7 @@ function LoginEditor(props: {
             value={form.origin}
             placeholder={t("passwords.sitePlaceholder")}
             data-testid="passwords-origin"
+            aria-describedby={siteNoteId}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -522,7 +527,11 @@ function LoginEditor(props: {
             onChange={(event) => set({ origin: event.target.value })}
           />
         </label>
-        <p className="note">{t("passwords.siteNote")}</p>
+        <p className="note" id={siteNoteId} data-testid="passwords-site-note">
+          {savedOrigin
+            ? fill(t("passwords.siteSavedAs"), { origin: savedOrigin })
+            : t("passwords.siteNote")}
+        </p>
         <label>
           {t("passwords.label")}
           <input
@@ -560,31 +569,26 @@ function LoginEditor(props: {
         </label>
         <label>
           {t("passwords.password")}
-          <input
-            type="password"
+          <SecretInput
+            t={t}
+            name={t("passwords.password")}
             value={form.password}
             placeholder={editing ? t("passwords.keepPlaceholder") : ""}
             data-testid="passwords-password"
             autoComplete="new-password"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
             onChange={(event) => set({ password: event.target.value })}
           />
         </label>
         <label>
           {t("passwords.otp")}
-          <input
-            type="password"
+          <SecretInput
+            t={t}
+            name={t("passwords.otp")}
             value={form.otpSecret}
             placeholder={
               editing?.hasOtp ? t("passwords.keepPlaceholder") : t("passwords.otpPlaceholder")
             }
             data-testid="passwords-otp"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
             onChange={(event) => set({ otpSecret: event.target.value })}
           />
         </label>
@@ -650,14 +654,11 @@ function UnlockManager(props: {
       <LockedFields locked={action.pending}>
         <label>
           {t("passwords.masterPassword")}
-          <input
-            type="password"
+          <SecretInput
+            t={t}
+            name={t("passwords.masterPassword")}
             value={password}
             data-testid="passwords-master"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
             onChange={(event) => setPassword(event.target.value)}
           />
         </label>

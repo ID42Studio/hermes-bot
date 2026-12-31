@@ -4,6 +4,15 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Password and key fields have a button that shows what you typed, and hides it again.
+- The form for a saved login shows the exact address it will be saved for.
+
+### Fixed
+
+- A saved login needs an address that a page can have. Before, `gmail` or `*.google.com` was saved without a word, and the login was never filled. A local name such as `nas` needs its scheme or port, like `http://nas`.
+
 ## [0.19.0] - 2026-12-31
 
 ### Added

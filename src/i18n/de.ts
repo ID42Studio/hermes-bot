@@ -214,6 +214,8 @@ export const de: Record<MessageKey, string> = {
   "secret.send": "Senden",
   "secret.decline": "Ablehnen",
   "secret.failed": "Das konnte nicht gesendet werden.",
+  "secret.showField": "{field} anzeigen",
+  "secret.hideField": "{field} ausblenden",
   "vault.save.title": "Diese Zugangsdaten speichern",
   "vault.save.lead":
     "Das Passwort kommt für diese Website in den Tresor des Gateways. Es wird nicht in diesen Chat geschrieben.",
@@ -264,6 +266,8 @@ export const de: Record<MessageKey, string> = {
   "passwords.site": "Website",
   "passwords.sitePlaceholder": "github.com",
   "passwords.siteNote": "Die Zugangsdaten werden nur unter genau dieser Adresse ausgefüllt.",
+  "passwords.siteSavedAs":
+    "Wird als {origin} gespeichert und nur unter genau dieser Adresse ausgefüllt.",
   "passwords.label": "Name",
   "passwords.labelPlaceholder": "z. B. GitHub-Arbeitskonto",
   "passwords.identifierType": "Anmelden mit",

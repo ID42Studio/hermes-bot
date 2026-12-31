@@ -6,6 +6,7 @@ import type { MessageKey } from "../i18n";
 import { StatusChip, type StatusTone } from "./integration-row";
 import { openExternal } from "./open-external";
 import { PendingButton } from "./pending-action";
+import { SecretInput } from "./secret-input";
 
 /** The gateway calls behind one bot's action providers. */
 export interface ActionProvidersApi {
@@ -270,17 +271,28 @@ export function ActionProviders(props: {
                     <span>
                       {key.prompt} <code>{key.key}</code>
                     </span>
-                    <input
-                      type={isSecret(key.key) ? "password" : "text"}
-                      value={values[key.key] ?? ""}
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      data-testid={`provider-key-${key.key}`}
-                      onChange={(event) =>
-                        setValues((current) => ({ ...current, [key.key]: event.target.value }))
-                      }
-                    />
+                    {isSecret(key.key) ? (
+                      <SecretInput
+                        t={t}
+                        name={key.prompt || key.key}
+                        value={values[key.key] ?? ""}
+                        data-testid={`provider-key-${key.key}`}
+                        onChange={(event) =>
+                          setValues((current) => ({ ...current, [key.key]: event.target.value }))
+                        }
+                      />
+                    ) : (
+                      <input
+                        value={values[key.key] ?? ""}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        data-testid={`provider-key-${key.key}`}
+                        onChange={(event) =>
+                          setValues((current) => ({ ...current, [key.key]: event.target.value }))
+                        }
+                      />
+                    )}
                     {key.url ? (
                       <button
                         type="button"

@@ -19,6 +19,7 @@ import {
   type ProviderPlanCode,
 } from "../provider/connection";
 import { FormError, PendingButton, PendingNote, usePendingAction } from "./pending-action";
+import { SecretInput } from "./secret-input";
 
 /**
  * Gateway provider and main model. The key lives in this component only until
@@ -296,14 +297,12 @@ export function ProviderConnection(props: {
           {keyField ? (
             <label>
               {props.t("settings.providerKey")}
-              <input
+              <SecretInput
+                t={props.t}
+                name={props.t("settings.providerKey")}
                 value={apiKey}
                 data-testid="provider-key"
-                type="password"
                 placeholder={props.t("settings.providerKeyPlaceholder")}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
                 onChange={(event) => {
                   setApiKey(event.target.value);
                   touch();
