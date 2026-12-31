@@ -4,6 +4,23 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.8] - 2026-12-30
+
+### Fixed
+
+- After a download the app says where the file is, with a button that shows it in its folder. Before, it tried to open the file and could not. The file is not opened for you, because it came from a bot.
+- A download that fails says why, in the chat, the Library and the preview. Before, nothing showed.
+- On Android a file that cannot be saved in Downloads is an error. Before, it could go to a temporary folder without a word. When the name is already taken, the new file gets a number.
+- A file over 20 MB is refused before it is downloaded, not after.
+- A gateway that stops answering no longer leaves a screen waiting forever: every call has a time limit, longer for slow work such as audio, attachments and running a scheduled job now.
+- The sign-in button is on screen at the app's first window size.
+- The switches of a bot's skills have names for screen readers.
+- The note under Connections names the current section of Settings.
+
+### Changed
+
+- Far fewer requests to the gateway while subagents work: a burst of their events shares one reload of the Activity panel, and a closed panel asks for nothing.
+
 ## [0.18.7] - 2026-12-30
 
 ### Security
@@ -665,7 +682,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.7...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.8...HEAD
+[0.18.8]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.7...v0.18.8
 [0.18.7]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.6...v0.18.7
 [0.18.6]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.5...v0.18.6
 [0.18.5]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.4...v0.18.5
