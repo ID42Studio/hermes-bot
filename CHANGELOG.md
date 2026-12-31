@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-31
+
 ### Added
 
 - On Android the app looks for a new version, as the desktop app does. The menu button gets a dot, and the bot list offers the download. You still confirm the install yourself.
@@ -693,7 +695,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.8...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.8...v0.19.0
 [0.18.8]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.7...v0.18.8
 [0.18.7]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.6...v0.18.7
 [0.18.6]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.5...v0.18.6
