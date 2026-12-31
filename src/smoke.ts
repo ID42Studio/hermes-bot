@@ -110,6 +110,16 @@ export async function runSmokeSteps(plan: SmokePlan, deps: SmokeDeps): Promise<S
   return steps;
 }
 
+/**
+ * The app is past its loading screen. Until then it is still reading the saved
+ * sign-in, so one saved by the test could be picked up and dialed by the app
+ * itself, and that dial makes the gateway give up the test's own.
+ */
+export function appSettled(): boolean {
+  const root = document.getElementById("root");
+  return !!root && root.childElementCount > 0 && !root.querySelector("main.boot");
+}
+
 /** Called once at startup. A normal launch costs one `smoke_plan` call. */
 export async function runSmokeIfRequested(): Promise<void> {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
@@ -126,7 +136,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   const steps = await runSmokeSteps(plan, {
     invoke,
     listen,
-    rendered: () => (document.getElementById("root")?.childElementCount ?? 0) > 0,
+    rendered: appSettled,
   });
   await invoke("smoke_finish", { steps });
 }
