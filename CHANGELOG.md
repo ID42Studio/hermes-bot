@@ -4,6 +4,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-31
+
 ### Added
 
 - Password and key fields have a button that shows what you typed, and hides it again.
@@ -704,7 +706,8 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - First Tauri client: password login outside the webview, a one-time gateway ticket, and a single chat session.
 
-[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/ID42Studio/hermes-bot/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/ID42Studio/hermes-bot/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.8...v0.19.0
 [0.18.8]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.7...v0.18.8
 [0.18.7]: https://github.com/ID42Studio/hermes-bot/compare/v0.18.6...v0.18.7
