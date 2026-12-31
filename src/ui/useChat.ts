@@ -124,6 +124,9 @@ export interface NewBotInput {
 /** Least time between two quiet re-reads of the bot list (on focus or visibility). */
 const PROFILE_SYNC_GAP_MS = 5_000;
 
+/** Everything `useChat` gives the screens. */
+export type Chat = ReturnType<typeof useChat>;
+
 export function useChat() {
   const profileRef = useRef("default");
   const sessionRef = useRef<string | null>(null);

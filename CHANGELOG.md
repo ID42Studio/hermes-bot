@@ -8,6 +8,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 - On Android the app looks for a new version, as the desktop app does. The menu button gets a dot, and the bot list offers the download. You still confirm the install yourself.
 
+### Changed
+
+- The app loads less code when it opens: Settings, Edit bot and the room settings load right after.
+
 ## [0.18.8] - 2026-12-30
 
 ### Fixed
