@@ -92,7 +92,7 @@ The account footer names the open connection or gateway. The account menu lists 
 - Light, dark, or match the system. English, Brazilian Portuguese and Simplified Chinese.
 - A tray icon (desktop) that shows the busiest bot's avatar while it works, and a Recent bots menu with each bot's state.
 - About Hermes Bot, a section of Settings, with the app version, the platform, the gateway version and a "Copy details" report for issues. The About row in Settings says when a new version is waiting.
-- Automatic updates on the desktop. A card in the sidebar offers a new version, and Settings > About Hermes Bot has Check for updates. On Android each new APK is installed by hand.
+- Automatic updates on the desktop. A card in the sidebar offers a new version, and Settings > About Hermes Bot has Check for updates. On Android the same card downloads the new APK, and you confirm the install.
 - Settings > Open in Hermes opens the gateway's own web pages for plugins, messaging, safety policy, server settings and backup.
 
 **Gateways and connections**
@@ -222,7 +222,7 @@ If it quits because FUSE 2 is missing (`libfuse.so.2`), install `libfuse2` (on U
 
 **macOS.** Open the disk image and drag Hermes Bot to Applications. The image is not signed or notarized, so Gatekeeper blocks the first open. On macOS 15 or newer, try to open it once, then choose Open Anyway in System Settings > Privacy & Security. On an older macOS, right-click the app, choose Open, then Open again.
 
-**Updates.** The desktop app looks for a new version by itself and offers it in the sidebar. A `.deb` or `.rpm` install asks for the administrator password. Versions 0.16.1 and older cannot update themselves: install a current one by hand once. On Android, install each new APK by hand.
+**Updates.** The desktop app looks for a new version by itself and offers it in the sidebar. A `.deb` or `.rpm` install asks for the administrator password. Versions 0.16.1 and older cannot update themselves: install a current one by hand once. On Android, the same card opens the download of the new APK, and you open the file to install it. Versions 0.18.8 and older do not look for one.
 
 ## Getting started
 

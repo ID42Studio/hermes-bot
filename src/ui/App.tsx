@@ -595,11 +595,15 @@ export function App() {
                     <button
                       className="ghost menu-button"
                       data-testid="menu"
-                      aria-label={t("nav.menu")}
-                      title={t("nav.menu")}
+                      aria-label={t(updater.showCard ? "update.menuNotice" : "nav.menu")}
+                      title={t(updater.showCard ? "update.menuNotice" : "nav.menu")}
                       onClick={() => chat.setDrawerOpen(true)}
                     >
                       <MenuIcon />
+                      {/* The update card is in the list, which a phone keeps closed. */}
+                      {updater.showCard ? (
+                        <i className="menu-notice" data-testid="menu-notice" aria-hidden="true" />
+                      ) : null}
                     </button>
                     <div className="titles" data-tauri-drag-region>
                       <strong data-tauri-drag-region>{title}</strong>

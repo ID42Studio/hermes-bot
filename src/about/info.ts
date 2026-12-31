@@ -73,6 +73,11 @@ export function parseGatewayStatus(body: unknown): GatewayStatus | null {
   return { version, releaseDate: date && date.length <= 32 ? date : null };
 }
 
+/** The APK that the release publishes for this version (scripts/release-assets.mjs). */
+export function apkUrl(version: string): string {
+  return `${REPO_URL}/releases/download/v${version}/hermes-bot-${version}-android-arm64.apk`;
+}
+
 /** Release notes for a tagged build. A dev or unknown version opens the list. */
 export function releaseNotesUrl(version: string): string {
   if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {

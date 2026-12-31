@@ -249,6 +249,33 @@ describe("automatic updates", () => {
     expect(installs).toBe(1);
   });
 
+  it("opens the APK download on Android and keeps offering the version", async () => {
+    let opened = 0;
+    const update: FoundUpdate = {
+      version: "0.19.0",
+      install: async () => {
+        opened += 1;
+        if (opened === 2) throw new Error("no browser");
+      },
+    };
+    const { client } = fakeClient({ update, bundle: "apk" });
+    await mount(client);
+    await advance(FIRST_CHECK_DELAY_MS);
+    expect(find("update-card")!.textContent).toContain("Download the APK");
+    expect(find("update-install")!.textContent).toBe("Download");
+    expect(find("about-update-install")!.textContent).toBe("Download");
+    work.busy = true;
+    await click("update-install");
+    expect(opened).toBe(1);
+    expect(find("confirm-update")).toBeNull();
+    expect(find("update-card")!.textContent).toContain("Version 0.19.0 is available");
+    expect(find("update-restart")).toBeNull();
+
+    await click("update-install");
+    expect(find("update-card")!.textContent).toContain("Could not install version 0.19.0");
+    expect(find("update-manual")).not.toBeNull();
+  });
+
   it("says a .deb or .rpm asks for the administrator password", async () => {
     const update: FoundUpdate = { version: "0.16.1", install: () => new Promise(() => undefined) };
     for (const bundle of ["deb", "rpm"]) {

@@ -4,6 +4,10 @@ All notable changes to Hermes Bot are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- On Android the app looks for a new version, as the desktop app does. The menu button gets a dot, and the bot list offers the download. You still confirm the install yourself.
+
 ## [0.18.8] - 2026-12-30
 
 ### Fixed
